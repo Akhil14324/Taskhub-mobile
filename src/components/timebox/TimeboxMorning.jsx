@@ -5,7 +5,7 @@ import { todayYmd } from '../../utils/dates';
 
 // The start screens: only when the app opened on one of these does the timebox take over (not after a
 // notification tap or a link that opened something else).
-const START_ROUTES = [undefined, 'Main', 'Dashboard', 'Todos', 'ChatList'];
+const START_ROUTES = [undefined, 'Main', 'Todos', 'ChatList'];
 
 /**
  * First thing every morning: the first time the app opens on a day (from 4 AM, per device), it goes to today's

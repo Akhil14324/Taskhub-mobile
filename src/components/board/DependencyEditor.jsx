@@ -29,9 +29,12 @@ export default function DependencyEditor({ item, candidates, tasks, onChanged, p
   const load = async () => {
     try {
       const res = await api.get(`/todos/${item.id}/timeline`, { __skipOops: true });
-      setOpen((res.data.blockers || []).filter((b) => !b.resolved_at && (b.kind === 'dependency' || b.kind === 'waiting_on') && (!personOnly || b.blocked_by_user_id)));
+      const list = (res.data.blockers || []).filter((b) => !b.resolved_at && (b.kind === 'dependency' || b.kind === 'waiting_on') && (!personOnly || b.blocked_by_user_id || b.blocked_by_user_name));
+      setOpen(list);
+      return list;
     } catch {
       setOpen([]);
+      return null;
     }
   };
   useEffect(() => { load(); }, [item.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -58,8 +61,7 @@ export default function DependencyEditor({ item, candidates, tasks, onChanged, p
         note: note.trim() || undefined,
       });
       setPersonId(null); setOutsider(''); setTaskId(null); setNote(''); setQ('');
-      await load();
-      onChanged?.();
+      onChanged?.(await load());
     } catch (err) {
       showToast({ message: err.response?.data?.error || 'Could not add it', tone: 'error', icon: 'alert-circle' });
     } finally {
@@ -71,8 +73,7 @@ export default function DependencyEditor({ item, candidates, tasks, onChanged, p
     setClearing(b.id);
     try {
       await api.post(`/todos/blockers/${b.id}/resolve`, {});
-      await load();
-      onChanged?.();
+      onChanged?.(await load());
     } catch (err) {
       showToast({ message: err.response?.data?.error || 'Could not clear it', tone: 'error', icon: 'alert-circle' });
     } finally {

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, TextInput, Pressable, ScrollView, Modal, ActivityIndicator, useWindowDimensions } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
 import { useTodos } from '../../context/TodoContext';
@@ -24,7 +25,7 @@ import DueDatePicker from '../DueDatePicker';
 import DeclineSheet from '../todos/DeclineSheet';
 import ShareToChatSheet from '../ShareToChatSheet';
 import { PickerSheet } from '../todos/Pickers';
-import { formatDue, formatTime, RECURRENCE_LABELS } from '../../utils/dates';
+import { formatDue, formatTime, RECURRENCE_LABELS, todayYmd } from '../../utils/dates';
 
 // Task fields that are not columns on every board. They are always in the window; the first time one is set
 // the board gets that column too (see BoardScreen `editActions`).
@@ -46,11 +47,12 @@ const COLUMN_ICONS = {
 
 function Row({ icon, label, hint, children }) {
   const colors = useColors();
+  const phone = !useIsDesktop();
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 44 }}>
-      <View style={{ width: 150, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <Ionicons name={icon} size={17} color={colors.gray[700]} />
-        <Text numberOfLines={1} style={{ fontSize: 14, color: colors.gray[800], flexShrink: 1 }}>{label}</Text>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: phone ? spacing.sm : spacing.md, minHeight: phone ? 40 : 44 }}>
+      <View style={{ width: phone ? 96 : 150, flexDirection: 'row', alignItems: 'center', gap: phone ? 6 : 8 }}>
+        <Ionicons name={icon} size={phone ? 15 : 17} color={colors.gray[700]} />
+        <Text numberOfLines={1} style={{ fontSize: phone ? 12.5 : 14, color: colors.gray[800], flexShrink: 1 }}>{label}</Text>
         {!!hint && <Hint text={hint} size={14} />}
       </View>
       <View style={{ flex: 1 }}>{children}</View>
@@ -61,13 +63,14 @@ function Row({ icon, label, hint, children }) {
 /** The grey field behind a value, like the board's own cell. */
 function Field({ onPress, children, tall, stretch }) {
   const colors = useColors();
+  const phone = !useIsDesktop();
   return (
     <Pressable
       disabled={!onPress}
       onPress={onPress}
       style={({ hovered }) => ({
-        minHeight: tall ? 64 : 40, borderRadius: radius.sm, backgroundColor: hovered && onPress ? colors.gray[200] : colors.gray[100],
-        justifyContent: 'center', alignItems: stretch ? 'stretch' : 'center', paddingHorizontal: stretch ? 0 : spacing.md, overflow: 'hidden',
+        minHeight: tall ? 64 : phone ? 38 : 40, borderRadius: radius.sm, backgroundColor: hovered && onPress ? colors.gray[200] : colors.gray[100],
+        justifyContent: 'center', alignItems: stretch ? 'stretch' : 'center', paddingHorizontal: stretch ? 0 : phone ? spacing.sm : spacing.md, overflow: 'hidden',
         cursor: onPress ? 'pointer' : 'default',
       })}
     >
@@ -120,13 +123,14 @@ function SubRow({ t, depth, editing, actions, onOpen, onDeleted }) {
  * files ...) and, on the right, Updates (the conversation), Files and the Activity Log. Every value is the
  * board's own cell, so it changes through the same editors and rules as in the table.
  */
-export default function BoardItemSheet({ item, board, people, actions, onClose, onOpenCell, onOpenFull, onOpenItem, initialTab = 'updates' }) {
+export default function BoardItemSheet({ item, board, people, actions, onClose, onOpenCell, onOpenFull, onOpenItem, initialTab = 'details' }) {
   const colors = useColors();
   const desktop = useIsDesktop();
   const win = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const { fetchTimeline } = useTodos();
-  const [tab, setTab] = useState('updates');
+  const [tab, setTab] = useState(desktop ? 'updates' : (initialTab || 'details'));
   const [files, setFiles] = useState(null);
   const [uploading, setUploading] = useState(false);
   const [log, setLog] = useState(null);
@@ -144,7 +148,7 @@ export default function BoardItemSheet({ item, board, people, actions, onClose, 
   const word = itemWordOf(board);
   const id = item?.id;
 
-  useEffect(() => { setName(item?.title || ''); setNewStep(''); setTab(initialTab || 'updates'); setFiles(null); setLog(null); setEditing(false); }, [id, initialTab]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setName(item?.title || ''); setNewStep(''); setTab(desktop && (!initialTab || initialTab === 'details') ? 'updates' : (initialTab || 'details')); setFiles(null); setLog(null); setEditing(false); }, [id, initialTab]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const loadFiles = useCallback(async () => {
     if (!id) return;
@@ -202,8 +206,12 @@ export default function BoardItemSheet({ item, board, people, actions, onClose, 
   const width = desktop ? Math.min(1040, Math.round(win.width * 0.66)) : win.width;
   const height = win.height;
 
+  const Left = desktop ? ScrollView : View;
+  const leftProps = desktop
+    ? { style: { flex: 0.9 }, contentContainerStyle: { gap: spacing.sm, padding: spacing.xl, paddingTop: spacing.md }, keyboardShouldPersistTaps: 'handled' }
+    : { style: { gap: 2 } };
   const left = (
-    <ScrollView style={{ flex: desktop ? 0.9 : undefined }} contentContainerStyle={{ gap: spacing.sm, padding: spacing.xl, paddingTop: spacing.md }} keyboardShouldPersistTaps="handled">
+    <Left {...leftProps}>
       {!!item.declined_at && item.declined_giver === user?.id && (
         <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.red[50], borderWidth: 1, borderColor: colors.red[100] }}>
           <Ionicons name="arrow-undo" size={18} color={colors.red[600]} style={{ marginTop: 2 }} />
@@ -271,11 +279,9 @@ export default function BoardItemSheet({ item, board, people, actions, onClose, 
           ))}
         </View>
       )}
-      {canEdit && !!item.due_date && (
-        <Row icon="repeat-outline" label="Repeat">
-          <Field onPress={() => setRepeatOpen(true)}><Text style={{ fontSize: 14, color: colors.gray[900] }}>{item.recurrence ? RECURRENCE_LABELS[item.recurrence] : 'Does not repeat'}</Text></Field>
-        </Row>
-      )}
+      <Row icon="repeat-outline" label="Repeat" hint="Makes the task come back by itself when it is finished. A task with no date starts today.">
+        <Field onPress={canEdit ? () => setRepeatOpen(true) : undefined}><Text style={{ fontSize: 14, color: item.recurrence ? colors.gray[900] : colors.gray[500] }}>{item.recurrence ? RECURRENCE_LABELS[item.recurrence] : 'Does not repeat'}</Text></Field>
+      </Row>
       <Row icon="alarm-outline" label="Reminder">
         <View style={{ gap: 8 }}>
           <Field onPress={canEdit ? () => setRemindOpen(true) : undefined}>
@@ -283,12 +289,13 @@ export default function BoardItemSheet({ item, board, people, actions, onClose, 
               {item.remind_date ? `${formatDue(item.remind_date)} at ${formatTime(item.remind_time)}` : 'No reminder'}
             </Text>
           </Field>
-          {canEdit && !!item.remind_date && (
+          {canEdit && (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
               {REMINDER_REPEATS.map((r) => (
-                <Chip key={String(r.key)} small icon={r.key ? 'repeat' : undefined} label={r.label} active={(item.remind_repeat || null) === r.key} onPress={() => actions.updateFields(item, { remind_repeat: r.key })} />
+                <Chip key={String(r.key)} small icon={r.key ? 'repeat' : undefined} label={r.label} active={!!item.remind_date && (item.remind_repeat || null) === r.key}
+                  onPress={() => actions.updateFields(item, item.remind_date ? { remind_repeat: r.key } : r.key ? { remind_date: todayYmd(), remind_time: '09:00', remind_repeat: r.key } : {})} />
               ))}
-              <Chip small icon="close" label="Remove" onPress={() => actions.updateFields(item, { remind_date: null, remind_time: null, remind_repeat: null })} />
+              {!!item.remind_date && <Chip small icon="close" label="Remove" onPress={() => actions.updateFields(item, { remind_date: null, remind_time: null, remind_repeat: null })} />}
             </View>
           )}
         </View>
@@ -296,7 +303,7 @@ export default function BoardItemSheet({ item, board, people, actions, onClose, 
       <Row icon="paper-plane-outline" label="Share">
         <Field onPress={() => setShareOpen(true)}><Text style={{ fontSize: 14, color: colors.gray[900] }}>Send in chat</Text></Field>
       </Row>
-    </ScrollView>
+    </Left>
   );
 
   const subtasksView = (
@@ -323,18 +330,19 @@ export default function BoardItemSheet({ item, board, people, actions, onClose, 
     </View>
   );
 
-  const tabs = [['updates', 'home-outline', 'Updates'], ['subtasks', 'git-network-outline', `Sub-tasks${steps.length ? ` (${steps.length})` : ''}`], ['files', 'document-outline', 'Files'], ['activity', 'time-outline', 'Activity Log']];
+  const tabs = [...(desktop ? [] : [['details', 'list-outline', 'Details']]), ['updates', 'home-outline', 'Updates'], ['subtasks', 'git-network-outline', `Sub-tasks${steps.length ? ` (${steps.length})` : ''}`], ['files', 'document-outline', 'Files'], ['activity', 'time-outline', 'Activity Log']];
   const right = (
-    <View style={{ flex: desktop ? 1 : undefined, borderLeftWidth: desktop ? 1 : 0, borderTopWidth: desktop ? 0 : 1, borderColor: colors.gray[200] }}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, borderBottomWidth: 1, borderColor: colors.gray[200] }} contentContainerStyle={{ gap: 4, paddingHorizontal: spacing.lg }}>
+    <View style={{ flex: 1, borderLeftWidth: desktop ? 1 : 0, borderTopWidth: desktop ? 0 : 1, borderColor: colors.gray[200] }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, borderBottomWidth: 1, borderColor: colors.gray[200] }} contentContainerStyle={{ gap: 2, paddingHorizontal: desktop ? spacing.lg : spacing.sm }}>
         {tabs.map(([k, icon, label]) => (
-          <Pressable key={k} onPress={() => setTab(k)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 12, paddingHorizontal: spacing.md, borderBottomWidth: 2, borderBottomColor: tab === k ? BRAND : 'transparent' }}>
+          <Pressable key={k} onPress={() => setTab(k)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: desktop ? 12 : 10, paddingHorizontal: desktop ? spacing.md : spacing.sm, borderBottomWidth: 2, borderBottomColor: tab === k ? BRAND : 'transparent' }}>
             <Ionicons name={icon} size={16} color={tab === k ? BRAND : colors.gray[500]} />
-            <Text style={{ fontSize: 14, color: tab === k ? colors.gray[900] : colors.gray[600], fontWeight: tab === k ? '600' : '400' }}>{label}</Text>
+            <Text style={{ fontSize: desktop ? 14 : 13, color: tab === k ? colors.gray[900] : colors.gray[600], fontWeight: tab === k ? '600' : '400' }}>{label}</Text>
           </Pressable>
         ))}
       </ScrollView>
-      <ScrollView style={{ flex: desktop ? 1 : undefined }} contentContainerStyle={{ padding: spacing.lg, gap: spacing.md }} keyboardShouldPersistTaps="handled">
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: desktop ? spacing.lg : spacing.md, paddingBottom: desktop ? spacing.lg : insets.bottom + spacing.xl, gap: spacing.md }} keyboardShouldPersistTaps="handled">
+        {tab === 'details' && !desktop && left}
         {tab === 'updates' && <TodoComments todo={item} />}
         {tab === 'subtasks' && subtasksView}
         {tab === 'files' && (
@@ -363,17 +371,17 @@ export default function BoardItemSheet({ item, board, people, actions, onClose, 
           onPress={(e) => e.stopPropagation?.()}
           style={{ width, height, backgroundColor: colors.page, borderLeftWidth: 1, borderColor: colors.gray[200], overflow: 'hidden' }}
         >
-          <View style={{ flexDirection: 'row', alignItems: 'flex-start', paddingHorizontal: spacing.xl, paddingTop: spacing.lg, paddingBottom: spacing.sm, gap: spacing.md }}>
+          <View style={{ flexDirection: 'row', alignItems: 'flex-start', paddingHorizontal: desktop ? spacing.xl : spacing.md, paddingTop: desktop ? spacing.lg : insets.top + spacing.sm, paddingBottom: spacing.sm, gap: desktop ? spacing.md : spacing.sm }}>
             <View style={{ flex: 1 }}>
               {editing && canEdit ? (
                 <TextInput
                   value={name} onChangeText={setName} onBlur={saveName} onSubmitEditing={saveName} accessibilityLabel="Task name" autoFocus
-                  style={{ fontSize: 24, fontWeight: '700', color: colors.gray[900], minHeight: 44, borderRadius: radius.sm, backgroundColor: colors.gray[100], paddingHorizontal: spacing.sm, outlineStyle: 'none' }}
+                  style={{ fontSize: desktop ? 24 : 18, fontWeight: '700', color: colors.gray[900], minHeight: desktop ? 44 : 38, borderRadius: radius.sm, backgroundColor: colors.gray[100], paddingHorizontal: spacing.sm, outlineStyle: 'none' }}
                 />
               ) : (
-                <Text numberOfLines={2} style={{ fontSize: 24, fontWeight: '700', color: colors.gray[900] }}>{item.title}</Text>
+                <Text numberOfLines={2} style={{ fontSize: desktop ? 24 : 18, lineHeight: desktop ? undefined : 23, fontWeight: '700', color: colors.gray[900] }}>{item.title}</Text>
               )}
-              <Text style={{ fontSize: 13, color: colors.gray[600], marginTop: 2 }}>in <Ionicons name="arrow-forward" size={11} /> {board.board.name}</Text>
+              <Text numberOfLines={1} style={{ fontSize: 12, color: colors.gray[600], marginTop: 2 }}>in <Ionicons name="arrow-forward" size={11} /> {board.board.name}</Text>
               {!!prog && (
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 }}>
                   <ProgressDot pct={prog.pct} size={22} />
@@ -387,7 +395,7 @@ export default function BoardItemSheet({ item, board, people, actions, onClose, 
                 style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 8, paddingHorizontal: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.gray[300], backgroundColor: hovered ? colors.gray[100] : 'transparent' })}
               >
                 <Ionicons name="arrow-undo-outline" size={16} color={colors.gray[800]} />
-                <Text style={{ fontSize: 14, fontWeight: '600', color: colors.gray[800] }}>Not mine</Text>
+                {desktop && <Text style={{ fontSize: 14, fontWeight: '600', color: colors.gray[800] }}>Not mine</Text>}
               </Pressable>
             )}
             {!!item.permissions?.can_delete && (
@@ -416,17 +424,17 @@ export default function BoardItemSheet({ item, board, people, actions, onClose, 
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 8, paddingHorizontal: spacing.md, borderRadius: radius.md, backgroundColor: editing ? BRAND : colors.gray[100] }}
               >
                 <Ionicons name={editing ? 'checkmark' : 'create-outline'} size={16} color={editing ? '#fff' : colors.gray[800]} />
-                <Text style={{ fontSize: 14, fontWeight: '600', color: editing ? '#fff' : colors.gray[800] }}>{editing ? 'Done' : 'Edit'}</Text>
+                {(desktop || editing) && <Text style={{ fontSize: 14, fontWeight: '600', color: editing ? '#fff' : colors.gray[800] }}>{editing ? 'Done' : 'Edit'}</Text>}
               </Pressable>
             ) : (
-              <Text style={{ fontSize: 12, color: colors.gray[500], maxWidth: 160, textAlign: 'right', paddingTop: 8 }}>View only. Only its creator can edit it.</Text>
+              desktop ? <Text style={{ fontSize: 12, color: colors.gray[500], maxWidth: 160, textAlign: 'right', paddingTop: 8 }}>View only. Only its creator can edit it.</Text> : <Ionicons name="lock-closed-outline" size={16} color={colors.gray[500]} style={{ marginTop: 10 }} />
             )}
             <Pressable onPress={onClose} accessibilityLabel="Close" hitSlop={10} style={({ hovered }) => ({ padding: 6, borderRadius: radius.md, backgroundColor: hovered ? colors.gray[100] : 'transparent' })}>
               <Ionicons name="close" size={22} color={colors.gray[700]} />
             </Pressable>
           </View>
           <View style={{ flex: 1, flexDirection: desktop ? 'row' : 'column' }}>
-            {desktop ? <>{left}{right}</> : <ScrollView>{left}{right}</ScrollView>}
+            {desktop ? <>{left}{right}</> : right}
           </View>
         </Pressable>
       </Pressable>
@@ -439,7 +447,7 @@ export default function BoardItemSheet({ item, board, people, actions, onClose, 
       <PickerSheet
         visible={repeatOpen} onClose={() => setRepeatOpen(false)} title="Repeat"
         options={[{ key: 'none', label: 'Does not repeat', active: !item.recurrence }, ...Object.entries(RECURRENCE_LABELS).map(([key, label]) => ({ key, label, icon: 'repeat', active: item.recurrence === key }))]}
-        onPick={(key) => actions.updateFields(item, { recurrence: key === 'none' ? null : key })}
+        onPick={(key) => actions.updateFields(item, key === 'none' ? { recurrence: null } : { recurrence: key, ...(item.due_date ? {} : { due_date: todayYmd() }) })}
       />
       <DeclineSheet visible={declineOpen} todo={item} onClose={() => setDeclineOpen(false)} onDone={() => { onClose(); actions.reload({ force: true }); }} />
       <ShareToChatSheet

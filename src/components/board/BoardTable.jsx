@@ -21,9 +21,9 @@ import { confirmDialog, showToast } from '../../utils/events';
 export { anchorOf };
 
 const NAME_W = 340; // default width of the name column (people can drag it)
-const NAME_W_COMPACT = 180; // the same on a phone or tablet, where the rest of the table scrolls sideways
+const NAME_W_COMPACT = 136; // the same on a phone or tablet, where the rest of the table scrolls sideways
 const NAME_MIN = 160;
-const NAME_MIN_COMPACT = 110;
+const NAME_MIN_COMPACT = 96;
 const MIN_COL = 60;
 const MAX_COL = 600;
 const UPD_W = 46; // the "updates" column next to the name: opens the task window
@@ -246,6 +246,8 @@ export default function BoardTable({
   pinned = 0, headerHeight = 'single', itemHeight = 'normal', colorOf, editNameId, onEditNameDone, onRenameItem, onSetDone, onBulkDelete, onBulkDuplicate, onBulkCopy, onBulkMove, moveGroups, onResizeColumn, expandKey = '',
 }) {
   const colors = useColors();
+  const UPD = compact ? 36 : UPD_W; // the chat column is narrower on a phone
+  const pageSize = compact ? 20 : PAGE;
   const meta = useContext(BoardMeta);
   const { columns: savedColumns, groups, values, access } = board;
   // Column widths: dragged live here, saved on the board's column for people who manage it (everyone's table follows).
@@ -365,7 +367,7 @@ export default function BoardTable({
   }, [items]);
   useEffect(() => { if (editNameId) { setNameEdit(editNameId); onEditNameDone?.(); } }, [editNameId]); // eslint-disable-line react-hooks/exhaustive-deps
   // The name block always stays in view when the table scrolls sideways, plus the first `pinned` columns.
-  const NAME_BLOCK = nameW + UPD_W;
+  const NAME_BLOCK = nameW + UPD;
   const stickyName = { position: 'sticky', left: 0, zIndex: 4 };
   const canManage = !!access?.manage;
   const canAdd = !!access?.add;
@@ -390,7 +392,7 @@ export default function BoardTable({
       return out;
     };
   }, [columns, NAME_BLOCK, pinned]);
-  const tableWidth = nameW + UPD_W + columns.reduce((s, c) => s + c.width, 0) + COMMENTS_W + ADD_W;
+  const tableWidth = nameW + UPD + columns.reduce((s, c) => s + c.width, 0) + COMMENTS_W + ADD_W;
   const [openParents, setOpenParents] = useState(() => new Set());
   // A "Finished" filter is about the sub-tasks, so they open by themselves each time it changes (and can be folded after).
   useEffect(() => {
@@ -398,7 +400,7 @@ export default function BoardTable({
   }, [expandKey]); // eslint-disable-line react-hooks/exhaustive-deps
   // Speed (M14): a big group draws its first rows and a "Show more" line, not hundreds of rows at once.
   const [shown, setShown] = useState(() => new Map());
-  const limitOf = (gid) => shown.get(gid ?? 'none') || PAGE;
+  const limitOf = (gid) => shown.get(gid ?? 'none') || pageSize;
 
   // Groups as shown: the board's groups, plus "No group" when some items have none.
   const blocks = useMemo(() => groupBlocks(groups, items, noGroupName), [groups, items, noGroupName]);
@@ -408,7 +410,7 @@ export default function BoardTable({
     const out = [];
     for (const b of blocks) {
       if (collapsed.has(b.group.id)) continue;
-      for (const t of b.top.slice(0, shown.get(b.group.id ?? 'none') || PAGE)) {
+      for (const t of b.top.slice(0, shown.get(b.group.id ?? 'none') || pageSize)) {
         out.push(t);
         if (openParents.has(t.id)) for (const c of b.children.get(t.id) || []) out.push(c);
       }
@@ -475,7 +477,7 @@ export default function BoardTable({
   }, [columns]);
   // A task's steps are rows of the same table, indented inside the task: the name starts further right than the
   // task's own, and Owner / Status / Date sit under the same columns, so columns line up from top to bottom.
-  const SUB_INDENT = 52;
+  const SUB_INDENT = compact ? 30 : 52;
   // Sub-items are drawn as small rows under their task: shorter and with smaller type.
   const subH = Math.max(24, Math.round(rowH * 0.78));
   const subIds = new Set(subColumns.map((c) => c.id));
@@ -485,7 +487,7 @@ export default function BoardTable({
     const own = block.children.get(k.id) || [];
     const open = openParents.has(k.id);
     const prog = own.length ? progressMap.get(k.id) : null;
-    const left = SUB_INDENT + depth * 20;
+    const left = SUB_INDENT + depth * (compact ? 12 : 20);
     return (
       <View key={k.id}>
         <View style={{ flexDirection: 'row', height: subH, borderBottomWidth: 1, borderColor: colors.gray[200], backgroundColor: subBg }}>
@@ -521,14 +523,14 @@ export default function BoardTable({
                   <Text style={{ fontSize: 11, color: colors.gray[600] }}>{prog.done}/{prog.total}</Text>
                 </View>
               )}
-              <Pressable onPress={() => onOpenItem(k.id)} hitSlop={4} accessibilityLabel={`Open ${k.title}`} style={({ hovered }) => ({ padding: 3, borderRadius: 4, backgroundColor: hovered ? colors.gray[100] : 'transparent' })}>
+              {!compact && <Pressable onPress={() => onOpenItem(k.id)} hitSlop={4} accessibilityLabel={`Open ${k.title}`} style={({ hovered }) => ({ padding: 3, borderRadius: 4, backgroundColor: hovered ? colors.gray[100] : 'transparent' })}>
                 <Ionicons name="expand-outline" size={14} color={colors.gray[500]} />
-              </Pressable>
+              </Pressable>}
             </View>
             <Pressable
               onPress={() => onOpenItem(k.id, 'updates')}
               accessibilityLabel={`Updates of ${k.title}`}
-              style={({ hovered }) => ({ width: UPD_W, alignItems: 'center', justifyContent: 'center', borderRightWidth: 1, borderColor: colors.gray[200], backgroundColor: hovered ? colors.brand[50] : 'transparent' })}
+              style={({ hovered }) => ({ width: UPD, alignItems: 'center', justifyContent: 'center', borderRightWidth: 1, borderColor: colors.gray[200], backgroundColor: hovered ? colors.brand[50] : 'transparent' })}
             >
               <Ionicons name={k.comment_count > 0 ? 'chatbubble-ellipses' : 'chatbubble-ellipses-outline'} size={17} color={k.comment_count > 0 ? BRAND : colors.gray[400]} />
               {k.comment_count > 0 && (
@@ -559,7 +561,7 @@ export default function BoardTable({
         <View style={{ flexDirection: 'row', height: subH, borderBottomWidth: 1, borderColor: colors.gray[200], backgroundColor: subBg }}>
           <View style={[{ flexDirection: 'row', backgroundColor: subBg, height: subH }, stickyName]}>
             <View style={{ width: 6, backgroundColor: paletteHex(block.group.color), opacity: 0.55 }} />
-            <View style={{ width: nameW - 6 + UPD_W, height: subH, justifyContent: 'center', borderRightWidth: 1, borderColor: colors.gray[200] }}>
+            <View style={{ width: nameW - 6 + UPD, height: subH, justifyContent: 'center', borderRightWidth: 1, borderColor: colors.gray[200] }}>
               <View pointerEvents="none" style={{ position: 'absolute', left: SUB_INDENT - 18, top: 0, bottom: '50%', width: 2, backgroundColor: colors.gray[300] }} />
               <MentionAddInput
                 placeholder="+ Add subitem"
@@ -590,15 +592,15 @@ export default function BoardTable({
           <View
             dataSet={depth === 0 && typeof t.id === 'number' ? { cell: `${t.id}:-1`, dragRow: String(t.id) } : { cell: `${t.id}:-1` }}
             style={{
-              width: nameW - 6, flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: spacing.sm,
+              width: nameW - 6, flexDirection: 'row', alignItems: 'center', gap: compact ? 4 : 6, paddingLeft: compact ? 6 : spacing.sm,
               paddingRight: spacing.xs, borderRightWidth: 1, borderColor: colors.gray[200],
               backgroundColor: sel.has(t.id) ? colors.brand[50] : rule ? `${paletteHex(rule)}26` : 'transparent',
               outlineStyle: focusedHere && focus.col === -1 ? 'solid' : 'none', outlineWidth: 2, outlineColor: BRAND, outlineOffset: -2,
             }}
           >
-            <Pressable onPress={() => toggleSel([t.id], !sel.has(t.id))} hitSlop={6} accessibilityLabel={sel.has(t.id) ? `Unselect ${t.title}` : `Select ${t.title}`}>
+            {(!compact || sel.size > 0) && <Pressable onPress={() => toggleSel([t.id], !sel.has(t.id))} hitSlop={6} accessibilityLabel={sel.has(t.id) ? `Unselect ${t.title}` : `Select ${t.title}`}>
               <Ionicons name={sel.has(t.id) ? 'checkbox' : 'square-outline'} size={17} color={sel.has(t.id) ? BRAND : colors.gray[300]} />
-            </Pressable>
+            </Pressable>}
             <Pressable onPress={() => toggleParent(t.id)} hitSlop={6} accessibilityLabel={open ? 'Hide subtasks' : 'Show subtasks'}>
               <Ionicons name={open ? 'chevron-down' : 'chevron-forward'} size={14} color={hasKids ? colors.gray[600] : colors.gray[300]} />
             </Pressable>
@@ -616,7 +618,7 @@ export default function BoardTable({
                 accessibilityLabel={`Open ${t.title}`}
                 style={{ flex: 1, height: rowH, justifyContent: 'center', cursor: 'pointer' }}
               >
-                <Text numberOfLines={rowH > 40 ? 2 : 1} style={{ fontSize: 14, color: t.is_done ? colors.gray[400] : colors.gray[800], textDecorationLine: t.is_done ? 'line-through' : 'none' }}>
+                <Text numberOfLines={rowH > 40 ? 2 : 1} style={{ fontSize: compact ? 13 : 14, color: t.is_done ? colors.gray[400] : colors.gray[800], textDecorationLine: t.is_done ? 'line-through' : 'none' }}>
                   {t.title}
                 </Text>
               </Pressable>
@@ -627,6 +629,7 @@ export default function BoardTable({
                 <Text numberOfLines={1} style={{ fontSize: 11, fontWeight: '700', color: colors.red[700] }}>{t.declined_kind === 'transferred' ? 'Handed on' : 'Declined'}</Text>
               </View>
             )}
+            {!!t.recurrence && <Ionicons name="repeat" size={compact ? 13 : 14} color={colors.gray[500]} accessibilityLabel="Repeats" />}
             {linkedFrom > 0 && (
               <View accessibilityLabel={`Linked from ${linkedFrom} other ${linkedFrom === 1 ? 'task' : 'tasks'}`} dataSet={{ tip: `Linked from ${linkedFrom} other ${linkedFrom === 1 ? 'task' : 'tasks'}. Open the task to see them.` }} style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
                 <Ionicons name="link-outline" size={14} color={colors.gray[500]} />
@@ -639,14 +642,14 @@ export default function BoardTable({
                 <Text style={{ fontSize: 11, color: colors.gray[600] }}>{prog.done}/{prog.total}</Text>
               </View>
             )}
-            <Pressable onPress={() => onOpenItem(t.id)} hitSlop={4} accessibilityLabel={`Open ${t.title}`} style={({ hovered }) => ({ padding: 3, borderRadius: 4, backgroundColor: hovered ? colors.gray[100] : 'transparent' })}>
+            {!compact && <Pressable onPress={() => onOpenItem(t.id)} hitSlop={4} accessibilityLabel={`Open ${t.title}`} style={({ hovered }) => ({ padding: 3, borderRadius: 4, backgroundColor: hovered ? colors.gray[100] : 'transparent' })}>
               <Ionicons name="expand-outline" size={15} color={colors.gray[500]} />
-            </Pressable>
+            </Pressable>}
           </View>
           <Pressable
             onPress={() => onOpenItem(t.id, 'updates')}
             accessibilityLabel={`Updates of ${t.title}`}
-            style={({ hovered }) => ({ width: UPD_W, alignItems: 'center', justifyContent: 'center', borderRightWidth: 1, borderColor: colors.gray[200], backgroundColor: hovered ? colors.brand[50] : 'transparent' })}
+            style={({ hovered }) => ({ width: UPD, alignItems: 'center', justifyContent: 'center', borderRightWidth: 1, borderColor: colors.gray[200], backgroundColor: hovered ? colors.brand[50] : 'transparent' })}
           >
             <Ionicons name={t.comment_count > 0 ? 'chatbubble-ellipses' : 'chatbubble-ellipses-outline'} size={19} color={t.comment_count > 0 ? BRAND : colors.gray[400]} />
             {t.comment_count > 0 && (
@@ -710,7 +713,7 @@ export default function BoardTable({
                   <View style={{ flexDirection: 'row', borderBottomWidth: 1, borderColor: colors.gray[200], position: 'sticky', top: 0, zIndex: 6, backgroundColor: colors.white }}>
                     <View style={[{ flexDirection: 'row', backgroundColor: colors.white }, stickyName]}>
                       <View style={{ width: 6, backgroundColor: paletteHex(b.group.color) }} />
-                      <View style={{ width: nameW - 6 + UPD_W, height: headH, alignItems: 'center', justifyContent: 'center', borderRightWidth: 1, borderColor: colors.gray[200] }}>
+                      <View style={{ width: nameW - 6 + UPD, height: headH, alignItems: 'center', justifyContent: 'center', borderRightWidth: 1, borderColor: colors.gray[200] }}>
                         <Text style={{ fontSize: 13, color: colors.gray[600], fontWeight: '500' }}>{word}</Text>
                         <ResizeGrip onResize={(w, final) => resizeColumn('name', w, final)} startWidth={nameW} height={headH} />
                       </View>
@@ -731,14 +734,14 @@ export default function BoardTable({
                   {b.top.slice(0, limitOf(b.group.id)).map((t) => renderRow(t, b, 0))}
                   {b.top.length > limitOf(b.group.id) && (
                     <Pressable
-                      onPress={() => setShown((m) => new Map(m).set(b.group.id ?? 'none', limitOf(b.group.id) + PAGE))}
+                      onPress={() => setShown((m) => new Map(m).set(b.group.id ?? 'none', limitOf(b.group.id) + pageSize))}
                       style={({ hovered }) => ({ height: rowH, justifyContent: 'center', paddingLeft: spacing.lg + 18, borderBottomWidth: 1, borderColor: colors.gray[200], backgroundColor: hovered ? colors.gray[50] : colors.white })}
                     >
-                      <Text style={{ fontSize: 13, color: BRAND, fontWeight: '600' }}>Show {Math.min(PAGE, b.top.length - limitOf(b.group.id))} more of {b.top.length - limitOf(b.group.id)}</Text>
+                      <Text style={{ fontSize: 13, color: BRAND, fontWeight: '600' }}>Show {Math.min(pageSize, b.top.length - limitOf(b.group.id))} more of {b.top.length - limitOf(b.group.id)}</Text>
                     </Pressable>
                   )}
-                  {canAdd && <AddItemRow color={b.group.color} word={word} width={nameW + UPD_W} onAdd={(title) => onAddItem(title, b.group.id)} />}
-                  <SummaryRow items={b.top} columns={layoutOf(b.group.id).cols} values={values} colors={colors} nameWidth={nameW + UPD_W} />
+                  {canAdd && <AddItemRow color={b.group.color} word={word} width={nameW + UPD} onAdd={(title) => onAddItem(title, b.group.id)} />}
+                  <SummaryRow items={b.top} columns={layoutOf(b.group.id).cols} values={values} colors={colors} nameWidth={nameW + UPD} />
                 </View>
               )}
             </View>

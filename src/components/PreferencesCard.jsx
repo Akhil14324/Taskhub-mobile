@@ -16,7 +16,7 @@ const CHOICES = [
   { key: 'textSize', icon: 'text-outline', label: 'Text size', hint: 'Make everything smaller or larger', fallback: 'normal',
     options: [['small', 'Small'], ['normal', 'Normal'], ['large', 'Large']] },
   { key: 'startPage', icon: 'home-outline', label: 'Open the app on', hint: 'The first page you see', fallback: 'boards',
-    options: [['boards', 'Boards'], ['home', 'Home'], ['todos', 'To-do'], ['chat', 'Chat']] },
+    options: [['boards', 'Boards'], ['todos', 'To-do'], ['chat', 'Chat']] },
   { key: 'defaultView', icon: 'checkbox-outline', label: 'To-do opens on', hint: 'The list you land on in To-do', fallback: 'inbox',
     options: [['today', 'Today'], ['upcoming', 'Upcoming'], ['inbox', 'Inbox']] },
 ];

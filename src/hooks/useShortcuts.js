@@ -4,7 +4,7 @@ import { registerShortcuts, ACTIONS, FIXED } from '../utils/shortcutRegistry';
 /**
  * Keyboard shortcuts for the desktop web app (no-ops on touch devices).
  *
- * `bindings` maps an action id from `utils/shortcutRegistry.js` ('todo.quickAdd', 'nav.home') to its
+ * `bindings` maps an action id from `utils/shortcutRegistry.js` ('todo.quickAdd', 'nav.boards') to its
  * handler. The keys themselves come from the registry, so people can change them in the shortcuts
  * window. The literal name 'Escape' is also accepted (always Esc, not changeable). While a text field
  * has focus only combos with Ctrl / Cmd / Alt and Esc fire. A handler may return `false` to let the

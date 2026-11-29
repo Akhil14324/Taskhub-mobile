@@ -295,8 +295,8 @@ export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, 
   const openName = useCallback((anchor, item) => setEditing({ item, column: null, anchor }), []);
   // A task opens in the board's own task window; "More options" there opens the full to-do window.
   const [sheetId, setSheetId] = useState(null);
-  const [sheetTab, setSheetTab] = useState('updates');
-  const openItem = useCallback((id, tab) => { setSheetTab(tab || 'updates'); setSheetId(id); }, []);
+  const [sheetTab, setSheetTab] = useState('details');
+  const openItem = useCallback((id, tab) => { setSheetTab(tab || 'details'); setSheetId(id); }, []);
   const openFull = useCallback((id) => {
     if (todos.some((t) => t.id === id)) { setSheetId(null); setOpenTodoId(id); }
     else showToast({ message: 'Open it from To-do: it is not in your lists yet', icon: 'information-circle' });
@@ -344,7 +344,7 @@ export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, 
   }, [board, data]);
   const addItem = useCallback(async (title, groupId, fields) => {
     const made = await board.addItem(title, { groupId: typeof groupId === 'number' ? groupId : null, fields });
-    if (made && !fields?.parent_id) { applyDefaults(made); setSheetTab('updates'); setSheetId(made.id); } // edit it right away in the task window
+    if (made && !fields?.parent_id) { applyDefaults(made); setSheetTab('details'); setSheetId(made.id); } // edit it right away in the task window
     return made;
   }, [board, applyDefaults]);
   // A field set in the task window that the board has no column for yet (priority, deadline, labels, time needed)

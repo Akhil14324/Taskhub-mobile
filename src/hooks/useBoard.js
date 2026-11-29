@@ -131,6 +131,11 @@ export default function useBoard(boardId, { monitorPersonId = null } = {}) {
     }
   }, [boardId, patchItem, putItem, fail, remember, reloadSoon]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** Show the people a task waits for (open blockers) in its Dependent On cell at once. */
+  const setWaitingOn = useCallback((item, blockers) => {
+    patchItem(item.id, { waiting_on: (blockers || []).filter((b) => !b.blocked_by_todo_id).map((b) => ({ id: b.id, name: b.blocked_by_user_name || 'Someone', user_id: b.blocked_by_user_id || null, note: b.note || null })) });
+  }, [patchItem]);
+
   /** Move an item to the stage a status label stands for, through the endpoint that owns that stage. */
   const setStatus = useCallback(async (item, target, { note } = {}) => {
     if (!target || target === item.status) return;
@@ -316,6 +321,7 @@ export default function useBoard(boardId, { monitorPersonId = null } = {}) {
     updateFields: saving('Saving…', updateFields),
     setStatus: saving('Saving…', setStatus),
     setDepends: saving('Saving…', setDepends),
+    setWaitingOn,
     assign: saving('Saving…', assign),
     setValue: saving('Saving…', setValue),
     vote: saving('Saving…', vote),

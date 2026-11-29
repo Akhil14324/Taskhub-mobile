@@ -362,10 +362,10 @@ export default function CellEditorHost({ editing, onClose, board, people, action
   } else if (column.kind === 'dependency') {
     body = (
       <View style={{ gap: spacing.sm }}>
-        <DependsEditor board={board} item={item} ids={(v || []).map((d) => d.id)} onDone={done((ids) => actions.setDepends(item, ids))} />
+        <DependsEditor board={board} item={item} ids={(v || []).filter((d) => !d.person).map((d) => d.id)} onDone={done((ids) => actions.setDepends(item, ids))} />
         {/* A person can be waited on too: they are told, with your comment, and the task shows as stuck until they are done. */}
         <View style={{ borderTopWidth: 1, borderColor: colors.gray[200], paddingTop: spacing.sm }}>
-          <DependencyEditor item={item} candidates={candidates} personOnly onChanged={() => actions.reload()} />
+          <DependencyEditor item={item} candidates={candidates} personOnly onChanged={(open) => { if (open) actions.setWaitingOn(item, open); actions.reload(); }} />
         </View>
       </View>
     );

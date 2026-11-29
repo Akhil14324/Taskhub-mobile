@@ -22,7 +22,6 @@ import { useNotifications } from '../context/NotificationContext';
 import { useLang } from '../context/LanguageContext';
 import { useColors } from '../context/ThemeContext';
 import AnimatedPressable from '../components/AnimatedPressable';
-import { homeAllowed } from '../utils/access';
 import AppSidebar from '../components/AppSidebar';
 import GlobalHost from '../components/GlobalHost';
 import '../utils/shareTarget';
@@ -40,7 +39,6 @@ import { SlideGroup, SlideItem } from '../components/SlideGroup';
 import LoginScreen from '../screens/Login';
 import SignupScreen from '../screens/Signup';
 import ForgotPasswordScreen from '../screens/ForgotPassword';
-import HomeScreen from '../screens/HomeScreen';
 import TodosScreen from '../screens/TodosScreen';
 import OrganizationScreen from '../screens/OrganizationScreen';
 import TeamMonitorScreen from '../screens/TeamMonitorScreen';
@@ -117,7 +115,6 @@ const FramedNotifications = framed(NotificationsScreen, 1400);
 const FramedProfile = framed(ProfileScreen, 1300);
 
 // The native stack does no transition in a browser, so every screen animates itself when it gains focus.
-const TabHome = T(HomeScreen, 'tab', 'Dashboard');
 const TabTodos = T(TodosScreen, 'tab', 'Todos');
 const TabBoards = T(BoardScreen, 'tab', 'BoardsTab');
 const TabChat = T(FramedChatList, 'tab', 'ChatList');
@@ -151,7 +148,7 @@ const linkingFor = (start) => ({
   prefixes: [],
   config: {
     screens: {
-      Main: { path: '', screens: { BoardsTab: start === 'boards' ? '' : 'boards-home', Dashboard: start === 'home' ? '' : 'home', Todos: start === 'todos' ? '' : 'todos', ChatList: start === 'chat' ? '' : 'chat', More: 'more' } },
+      Main: { path: '', screens: { BoardsTab: start === 'boards' ? '' : 'boards-home', Todos: start === 'todos' ? '' : 'todos', ChatList: start === 'chat' ? '' : 'chat', More: 'more' } },
       ChatThread: { path: 'chat/:conversationId', ...num },
       GroupInfo: 'group-info',
       Organization: 'organization',
@@ -245,7 +242,7 @@ function GlassTabBar({ state, descriptors, navigation, onMore }) {
     >
       <SlideGroup style={{ flex: 1, flexDirection: 'row', padding: 5, alignItems: 'stretch' }} pillStyle={{ borderRadius: 28 }}>
         {state.routes.map((route, index) => {
-          if ((route.name === 'Dashboard' && !homeAllowed(user)) || route.name === 'Todos') return null; // To-do lives in Boards now
+          if (route.name === 'Todos') return null; // To-do lives in Boards now
           const { options } = descriptors[route.key];
           const isMore = route.name === 'More';
           const focused = !isMore && state.index === index;
@@ -329,7 +326,7 @@ function MainTabs() {
   const [warm, setWarm] = useState(() => new Set());
   useEffect(() => {
     let cancelled = false;
-    const order = ['BoardsTab', 'Dashboard', 'ChatList'];
+    const order = ['BoardsTab', 'ChatList'];
     const idle = (fn) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(fn, { timeout: 3000 }) : setTimeout(fn, 600));
     const next = (i) => {
       if (cancelled || i >= order.length) return;
@@ -376,7 +373,7 @@ function MainTabs() {
   return (
     <>
       <Tab.Navigator
-        initialRouteName={{ todos: 'Todos', chat: 'ChatList', home: homeAllowed(user) ? 'Dashboard' : 'BoardsTab' }[user?.preferences?.startPage] || 'BoardsTab'}
+        initialRouteName={{ todos: 'Todos', chat: 'ChatList' }[user?.preferences?.startPage] || 'BoardsTab'}
         tabBar={desktop ? () => null : (props) => <GlassTabBar {...props} onMore={openMore} />}
         screenOptions={{
           headerShown: false,
@@ -411,17 +408,6 @@ function MainTabs() {
             tabBarLabel: 'Boards',
             tabBarIcon: ({ focused, color }) => (
               <AnimatedTabIcon name={focused ? 'grid' : 'grid-outline'} focused={focused} color={color} badge={todoBadge} />
-            ),
-          }}
-        />
-        <Tab.Screen
-          name="Dashboard"
-          component={TabHome}
-          options={{
-            lazy: !warm.has('Dashboard'),
-            tabBarLabel: t('home'),
-            tabBarIcon: ({ focused, color }) => (
-              <AnimatedTabIcon name={focused ? 'home' : 'home-outline'} focused={focused} color={color} badge={unreadCount} />
             ),
           }}
         />
@@ -549,7 +535,8 @@ export default function AppNavigator() {
   const desktop = useIsDesktop();
   const notificationListenerRef = useRef(null);
   const [routeName, setRouteName] = useState(null);
-  const startPage = user?.preferences?.startPage || 'boards';
+  const sp = user?.preferences?.startPage;
+  const startPage = sp === 'todos' || sp === 'chat' ? sp : 'boards'; // 'home' is gone
   const linking = useMemo(() => linkingFor(startPage), [startPage]);
 
   // The default navigation theme paints a pale grey behind screens that do not fill the window.

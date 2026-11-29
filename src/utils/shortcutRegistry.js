@@ -15,7 +15,6 @@ export const ACTIONS = [
   { id: 'app.palette', group: 'Search and commands', label: 'Open the command palette', scope: 'global', combos: ['mod+k'] },
   { id: 'app.sidebar', group: 'Search and commands', label: 'Collapse or expand the main sidebar', scope: 'global', combos: ['mod+b'] },
   { id: 'app.help', group: 'Search and commands', label: 'Show the keyboard shortcuts', scope: 'global', combos: ['?'] },
-  { id: 'nav.home', group: 'Go to', label: 'Home', scope: 'global', combos: ['g h'] },
   { id: 'nav.mywork', group: 'Go to', label: 'My work', scope: 'global', combos: ['g w'] },
   { id: 'nav.timebox', group: 'Go to', label: 'Timebox', scope: 'global', combos: ['g y'] },
   { id: 'nav.boards', group: 'Go to', label: 'Boards', scope: 'global', combos: ['g b'] },

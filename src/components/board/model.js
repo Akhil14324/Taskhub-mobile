@@ -97,6 +97,11 @@ const STATUS_FALLBACK = {
 
 /** The stored value behind a cell: a to-do field for built-in columns, item_values for custom ones. */
 export function cellValue(item, column, values) {
+  if (column.system_key === 'dependency') {
+    // Tasks it waits for, then the people it waits for (a person has no task id; `person` marks them).
+    const list = [...(item.depends_on || []), ...(item.waiting_on || []).map((w) => ({ id: `w${w.id}`, title: w.name || 'Someone', person: true }))];
+    return list.length ? list : null;
+  }
   if (column.system_key) {
     const field = SYSTEM_FIELDS[column.system_key];
     if (Array.isArray(field)) return field.map((f) => item[f] ?? null);

@@ -21,7 +21,6 @@ import { openPalette, openQuickAdd, on } from '../utils/events';
 import { navigationRef, openTab, openTimebox } from '../navigation/navigationRef';
 import useShortcuts from '../hooks/useShortcuts';
 import { useHint } from '../utils/shortcutRegistry';
-import { homeAllowed } from '../utils/access';
 import { todayYmd } from '../utils/dates';
 import { getItemAsync, setItemAsync, deleteItemAsync } from '../utils/secureStorage';
 
@@ -54,7 +53,7 @@ const SECTION_OF = {
   Profile: 'profile',
 };
 
-const TABS = new Set(['Dashboard', 'Todos', 'ChatList', 'BoardsTab']);
+const TABS = new Set(['Todos', 'ChatList', 'BoardsTab']);
 
 function go(name) {
   if (!navigationRef.isReady()) return;
@@ -126,7 +125,6 @@ export default function AppSidebar({ routeName }) {
   const dueCount = todos.filter((t) => !t.is_done && t.due_date && t.due_date <= today && (!t.business_id || t.assignee_id === user?.id)).length;
 
   useShortcuts({
-    'nav.home': () => go('Dashboard'),
     'nav.mywork': () => go('MyWork'),
     'nav.timebox': () => openTimebox(),
     'nav.boards': () => go('BoardsTab'),
@@ -158,9 +156,6 @@ export default function AppSidebar({ routeName }) {
     { id: 'review', node: (
 <Entry p={p} icon="checkmark-done-circle-outline" activeIcon="checkmark-done-circle" label="Review" active={section === 'review'} onPress={() => go('Review')} />
     ) },
-    ...(homeAllowed(user) ? [{ id: 'home', node: (
-<Entry p={p} icon="home-outline" activeIcon="home" label="Home" active={section === 'home'} onPress={() => go('Dashboard')} hint={hint('nav.home')} />
-    ) }] : []),
     { id: 'boards', node: (
 <Entry p={p} icon="grid-outline" activeIcon="grid" label="Boards" active={section === 'boards'} onPress={() => go('BoardsTab')} hint={hint('nav.boards')} />
     ) },

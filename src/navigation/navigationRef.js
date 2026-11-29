@@ -24,6 +24,7 @@ export function getCurrentRoute() {
  */
 export function openTab(name, params) {
   if (!navigationRef.isReady()) return;
+  if (name === 'Dashboard') name = 'BoardsTab'; // Home is gone: old links and notifications land on Boards
   const go = () => navigationRef.navigate('Main', { initial: false, screen: name, params });
   if (navigationRef.getCurrentRoute() && navigationRef.getRootState()?.routes?.length > 1) {
     navigationRef.navigate('Main');

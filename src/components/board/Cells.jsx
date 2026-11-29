@@ -342,7 +342,7 @@ export const CellView = memo(function CellView({ item, column, values, people, c
     case 'dependency':
       return Array.isArray(v) && v.length ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'stretch', paddingHorizontal: 2 }}>
-          <Ionicons name="return-down-forward-outline" size={13} color={colors.gray[500]} />
+          <Ionicons name={v[0].person ? 'person-outline' : 'return-down-forward-outline'} size={13} color={colors.gray[500]} />
           <Text numberOfLines={1} style={{ fontSize: 13, color: colors.gray[800], flex: 1 }}>{v[0].title}</Text>
           {v.length > 1 && <Text style={{ fontSize: 11, color: colors.gray[500] }}>+{v.length - 1}</Text>}
         </View>
