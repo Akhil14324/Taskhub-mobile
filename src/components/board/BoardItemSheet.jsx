@@ -26,6 +26,7 @@ import DeclineSheet from '../todos/DeclineSheet';
 import ShareToChatSheet from '../ShareToChatSheet';
 import { PickerSheet } from '../todos/Pickers';
 import { formatDue, formatTime, RECURRENCE_LABELS, todayYmd } from '../../utils/dates';
+import PlacementField from '../departments/PlacementField';
 
 // Task fields that are not columns on every board. They are always in the window; the first time one is set
 // the board gets that column too (see BoardScreen `editActions`).
@@ -239,6 +240,9 @@ export default function BoardItemSheet({ item, board, people, actions, onClose, 
             <Text style={{ fontSize: 14, color: colors.gray[900] }}>{group?.name || 'No group'}</Text>
           </View>
         </Field>
+      </Row>
+      <Row icon="git-network-outline" label="Dept." hint="Which business and department this task belongs to. Moving it keeps all its history.">
+        <PlacementField todoId={item.id} />
       </Row>
       <Row icon="text-outline" label="Name">
         <TextInput

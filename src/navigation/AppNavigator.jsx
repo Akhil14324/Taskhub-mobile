@@ -52,6 +52,7 @@ import MyWorkScreen from '../screens/MyWorkScreen';
 import ReviewScreen from '../screens/ReviewScreen';
 import RecycleBinScreen from '../screens/RecycleBinScreen';
 import DumpScreen from '../screens/DumpScreen';
+import DepartmentsScreen from '../screens/DepartmentsScreen';
 import MeetingNotesScreen from '../screens/NotesScreen';
 import AccessScreen from '../screens/AccessScreen';
 import EverythingScreen from '../screens/EverythingScreen';
@@ -108,6 +109,7 @@ const FramedAutomation = framed(AutomationScreen, 1500);
 const FramedMeetingNotes = framed(MeetingNotesScreen, 1500);
 const FramedRecycleBin = framed(RecycleBinScreen, 1400);
 const FramedDump = framed(DumpScreen, 1400);
+const FramedDepartments = framed(DepartmentsScreen, 1500);
 const FramedAccess = framed(AccessScreen, 1600);
 const FramedEverything = framed(EverythingScreen, 1600);
 const FramedPersonMonitor = framed(PersonMonitorScreen, WIDE);
@@ -131,6 +133,7 @@ const PushMyWork = T(MyWorkScreen);
 const PushReview = T(ReviewScreen);
 const PushRecycleBin = T(FramedRecycleBin);
 const PushDump = T(FramedDump);
+const PushDepartments = T(FramedDepartments);
 const PushMeetingNotes = T(FramedMeetingNotes);
 const PushAccess = T(FramedAccess);
 const PushEverything = T(FramedEverything);
@@ -163,6 +166,7 @@ const linkingFor = (start) => ({
       Review: 'review',
       RecycleBin: 'recycle-bin',
       Dump: 'dump',
+      Departments: 'departments',
       MeetingNotes: 'notes',
       Access: 'access',
       Everything: 'everything',
@@ -348,6 +352,7 @@ function MainTabs() {
     ...(ai ? [{ group: 'Work', label: 'Assistant', icon: 'sparkles-outline', route: 'Assistant' }] : []),
     { group: 'Work', label: 'My work', icon: 'briefcase-outline', route: 'MyWork' },
     { group: 'Work', label: 'Review', icon: 'checkmark-done-circle-outline', route: 'Review' },
+    { group: 'Work', label: 'Departments', icon: 'git-branch-outline', route: 'Departments' },
     { group: 'Work', label: 'Dump', icon: 'archive-outline', route: 'Dump' },
     { group: 'Work', label: 'Recycle bin', icon: 'trash-outline', route: 'RecycleBin' },
     { group: 'Work', label: 'Notes', icon: 'document-text-outline', route: 'MeetingNotes' },
@@ -610,6 +615,7 @@ export default function AppNavigator() {
             <Stack.Screen name="Review" component={PushReview} />
             <Stack.Screen name="RecycleBin" component={PushRecycleBin} />
             <Stack.Screen name="Dump" component={PushDump} />
+            <Stack.Screen name="Departments" component={PushDepartments} />
             <Stack.Screen name="MeetingNotes" component={PushMeetingNotes} />
             <Stack.Screen name="Access" component={PushAccess} />
             <Stack.Screen name="Everything" component={PushEverything} />

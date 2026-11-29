@@ -39,6 +39,7 @@ import { STATUS } from '../../utils/timeline';
 import { showToast, openFocus } from '../../utils/events';
 import useFeature from '../../hooks/useFeature';
 import { printTodo } from '../../utils/printTodo';
+import PlacementField from '../departments/PlacementField';
 
 const REPEATS = [
   { key: null, label: 'Never' },
@@ -367,6 +368,10 @@ export function TodoDetailBody({ todoId, onClose, wide = true }) {
           <Text style={styles.propValue}>{placeLabel(todo, lists, sections)}</Text>
         </Prop>
       )}
+
+      <Prop icon="git-network-outline" label="Dept.">
+        <PlacementField todoId={todo.id} />
+      </Prop>
 
       {business && !todo.parent_id && (sections.some((s) => s.business_id === todo.business_id && !s.archived) || todo.business_section_id) && (
         <Prop icon="albums-outline" label="Section" onPress={editable || perms.can_assign ? () => setBizSectionOpen(true) : undefined}>

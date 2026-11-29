@@ -642,7 +642,7 @@ const KIND_WORDS = {
   created: 'added', status: 'moved', assigned: 'assigned', completed: 'finished', reopened: 'reopened', due_changed: 'changed the date of',
   deadline_changed: 'changed the deadline of', priority_changed: 'changed the priority of', edited: 'edited', blocker_raised: 'flagged a blocker on',
   blocker_cleared: 'cleared a blocker on', update: 'posted an update on', comment: 'commented on', value_changed: 'changed', moved: 'moved',
-  start_changed: 'changed the start of',
+  start_changed: 'changed the start of', classified: 'changed the department of',
 };
 
 export function BoardActivity({ board, onOpenItem }) {
