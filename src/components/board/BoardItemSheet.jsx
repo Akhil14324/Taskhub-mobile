@@ -175,6 +175,16 @@ export default function BoardItemSheet({ item, board, people, actions, onClose, 
     walk(item.id, 0);
     return out;
   }, [board.items, item]);
+  // The board's columns, plus the built-in task fields it has no column for yet. A board can also hold a hand-made
+  // column with the same name and kind as one of those (a second "Timeline"); the built-in one wins, it is the task's real date.
+  const fieldList = useMemo(() => {
+    const extras = EXTRA_FIELDS.filter((f) => !board.columns.some((c) => c.system_key === f.key));
+    const same = (c, f) => !c.system_key && c.kind === f.kind && String(c.title || '').trim().toLowerCase() === f.title.toLowerCase();
+    return [
+      ...board.columns.filter((c) => !extras.some((f) => same(c, f))),
+      ...extras.map((f) => ({ id: `x-${f.key}`, system_key: f.key, kind: f.kind, title: f.title, settings: f.settings || {}, synthetic: true })),
+    ];
+  }, [board.columns]);
   const group = useMemo(() => board.groups.find((g) => g.id === item?.business_section_id) || null, [board.groups, item]);
   if (!item) return null;
 
@@ -254,8 +264,7 @@ export default function BoardItemSheet({ item, board, people, actions, onClose, 
           style={{ minHeight: 72, borderRadius: radius.sm, backgroundColor: colors.gray[100], paddingHorizontal: spacing.md, paddingVertical: 10, fontSize: 14, lineHeight: 20, color: colors.gray[900], outlineStyle: 'none', textAlignVertical: 'top' }}
         />
       </Row>
-      {[...board.columns, ...EXTRA_FIELDS.filter((f) => !board.columns.some((c) => c.system_key === f.key))
-        .map((f) => ({ id: `x-${f.key}`, system_key: f.key, kind: f.kind, title: f.title, settings: f.settings || {}, synthetic: true }))].map((c) => {
+      {fieldList.map((c) => {
         const editable = canEditColumn(c) && mayEdit(item, c);
         const stretch = c.kind === 'status' || c.kind === 'progress';
         const hint = c.description || (c.kind === 'dependency' ? 'Choose the task your task will be dependent on. If its date moves, this task moves with it.' : undefined);
