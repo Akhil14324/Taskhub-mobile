@@ -54,6 +54,7 @@ import RecycleBinScreen from '../screens/RecycleBinScreen';
 import DumpScreen from '../screens/DumpScreen';
 import MeetingNotesScreen from '../screens/NotesScreen';
 import AccessScreen from '../screens/AccessScreen';
+import TaskPoolScreen from '../screens/TaskPoolScreen';
 import EverythingScreen from '../screens/EverythingScreen';
 import PersonMonitorScreen from '../screens/PersonMonitorScreen';
 import ChangePasswordScreen from '../screens/ChangePasswordScreen';
@@ -109,6 +110,7 @@ const FramedMeetingNotes = framed(MeetingNotesScreen, 1500);
 const FramedRecycleBin = framed(RecycleBinScreen, 1400);
 const FramedDump = framed(DumpScreen, 1400);
 const FramedAccess = framed(AccessScreen, 1600);
+const FramedTaskPool = framed(TaskPoolScreen, 1200);
 const FramedEverything = framed(EverythingScreen, 1600);
 const FramedPersonMonitor = framed(PersonMonitorScreen, WIDE);
 const FramedNotifications = framed(NotificationsScreen, 1400);
@@ -133,6 +135,7 @@ const PushRecycleBin = T(FramedRecycleBin);
 const PushDump = T(FramedDump);
 const PushMeetingNotes = T(FramedMeetingNotes);
 const PushAccess = T(FramedAccess);
+const PushTaskPool = T(FramedTaskPool);
 const PushEverything = T(FramedEverything);
 const PushPersonMonitor = T(FramedPersonMonitor);
 const PushNotifications = T(FramedNotifications);
@@ -165,6 +168,7 @@ const linkingFor = (start) => ({
       Dump: 'dump',
       MeetingNotes: 'notes',
       Access: 'access',
+      TaskPool: 'task-pool',
       Everything: 'everything',
       Notifications: 'notifications',
       Profile: 'profile',
@@ -354,6 +358,7 @@ function MainTabs() {
     ...(user?.can_monitor ? [{ group: 'Work', label: 'Team monitor', icon: 'speedometer-outline', route: 'TeamMonitor' }] : []),
     ...(featureOn(user?.preferences, 'leaderboard') ? [{ group: 'Work', label: 'Leaderboard', icon: 'trophy-outline', route: 'Leaderboard' }] : []),
     ...(featureOn(user?.preferences, 'automation') ? [{ group: 'Work', label: 'Automations', icon: 'flash-outline', route: 'Automations' }] : []),
+    ...(user?.permissions?.task_pool ? [{ group: 'Work', label: 'Task pool', icon: 'layers-outline', route: 'TaskPool' }] : []),
     ...(user?.permissions?.manage_access ? [{ group: 'Organisation', label: 'Who can do what', icon: 'key-outline', route: 'Access' }] : []),
     ...(user?.permissions?.view_all_todos || user?.permissions?.chat_audit ? [{ group: 'Organisation', label: user?.is_owner ? 'Super admin' : 'Everything', icon: 'eye-outline', route: 'Everything' }] : []),
     { group: 'Organisation', label: user?.is_portal ? 'Organisation & people' : 'Organisation', icon: 'git-network-outline', route: 'Organization' },
@@ -612,6 +617,7 @@ export default function AppNavigator() {
             <Stack.Screen name="Dump" component={PushDump} />
             <Stack.Screen name="MeetingNotes" component={PushMeetingNotes} />
             <Stack.Screen name="Access" component={PushAccess} />
+            <Stack.Screen name="TaskPool" component={PushTaskPool} />
             <Stack.Screen name="Everything" component={PushEverything} />
             <Stack.Screen name="PersonMonitor" component={PushPersonMonitor} />
             <Stack.Screen name="PersonBoard" component={PushPersonBoard} />

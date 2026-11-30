@@ -72,6 +72,7 @@ export function openNotificationTarget(data = {}) {
   // A review notification opens the Review page on that review.
   if (data.screen === 'Review') return navigateWhenReady('Review', data.reviewId ? { reviewId: Number(data.reviewId) } : undefined);
   if (data.screen === 'MyWork') return navigateWhenReady('MyWork');
+  if (data.screen === 'TaskPool') return navigateWhenReady('TaskPool');
   if (data.screen === 'Timebox' || data.type === 'timebox') return openTimebox(data.date);
   if (data.type === 'weekly_recap') return navigateWhenReady('Recap');
   if (todoId) return whenReady(() => openTab('Todos', { highlightId: todoId }));
