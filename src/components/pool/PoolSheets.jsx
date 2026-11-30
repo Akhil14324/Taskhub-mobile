@@ -46,13 +46,15 @@ function PickRow({ icon, text, placeholder, onPress, styles, colors }) {
 }
 
 /** Add to, or edit an item of, the backlog. `businesses`: [{ id, name }]. */
-export function PoolTaskSheet({ visible, initial, businesses, onClose, onSaved }) {
+export function PoolTaskSheet({ visible, initial, businesses, onClose, onSaved, review = null, people = [] }) {
   const { colors, styles } = useStyles();
   const [f, setF] = useState({});
-  const [pick, setPick] = useState(null); // 'business' | null
+  const [pick, setPick] = useState(null); // 'business' | 'person' | null
   const [saving, setSaving] = useState(false);
+  const [personId, setPersonId] = useState(null);
   useEffect(() => {
     if (!visible) return;
+    setPersonId(initial?.proposed_user_id || null);
     setF({
       title: initial?.title || '', notes: initial?.notes || '', skills: initial?.skills || '', size: initial?.size || 'medium',
       priority: initial?.priority || null, business_id: initial?.business_id || null, due_in_days: initial?.due_in_days ?? null,
@@ -63,8 +65,13 @@ export function PoolTaskSheet({ visible, initial, businesses, onClose, onSaved }
   const save = async () => {
     setSaving(true);
     try {
-      if (initial?.id) await api.put(`/pool/tasks/${initial.id}`, f); else await api.post('/pool/tasks', f);
-      showToast({ message: initial?.id ? 'Saved' : 'Added to the backlog', tone: 'success' });
+      if (review) {
+        await api.post(`/pool/tasks/${initial.id}/approve`, { ...f, user_id: personId });
+        showToast({ message: `Sent to ${(people.find((p) => p.id === personId)?.name || 'them').split(' ')[0]}`, tone: 'success' });
+      } else {
+        if (initial?.id) await api.put(`/pool/tasks/${initial.id}`, f); else await api.post('/pool/tasks', f);
+        showToast({ message: initial?.id ? 'Saved' : 'Added to the backlog', tone: 'success' });
+      }
       onSaved?.();
       onClose();
     } catch (err) {
@@ -74,10 +81,17 @@ export function PoolTaskSheet({ visible, initial, businesses, onClose, onSaved }
     }
   };
   const biz = businesses.find((b) => b.id === f.business_id);
+  const who = people.find((p) => p.id === personId);
   return (
-    <BottomSheet visible={visible} onClose={onClose} maxHeight={720} avoidKeyboard>
+    <BottomSheet visible={visible} onClose={onClose} maxHeight={760} avoidKeyboard>
       <ScrollView style={{ maxHeight: 640 }} contentContainerStyle={{ paddingHorizontal: spacing.sm }} keyboardShouldPersistTaps="handled">
-        <Text style={styles.title}>{initial?.id ? 'Edit backlog task' : 'Add to the backlog'}</Text>
+        <Text style={styles.title}>{review ? 'Review and send' : initial?.id ? 'Edit backlog task' : 'Add to the backlog'}</Text>
+        {review && !!initial?.proposed_reason && <Text style={styles.hint}>Why {initial.proposed_name ? initial.proposed_name.split(' ')[0] : 'them'}: {initial.proposed_reason}</Text>}
+        {review && (
+          <Field styles={styles} label="Send to">
+            <PickRow styles={styles} colors={colors} icon="person-outline" text={who?.name || initial?.proposed_name} placeholder="Pick a person" onPress={() => setPick('person')} />
+          </Field>
+        )}
         <Field styles={styles} label="What needs to be done">
           <TextInput value={f.title} onChangeText={(v) => set('title', v)} placeholder="e.g. Build the invoice export screen" placeholderTextColor={colors.gray[400]} {...glass('inset')} style={styles.input} />
         </Field>
@@ -103,9 +117,19 @@ export function PoolTaskSheet({ visible, initial, businesses, onClose, onSaved }
           <View style={styles.chips}>{DUE_IN.map((d) => <Chip key={String(d.key)} small label={d.label} active={f.due_in_days === d.key} onPress={() => set('due_in_days', d.key)} />)}</View>
         </Field>
         <AnimatedPressable style={[styles.go, (saving || !f.title?.trim()) && { opacity: 0.5 }]} disabled={saving || !f.title?.trim()} onPress={save}>
-          <Text style={styles.goText}>{saving ? 'Saving...' : 'Save'}</Text>
+          <Text style={styles.goText}>{saving ? 'Sending...' : review ? `Send to ${(who?.name || initial?.proposed_name || 'them').split(' ')[0]}` : 'Save'}</Text>
         </AnimatedPressable>
+        {review && (
+          <AnimatedPressable style={styles.ghost} disabled={saving} onPress={async () => {
+            try { await api.post(`/pool/tasks/${initial.id}/reject`); showToast({ message: 'Back in the backlog', tone: 'success' }); onSaved?.(); onClose(); } catch (err) { showToast({ message: err.response?.data?.error || 'That did not work', tone: 'error' }); }
+          }}><Text style={styles.ghostText}>Not them, put it back</Text></AnimatedPressable>
+        )}
       </ScrollView>
+      <PickerSheet
+        visible={pick === 'person'} onClose={() => setPick(null)} title="Send to"
+        options={people.map((p) => ({ key: p.id, label: p.name, icon: 'person-outline', active: personId === p.id }))}
+        onPick={(id) => setPersonId(id)}
+      />
       <PickerSheet
         visible={pick === 'business'} onClose={() => setPick(null)} title="Project"
         options={[{ key: 0, label: 'None', icon: 'close-circle-outline', active: !f.business_id }, ...businesses.map((b) => ({ key: b.id, label: b.name, icon: 'briefcase-outline', active: f.business_id === b.id }))]}
@@ -282,5 +306,7 @@ const createStyles = (colors) => StyleSheet.create({
   switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: spacing.lg },
   switchText: { fontSize: fontSize.base, fontWeight: '700', color: colors.gray[900] },
   go: { backgroundColor: colors.brand[600], borderRadius: radius.lg, paddingVertical: 14, alignItems: 'center', marginTop: spacing.lg, marginBottom: spacing.md },
+  ghost: { alignItems: 'center', paddingVertical: 8, marginBottom: spacing.md },
+  ghostText: { color: colors.gray[600], fontWeight: '700', fontSize: fontSize.base },
   goText: { color: '#fff', fontWeight: '700', fontSize: fontSize.base },
 });

@@ -47,7 +47,7 @@ export default function TaskPoolScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState(null);
   const [preview, setPreview] = useState(null);
-  const [taskSheet, setTaskSheet] = useState(null); // { initial } | {}
+  const [taskSheet, setTaskSheet] = useState(null); // { initial, review? } | {}
   const [scheduleSheet, setScheduleSheet] = useState(null);
   const [internSheet, setInternSheet] = useState(null); // pool person
   const [pickIntern, setPickIntern] = useState(false);
@@ -205,7 +205,7 @@ export default function TaskPoolScreen() {
               <>
                 <Text style={styles.section}>Ready for your OK</Text>
                 {proposed.map((t) => (
-                  <View key={t.id} {...glass('card')} style={styles.card}>
+                  <AnimatedPressable key={t.id} {...glass('card')} style={styles.card} onPress={() => setTaskSheet({ initial: t, review: true })}>
                     <Text style={styles.name}>{t.title}</Text>
                     <View style={[styles.row, { gap: 8, marginTop: 6 }]}>
                       <Avatar name={t.proposed_name || '?'} size={24} />
@@ -213,14 +213,14 @@ export default function TaskPoolScreen() {
                     </View>
                     {!!t.proposed_reason && <Text style={styles.meta}>{t.proposed_reason}</Text>}
                     <View style={styles.btns}>
-                      <AnimatedPressable style={styles.primary} disabled={!!busy} onPress={() => act(`ok${t.id}`, () => api.post(`/pool/tasks/${t.id}/approve`), `Given to ${first(t.proposed_name)}`)}>
-                        <Text style={styles.primaryText}>Give it to {first(t.proposed_name)}</Text>
+                      <AnimatedPressable style={styles.primary} disabled={!!busy} onPress={() => setTaskSheet({ initial: t, review: true })}>
+                        <Text style={styles.primaryText}>Review and send</Text>
                       </AnimatedPressable>
                       <AnimatedPressable style={styles.small} disabled={!!busy} onPress={() => act(`no${t.id}`, () => api.post(`/pool/tasks/${t.id}/reject`), 'Back in the backlog')}>
                         <Text style={styles.smallText}>Not them</Text>
                       </AnimatedPressable>
                     </View>
-                  </View>
+                  </AnimatedPressable>
                 ))}
               </>
             )}
@@ -326,7 +326,7 @@ export default function TaskPoolScreen() {
         )}
       </ScrollView>
 
-      <PoolTaskSheet visible={!!taskSheet} initial={taskSheet?.initial} businesses={tree} onClose={() => setTaskSheet(null)} onSaved={load} />
+      <PoolTaskSheet visible={!!taskSheet} initial={taskSheet?.initial} review={!!taskSheet?.review} people={directory} businesses={tree} onClose={() => setTaskSheet(null)} onSaved={load} />
       <ScheduleSheet visible={!!scheduleSheet} initial={scheduleSheet?.initial} people={directory} businesses={tree} onClose={() => setScheduleSheet(null)} onSaved={load} />
       <InternSheet visible={!!internSheet} person={internSheet} onClose={() => setInternSheet(null)} onSaved={load} />
       <PickerSheet
