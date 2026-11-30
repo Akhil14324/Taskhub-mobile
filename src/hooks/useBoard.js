@@ -62,7 +62,7 @@ export default function useBoard(boardId, { monitorPersonId = null } = {}) {
     const offBoard = subscribe('board:changed', (p) => { if (Number(p?.boardId) === Number(boardId)) reloadSoon(150); });
     const offTodo = subscribe('todo:changed', (p) => {
       const items = dataRef.current?.items || [];
-      if (!p?.todoId || p.action === 'created' || items.some((t) => t.id === Number(p.todoId))) reloadSoon(350);
+      if (!p?.todoId || p.action === 'created' || p.action === 'assigned' || items.some((t) => t.id === Number(p.todoId))) reloadSoon(350);
     });
     return () => { offBoard(); offTodo(); };
   }, [subscribe, boardId, reloadSoon]);
