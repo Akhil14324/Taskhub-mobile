@@ -171,7 +171,7 @@ export default function AppSidebar({ routeName }) {
     ) },
     ...(featureOn(user?.preferences, 'leaderboard') ? [{ id: 'leaderboard', node: (<Entry p={p} icon="trophy-outline" activeIcon="trophy" label="Leaderboard" active={section === 'leaderboard'} onPress={() => go('Leaderboard')} />) }] : []),
     ...(featureOn(user?.preferences, 'automation') ? [{ id: 'automations', node: (<Entry p={p} icon="flash-outline" activeIcon="flash" label="Automations" active={section === 'automations'} onPress={() => go('Automations')} />) }] : []),
-    ...(user?.permissions?.task_pool ? [{ id: 'taskpool', node: ((
+    ...(user?.is_owner ? [{ id: 'taskpool', node: ((
           <Entry p={p} icon="layers-outline" activeIcon="layers" label="Task pool" active={section === 'taskpool'} onPress={() => go('TaskPool')} />
         )) }] : []),
     ...(user?.permissions?.manage_access ? [{ id: 'whocandowhat', node: ((
