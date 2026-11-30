@@ -15,16 +15,17 @@ import { TodoCheckbox } from '../components/kit';
 import { formatDue } from '../utils/dates';
 import { useFreshness } from '../utils/freshness';
 import { paletteHex, paletteInk } from '../components/board/model';
+import { reworkTag } from '../utils/reviewGate';
 
 // Stage colours of the to-do statuses, the same as a board's default status labels.
 const STATUS = {
   todo: ['Not started', 'grey'], in_progress: ['Working on it', 'orange'], blocked: ['Stuck', 'red'],
-  in_review: ['In review', 'blue'], on_hold: ['On hold', 'purple'], done: ['Done', 'green'],
+  in_review: ['Pending review', 'blue'], on_hold: ['On hold', 'purple'], done: ['Done', 'green'],
 };
 
 function Row({ todo, onOpen, onTick }) {
   const colors = useColors();
-  const [label, color] = STATUS[todo.status] || STATUS.todo;
+  const [label, color] = reworkTag(todo) ? [reworkTag(todo), 'orange'] : STATUS[todo.status] || STATUS.todo;
   const when = [todo.due_date, todo.deadline_date].filter(Boolean).sort()[0];
   return (
     <Pressable

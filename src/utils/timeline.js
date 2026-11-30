@@ -38,7 +38,7 @@ export const STATUS = {
   todo: { label: 'To do', icon: 'ellipse-outline' },
   in_progress: { label: 'In progress', icon: 'play-circle' },
   blocked: { label: 'Stuck', icon: 'hand-left' },
-  in_review: { label: 'In review', icon: 'eye' },
+  in_review: { label: 'Pending review', icon: 'eye' },
   on_hold: { label: 'On hold', icon: 'pause-circle' },
   done: { label: 'Done', icon: 'checkmark-circle' },
 };

@@ -16,7 +16,7 @@ import { BoardActivity } from './BoardViews';
 
 const STAGE = {
   todo: ['Not started', 'grey'], in_progress: ['Working on it', 'orange'], blocked: ['Stuck', 'red'],
-  in_review: ['In review', 'purple'], on_hold: ['On hold', 'indigo'], done: ['Done', 'green'],
+  in_review: ['Pending review', 'purple'], on_hold: ['On hold', 'indigo'], done: ['Done', 'green'],
 };
 
 /** 5400 -> "1h 30m", 200000 -> "2d 7h". Short on purpose: these sit inside small boxes. */

@@ -500,7 +500,7 @@ export default function BoardTable({
                   <Ionicons name={open ? 'chevron-down' : 'chevron-forward'} size={13} color={colors.gray[600]} />
                 </Pressable>
               ) : (
-                <Pressable onPress={() => mayEdit(k) && onSetDone?.(k)} hitSlop={6} accessibilityLabel={k.is_done ? 'Mark not done' : 'Mark done'}>
+                <Pressable onPress={() => mayEdit(k) && onSetDone?.(k)} hitSlop={6} accessibilityLabel={k.is_done ? 'Mark not done' : k.needs_review ? 'Submit for review' : 'Mark done'}>
                   <Ionicons name={k.is_done ? 'checkmark-circle' : 'ellipse-outline'} size={16} color={k.is_done ? colors.green[600] : colors.gray[400]} />
                 </Pressable>
               )}
@@ -837,7 +837,7 @@ export default function BoardTable({
               <Row icon="expand-outline" label={`Open ${word.toLowerCase()}`} onPress={() => { close(); onOpenItem(t.id); }} />
               <Row icon="chatbubble-ellipses-outline" label="Updates" onPress={() => { close(); onOpenItem(t.id, 'updates'); }} />
               {canAdd && <Row icon="git-network-outline" label="Add a sub-task" onPress={() => { close(); onOpenItem(t.id, 'subtasks'); }} />}
-              {mayEdit(t) && <Row icon={t.is_done ? 'ellipse-outline' : 'checkmark-circle-outline'} label={t.is_done ? 'Mark not done' : 'Mark done'} onPress={() => { close(); onSetDone?.(t); }} />}
+              {mayEdit(t) && <Row icon={t.is_done ? 'ellipse-outline' : 'checkmark-circle-outline'} label={t.is_done ? 'Mark not done' : t.needs_review ? 'Submit for review' : 'Mark done'} onPress={() => { close(); onSetDone?.(t); }} />}
               {canAdd && !!onBulkDuplicate && !t.parent_id && <Row icon="copy-outline" label="Duplicate" onPress={() => { close(); onBulkDuplicate([t]); }} />}
               {!!onBulkMove && !t.parent_id && (moveGroups || []).length > 0 && <Row icon="arrow-forward-circle-outline" label="Move to" onPress={() => setCtx({ ...ctx, stage: 'move' })} />}
               {!!onBulkDelete && !!t.permissions?.can_delete && (

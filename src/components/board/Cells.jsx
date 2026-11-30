@@ -432,7 +432,7 @@ export function LabelsEditor({ column, onUpdate, onAdd, onRemove, onBack }) {
   const [adding, setAdding] = useState('');
   const [stage, setStage] = useState('todo');
   const [palette, setPalette] = useState(null);
-  const STAGES = [['todo', 'Not started'], ['in_progress', 'Working'], ['blocked', 'Stuck'], ['in_review', 'In review'], ['on_hold', 'On hold'], ['done', 'Done']];
+  const STAGES = [['todo', 'Not started'], ['in_progress', 'Working'], ['blocked', 'Stuck'], ['in_review', 'Pending review'], ['on_hold', 'On hold'], ['done', 'Done']];
   return (
     <View style={{ gap: 6 }}>
       <Row icon={<Ionicons name="chevron-back" size={16} color={colors.gray[500]} />} label="Labels" onPress={onBack} />

@@ -9,6 +9,7 @@ import { formatDue } from '../utils/dates';
 import {
   labelsFrom, descendantsOf, doneSectionOf, activeSectionOf, placeSectionsOf,
 } from '../utils/todoMeta';
+import { gateFinish } from '../utils/reviewGate';
 
 const TodoContext = createContext(null);
 const DELETE_UNDO_MS = 4000;
@@ -289,6 +290,8 @@ export function TodoProvider({ children }) {
   }, [updateTodo]);
 
   const toggleTodo = useCallback(async (todo, { silent = false, keepSection = false } = {}) => {
+    // Work somebody else gave to its assignee is not ticked off: it is submitted for review (utils/reviewGate.js).
+    if (gateFinish(todo, user?.id)) return null;
     // Optimistic: flip immediately so the check animation feels instant. Ticking a parent
     // ticks its sub-tasks; reopening a sub-task reopens a finished parent.
     const completing = !todo.is_done && todo.status !== 'in_review';
@@ -344,7 +347,7 @@ export function TodoProvider({ children }) {
       showToast({ message: err.response?.data?.error || 'Could not update the to-do', tone: 'error' });
       return null;
     }
-  }, [upsert, fetchInsights, fetchTodos, followSection]);
+  }, [upsert, fetchInsights, fetchTodos, followSection, user]);
   const toggleTodoRef = useRef(toggleTodo);
   useEffect(() => { toggleTodoRef.current = toggleTodo; }, [toggleTodo]);
 
