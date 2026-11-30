@@ -49,6 +49,7 @@ import AutomationScreen from '../screens/AutomationScreen';
 import BoardScreen from '../screens/BoardScreen';
 import PersonBoardScreen from '../screens/PersonBoardScreen';
 import MyWorkScreen from '../screens/MyWorkScreen';
+import MeetingsScreen from '../screens/MeetingsScreen';
 import ReviewScreen from '../screens/ReviewScreen';
 import RecycleBinScreen from '../screens/RecycleBinScreen';
 import DumpScreen from '../screens/DumpScreen';
@@ -128,6 +129,7 @@ const PushAutomation = T(FramedAutomation);
 const PushBoard = T(BoardScreen);
 const PushPersonBoard = T(PersonBoardScreen);
 const PushMyWork = T(MyWorkScreen);
+const PushMeetings = T(MeetingsScreen);
 const PushReview = T(ReviewScreen);
 const PushRecycleBin = T(FramedRecycleBin);
 const PushDump = T(FramedDump);
@@ -161,6 +163,7 @@ const linkingFor = (start) => ({
       Board: { path: 'boards/:id', ...num },
       MyWork: 'my-work',
       Review: 'review',
+      Meetings: 'meetings',
       RecycleBin: 'recycle-bin',
       Dump: 'dump',
       MeetingNotes: 'notes',
@@ -348,6 +351,7 @@ function MainTabs() {
     ...(ai ? [{ group: 'Work', label: 'Assistant', icon: 'sparkles-outline', route: 'Assistant' }] : []),
     { group: 'Work', label: 'My work', icon: 'briefcase-outline', route: 'MyWork' },
     { group: 'Work', label: 'Review', icon: 'checkmark-done-circle-outline', route: 'Review' },
+    { group: 'Work', label: 'Meetings', icon: 'videocam-outline', route: 'Meetings' },
     { group: 'Work', label: 'Dump', icon: 'archive-outline', route: 'Dump' },
     { group: 'Work', label: 'Recycle bin', icon: 'trash-outline', route: 'RecycleBin' },
     { group: 'Work', label: 'Notes', icon: 'document-text-outline', route: 'MeetingNotes' },
@@ -608,6 +612,7 @@ export default function AppNavigator() {
             <Stack.Screen name="Board" component={PushBoard} />
             <Stack.Screen name="MyWork" component={PushMyWork} />
             <Stack.Screen name="Review" component={PushReview} />
+            <Stack.Screen name="Meetings" component={PushMeetings} />
             <Stack.Screen name="RecycleBin" component={PushRecycleBin} />
             <Stack.Screen name="Dump" component={PushDump} />
             <Stack.Screen name="MeetingNotes" component={PushMeetingNotes} />

@@ -4,6 +4,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
+import MeetingSection from '../googleMeet/MeetingSection';
 import { useTodos } from '../../context/TodoContext';
 import { spacing, radius, BRAND } from '../../theme/theme';
 import { glass } from '../../theme/glass';
@@ -309,6 +310,7 @@ export default function BoardItemSheet({ item, board, people, actions, onClose, 
           )}
         </View>
       </Row>
+      <MeetingSection key={`meet-${item.id}`} taskId={item.id} about={item.title} canSchedule={!!(item.permissions?.can_edit || item.permissions?.can_change_status) && !item.is_done} />
       <Row icon="paper-plane-outline" label="Share">
         <Field onPress={() => setShareOpen(true)}><Text style={{ fontSize: 14, color: colors.gray[900] }}>Send in chat</Text></Field>
       </Row>

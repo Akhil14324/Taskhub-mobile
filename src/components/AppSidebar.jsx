@@ -42,6 +42,7 @@ const SECTION_OF = {
   BoardsTab: 'boards',
   MyWork: 'mywork',
   Review: 'review',
+  Meetings: 'googlemeet',
   RecycleBin: 'recycle',
   Dump: 'dump',
   Board: 'boards',
@@ -155,6 +156,9 @@ export default function AppSidebar({ routeName }) {
     ) },
     { id: 'review', node: (
 <Entry p={p} icon="checkmark-done-circle-outline" activeIcon="checkmark-done-circle" label="Review" active={section === 'review'} onPress={() => go('Review')} />
+    ) },
+    { id: 'googlemeet', node: (
+<Entry p={p} icon="videocam-outline" activeIcon="videocam" label="Meetings" active={section === 'googlemeet'} onPress={() => go('Meetings')} />
     ) },
     { id: 'boards', node: (
 <Entry p={p} icon="grid-outline" activeIcon="grid" label="Boards" active={section === 'boards'} onPress={() => go('BoardsTab')} hint={hint('nav.boards')} />
