@@ -207,10 +207,11 @@ export default function DueDatePicker({ visible, onClose, date, time, onChange, 
             const ymd = toYmd(new Date(year, month, day));
             const selected = ymd === d;
             const isToday = ymd === today;
+            const past = ymd < today;
             return (
               <AnimatedPressable key={ymd} style={styles.cell} onPress={() => chooseDate(ymd)} haptic="light">
                 <View style={[styles.day, selected && styles.daySelected, isToday && !selected && styles.dayToday]}>
-                  <Text style={[styles.dayText, selected && styles.dayTextSelected, isToday && !selected && styles.dayTextToday]}>{day}</Text>
+                  <Text style={[styles.dayText, past && styles.dayPast, selected && styles.dayTextSelected, isToday && !selected && styles.dayTextToday]}>{day}</Text>
                 </View>
               </AnimatedPressable>
             );
@@ -300,6 +301,7 @@ const createStyles = (colors) => StyleSheet.create({
   daySelected: { backgroundColor: '#D4621A' },
   dayToday: { borderWidth: 1.5, borderColor: '#D4621A' },
   dayText: { fontSize: fontSize.base, color: colors.gray[800] },
+  dayPast: { color: colors.gray[400] },
   dayTextSelected: { color: '#fff', fontWeight: '700' },
   dayTextToday: { color: '#D4621A', fontWeight: '700' },
   chips: { gap: 8, paddingHorizontal: spacing.sm, paddingVertical: spacing.sm },
