@@ -26,3 +26,8 @@ build.exit
 *.p8
 AuthKey_*.p8
 graphify-out/
+
+# Android wrapper build output
+/android-twa/.gradle
+/android-twa/build
+/android-twa/app/build

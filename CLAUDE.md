@@ -6,7 +6,7 @@ React (react-native-web via Expo) client for TaskHub (JavaScript + JSX; no TypeS
 
 ## Scope: website + PWA only
 
-**There is no Android app and no iOS app, and none is planned.** The product is the website / installable PWA, nothing else. Expo is used only as the web bundler (Metro + `expo export -p web`).
+**The product is the website / installable PWA.** Expo is used only as the web bundler (Metro + `expo export -p web`). There is no native app and no iOS app. The one exception (TaskHub to-do #1028, 2026-12-01) is `android-twa/`: a thin Android wrapper (Trusted Web Activity) that shows the website, built into an APK by `.github/workflows/android-apk.yml`. It has no screens or native features of its own; see `android-twa/README.md`.
 
 - Do not build, fix, test or add anything for native: no `expo run:*`, `expo prebuild`, EAS builds/submits, `expo-dev-client` dev builds, Gradle/Xcode/fastlane, store submission, or native CI. The `android/`, `fastlane/`, `eas.json`, `google-services.json`, native CI workflow and `CI_BUILD_SETUP.md` were removed from this repo; don't recreate them.
 - Verify against web only. When a task would touch native-only behaviour (Expo push, `expo-secure-store`, haptics, native permissions in `app.json`), ignore the native side and make the web path correct.
