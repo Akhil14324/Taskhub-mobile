@@ -50,7 +50,15 @@ jobs:
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           VERSION_CODE: ${{ github.run_number }}
-        run: gradle --no-daemon "assemble${VARIANT^}"
+        # On failure the reason is also put on the run page (an annotation), so it can be read without the log.
+        run: |
+          set -o pipefail
+          if ! gradle --no-daemon "assemble${VARIANT^}" 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+            why=$( { sed -n '/What went wrong/,/\* Try/p' "$RUNNER_TEMP/build.log"; grep -E '^e: |error:|^ERROR' "$RUNNER_TEMP/build.log"; } | head -40 )
+            why=${why//'%'/'%25'}
+            echo "::error title=Gradle build failed::${why//$'\n'/%0A}"
+            exit 1
+          fi
 
       - name: Name the file and show who signed it
         run: |
