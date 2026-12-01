@@ -13,7 +13,7 @@ const STATUS_LABELS = [
   { label: 'Not started', color: 'grey', maps_to: 'todo' },
   { label: 'Working on it', color: 'orange', maps_to: 'in_progress' },
   { label: 'Stuck', color: 'red', maps_to: 'blocked' },
-  { label: 'In review', color: 'blue', maps_to: 'in_review' },
+  { label: 'Pending review', color: 'blue', maps_to: 'in_review' },
   { label: 'On hold', color: 'purple', maps_to: 'on_hold' },
   { label: 'Done', color: 'green', maps_to: 'done' },
 ];

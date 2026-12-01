@@ -83,7 +83,12 @@ export function dateRange(items, column, values) {
 export function statusLabelOf(item, column, values) {
   const labels = column.labels || [];
   if (column.system_key === 'status') {
-    return labels.find((l) => l.maps_to === item.status) || { label: STATUS_FALLBACK[item.status] || item.status, color: 'grey', maps_to: item.status };
+    const found = labels.find((l) => l.maps_to === item.status) || { label: STATUS_FALLBACK[item.status] || item.status, color: 'grey', maps_to: item.status };
+    // Work a reviewer sent back says so until it is picked up.
+    if (!item.is_done && item.rework_state === 'required') return { ...found, label: 'Rework required' };
+    if (!item.is_done && item.rework_state === 'rescheduled') return { ...found, label: 'Rescheduled' };
+    // Submitted work that must be approved reads "Pending review", whatever the board calls its review stage.
+    return item.needs_review && item.status === 'in_review' ? { ...found, label: 'Pending review' } : found;
   }
   const v = values?.[item.id]?.[column.id];
   return v ? labels.find((l) => l.id === v.label_id) || null : null;
@@ -92,7 +97,7 @@ export function statusLabelOf(item, column, values) {
 const PRIORITY_NAMES = { 1: 'Critical', 2: 'High', 3: 'Medium', 4: 'Low' };
 
 const STATUS_FALLBACK = {
-  todo: 'Not started', in_progress: 'Working on it', blocked: 'Stuck', in_review: 'In review', on_hold: 'On hold', done: 'Done',
+  todo: 'Not started', in_progress: 'Working on it', blocked: 'Stuck', in_review: 'Pending review', on_hold: 'On hold', done: 'Done',
 };
 
 /** The stored value behind a cell: a to-do field for built-in columns, item_values for custom ones. */

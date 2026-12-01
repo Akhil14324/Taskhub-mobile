@@ -3,6 +3,8 @@ import api from '../api/client';
 import { useChat } from '../context/ChatContext';
 import { showToast } from '../utils/events';
 import { refreshBoards } from './useBoards';
+import { useAuth } from '../context/AuthContext';
+import { gateFinish } from '../utils/reviewGate';
 
 /**
  * One board (GET /api/boards/:id) kept live: board:changed reloads its shape, todo:changed for one of its
@@ -13,6 +15,7 @@ import { refreshBoards } from './useBoards';
  */
 export default function useBoard(boardId, { monitorPersonId = null } = {}) {
   const { subscribe } = useChat();
+  const { user } = useAuth();
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const dataRef = useRef(null);
@@ -139,6 +142,8 @@ export default function useBoard(boardId, { monitorPersonId = null } = {}) {
   /** Move an item to the stage a status label stands for, through the endpoint that owns that stage. */
   const setStatus = useCallback(async (item, target, { note } = {}) => {
     if (!target || target === item.status) return;
+    // Done, or In review, on work that needs review opens the review instead (utils/reviewGate.js).
+    if ((target === 'done' || target === 'in_review') && gateFinish(item, user?.id)) return;
     // Business work goes to review when it is finished (the tick, which asks the reviewer); a personal to-do has no
     // reviewer, so it can be put in review and taken out again by hand.
     if (target === 'in_review' && item.business_id) {
@@ -164,7 +169,7 @@ export default function useBoard(boardId, { monitorPersonId = null } = {}) {
       patchItem(item.id, previous);
       fail(err);
     }
-  }, [patchItem, reloadSoon, fail, remember]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [patchItem, reloadSoon, fail, remember, user]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const assign = useCallback(async (item, userId) => {
     remember(item.title, () => assign({ ...item, assignee_id: userId }, item.assignee_id || null));

@@ -70,7 +70,7 @@ function Section({ def, items, onChange, readOnly }) {
   );
 }
 
-const STATUS_LABEL = { todo: 'To do', in_progress: 'In progress', blocked: 'Blocked', in_review: 'In review', on_hold: 'On hold' };
+const STATUS_LABEL = { todo: 'To do', in_progress: 'In progress', blocked: 'Blocked', in_review: 'Pending review', on_hold: 'On hold' };
 
 /** The person's open work, shown when their stand-up is opened: what they are accountable for right now. */
 function TaskList({ tasks }) {

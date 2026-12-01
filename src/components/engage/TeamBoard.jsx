@@ -12,7 +12,7 @@ import QuickAddSheet from '../todos/QuickAddSheet';
 import AnimatedPressable from '../AnimatedPressable';
 import { formatDue } from '../../utils/dates';
 
-const STATUS_LABEL = { todo: 'To do', in_progress: 'In progress', blocked: 'Blocked', in_review: 'In review', on_hold: 'On hold' };
+const STATUS_LABEL = { todo: 'To do', in_progress: 'In progress', blocked: 'Blocked', in_review: 'Pending review', on_hold: 'On hold' };
 
 /** The person's stand-up for today: what they finished, are on, and what is in the way (empty if not posted). */
 function ReportLines({ report, styles, colors }) {

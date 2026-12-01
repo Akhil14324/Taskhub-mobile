@@ -42,6 +42,7 @@ const SECTION_OF = {
   BoardsTab: 'boards',
   MyWork: 'mywork',
   Review: 'review',
+  Departments: 'departments',
   RecycleBin: 'recycle',
   Dump: 'dump',
   Board: 'boards',
@@ -156,6 +157,9 @@ export default function AppSidebar({ routeName }) {
     ) },
     { id: 'review', node: (
 <Entry p={p} icon="checkmark-done-circle-outline" activeIcon="checkmark-done-circle" label="Review" active={section === 'review'} onPress={() => go('Review')} />
+    ) },
+    { id: 'departments', node: (
+<Entry p={p} icon="git-branch-outline" activeIcon="git-branch" label="Departments" active={section === 'departments'} onPress={() => go('Departments')} />
     ) },
     { id: 'boards', node: (
 <Entry p={p} icon="grid-outline" activeIcon="grid" label="Boards" active={section === 'boards'} onPress={() => go('BoardsTab')} hint={hint('nav.boards')} />

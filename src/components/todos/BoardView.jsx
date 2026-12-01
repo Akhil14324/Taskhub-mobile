@@ -9,6 +9,7 @@ import { formatDuration, deadlineState } from '../../utils/todoMeta';
 import { STATUS } from '../../utils/timeline';
 import { makeDraggable } from '../../hooks/useWebReorder';
 import { glass } from '../../theme/glass';
+import { reworkTag } from '../../utils/reviewGate';
 
 const COLUMN_WIDTH = 288;
 const MARK_TOP = 'inset 0 3px 0 #D4621A';
@@ -241,7 +242,8 @@ function Card({ todo: t, colKey, progress, selected, currentUserId, onOpen, onTo
   const colors = useColors();
   const canTick = t.permissions ? t.permissions.can_change_status : true;
   const tag = t.review_state === 'proposed' ? 'Suggested'
-    : t.status === 'in_review' && !t.is_done ? 'In review'
+    : t.status === 'in_review' && !t.is_done ? 'Pending review'
+      : reworkTag(t) ? reworkTag(t)
       : t.status === 'blocked' && !t.is_done ? 'Stuck'
         : t.status === 'on_hold' && !t.is_done ? 'On hold' : null;
   return (

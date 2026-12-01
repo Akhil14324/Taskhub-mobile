@@ -18,7 +18,7 @@ import {
 const NotificationContext = createContext(null);
 
 const APPROVAL_TYPES = new Set([
-  'approval_request', 'approval_approved', 'approval_rejected', 'task_approved', 'task_rejected', 'todo_proposed', 'todo_review',
+  'approval_request', 'review_reminder', 'task_rework', 'task_pushed', 'review_comment', 'review_reply', 'approval_approved', 'approval_rejected', 'task_approved', 'task_rejected', 'todo_proposed', 'todo_review',
   'erp_approval',
 ]);
 
@@ -29,6 +29,12 @@ const TYPE_ICONS = {
   task_completed: 'checkmark-done-circle',
   task_comment: 'chatbubble-ellipses',
   approval_request: 'shield-checkmark',
+  review_reminder: 'alarm',
+  task_rework: 'arrow-undo',
+  task_pushed: 'calendar',
+  task_approved: 'ribbon',
+  review_comment: 'chatbubble-ellipses',
+  review_reply: 'return-down-forward',
   erp_approval: 'business',
   warning: 'warning',
   overdue: 'alarm',

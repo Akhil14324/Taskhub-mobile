@@ -8,7 +8,7 @@ import Modal from '../Modal';
 import useDirectory from '../../hooks/useDirectory';
 import { showToast } from '../../utils/events';
 // The six stored stages, in the words a board shows by default.
-const STATUS_KEYS_LABELS = { todo: 'Not started', in_progress: 'Working on it', blocked: 'Stuck', in_review: 'In review', on_hold: 'On hold', done: 'Done' };
+const STATUS_KEYS_LABELS = { todo: 'Not started', in_progress: 'Working on it', blocked: 'Stuck', in_review: 'Pending review', on_hold: 'On hold', done: 'Done' };
 
 const TIMES = ['07:30', '08:30', '09:00', '10:00', '18:00'];
 
