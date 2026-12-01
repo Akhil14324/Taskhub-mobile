@@ -16,7 +16,7 @@ android {
 
     defaultConfig {
         applicationId 'com.vgrand.taskhub'
-        minSdk 23
+        minSdk 24 // Android 7: the least androidbrowserhelper supports
         targetSdk 36
         versionCode buildNumber
         versionName "1.0.${buildNumber}"
