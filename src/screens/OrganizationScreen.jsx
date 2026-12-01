@@ -22,6 +22,7 @@ import useDirectory, { filterPeople, invalidateDirectory } from '../hooks/useDir
 import { showToast } from '../utils/events';
 import { businessIcon, designationIcon } from '../utils/orgMeta';
 import { glass } from '../theme/glass';
+import { firstName } from '../utils/names';
 
 // Accountants and heads are always on show; everyone else sits in the expandable list.
 const KEY_DESIGNATIONS = ['head', 'accountant'];
@@ -252,7 +253,7 @@ export default function OrganizationScreen() {
                               {g.members.map((m) => (
                                 <AnimatedPressable key={m.id} style={styles.member} onPress={() => openPerson(m)} haptic="light">
                                   <Avatar name={m.name} uri={m.profile_picture} size={38} online={onlineUsers.has(m.id)} />
-                                  <Text style={styles.memberName} numberOfLines={1}>{m.name.split(' ')[0]}</Text>
+                                  <Text style={styles.memberName} numberOfLines={1}>{firstName(m.name)}</Text>
                                   {!!m.membership_title && <Text style={styles.memberTitle} numberOfLines={1}>{m.membership_title}</Text>}
                                 </AnimatedPressable>
                               ))}
@@ -361,7 +362,7 @@ function AddMemberSheet({ business, designations, myLevel, portal, onClose, onDo
     setSaving(true);
     try {
       await api.post(`/org/businesses/${business.id}/members`, { user_ids: picked.map((p) => p.id), designation });
-      showToast({ message: picked.length === 1 ? `${picked[0].name.split(' ')[0]} added to ${business.name}` : `${picked.length} people added to ${business.name}`, tone: 'success' });
+      showToast({ message: picked.length === 1 ? `${firstName(picked[0].name)} added to ${business.name}` : `${picked.length} people added to ${business.name}`, tone: 'success' });
       onClose();
       onDone?.();
     } catch (err) {

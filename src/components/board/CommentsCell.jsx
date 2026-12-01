@@ -7,6 +7,7 @@ import { radius, BRAND } from '../../theme/theme';
 import { timeAgo } from '../../utils/dates';
 import { Avatar, Tr } from '../kit';
 import Popover, { anchorOf } from './Popover';
+import { firstName } from '../../utils/names';
 
 export const COMMENTS_W = 220;
 
@@ -76,7 +77,7 @@ export default function CommentsCell({ item, height }) {
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <Ionicons name="chatbubble-ellipses" size={14} color={BRAND} />
             <Text numberOfLines={1} style={{ flex: 1, fontSize: 12.5, color: colors.gray[700] }}>
-              {last ? <><Text style={{ fontWeight: '600' }}>{String(last.author || '').split(' ')[0]}: </Text><Tr>{last.body}</Tr></> : `${count} comment${count === 1 ? '' : 's'}`}
+              {last ? <><Text style={{ fontWeight: '600' }}>{firstName(last.author || '')}: </Text><Tr>{last.body}</Tr></> : `${count} comment${count === 1 ? '' : 's'}`}
             </Text>
             {count > 1 && <Text style={{ fontSize: 11, color: colors.gray[500] }}>+{count - 1}</Text>}
           </View>

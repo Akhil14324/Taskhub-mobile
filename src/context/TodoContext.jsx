@@ -10,6 +10,7 @@ import {
   labelsFrom, descendantsOf, doneSectionOf, activeSectionOf, placeSectionsOf,
 } from '../utils/todoMeta';
 import { gateFinish } from '../utils/reviewGate';
+import { firstName } from '../utils/names';
 
 const TodoContext = createContext(null);
 const DELETE_UNDO_MS = 4000;
@@ -201,7 +202,7 @@ export function TodoProvider({ children }) {
     if (!res.data.todo) {
       if (tempId) setTodos((prev) => prev.filter((t) => t.id !== tempId));
       if (!silent) {
-        const names = (res.data.assigned_names || [res.data.assigned_to?.name || 'them']).map((n) => n.split(' ')[0]);
+        const names = (res.data.assigned_names || [res.data.assigned_to?.name || 'them']).map((n) => firstName(n));
         const who = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
         showToast({ message: `Sent to ${who} · not on your list`, tone: 'success', icon: 'person-add' });
       }

@@ -17,6 +17,7 @@ import { Avatar, accent, tint } from '../kit';
 import { showToast, showDialog, confirmDialog } from '../../utils/events';
 import { invalidateDirectory } from '../../hooks/useDirectory';
 import { timeAgo } from '../../utils/dates';
+import { firstName } from '../../utils/names';
 
 /**
  * Quick profile of anyone in the org chart with shortcuts:
@@ -51,7 +52,7 @@ export default function PersonSheet({ person, onClose, canManage, onEdit, onChan
   };
 
   const resetPassword = async () => {
-    const ok = await confirmDialog({ title: `Reset ${person.name.split(' ')[0]}'s password?`, message: 'A temporary password will be generated.', confirmLabel: 'Reset' });
+    const ok = await confirmDialog({ title: `Reset ${firstName(person.name)}'s password?`, message: 'A temporary password will be generated.', confirmLabel: 'Reset' });
     if (!ok) return;
     try {
       const res = await api.put(`/org/people/${person.id}/password`, {});

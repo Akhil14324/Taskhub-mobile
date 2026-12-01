@@ -13,6 +13,7 @@ import StepReview, { StepTag } from './StepReview';
 import AiTasksSheet from './AiTasksSheet';
 import useAi from '../../hooks/useAi';
 import api from '../../api/client';
+import { firstName } from '../../utils/names';
 
 const LEVEL = 20;
 
@@ -130,7 +131,7 @@ export default function SubtaskTree({ parent, onOpen }) {
               {t.business_id && !!t.assignee_name && t.assignee_id !== parent.assignee_id && (
                 <View style={styles.assignee}>
                   <Avatar name={t.assignee_name} uri={t.assignee_picture} size={14} />
-                  <Text style={styles.metaText}>{t.assignee_name.split(' ')[0]}</Text>
+                  <Text style={styles.metaText}>{firstName(t.assignee_name)}</Text>
                 </View>
               )}
               {t.comment_count > 0 && (

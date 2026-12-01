@@ -28,6 +28,7 @@ import AiTasksSheet from './AiTasksSheet';
 import QuickAddPlacement, { useSuggestion } from '../departments/QuickAddPlacement';
 import useStructure, { placeName } from '../departments/useStructure';
 import api from '../../api/client';
+import { firstName } from '../../utils/names';
 
 // One example at a time, on a single line: the current one slides up and out while the next rises in from below.
 const EXAMPLES = [
@@ -436,7 +437,7 @@ export default function QuickAddSheet({ visible, onClose, defaults = {}, initial
           <View style={styles.modeRow}>
             <Text style={styles.note}>Usually</Text>
             {usual.slice(0, 3).map((p) => (
-              <Chip key={p.id} small icon="person-outline" label={p.name.split(' ')[0]} onPress={() => { setText(`@${p.username} `); inputRef.current?.focus(); }} />
+              <Chip key={p.id} small icon="person-outline" label={firstName(p.name)} onPress={() => { setText(`@${p.username} `); inputRef.current?.focus(); }} />
             ))}
           </View>
         )}
@@ -543,7 +544,7 @@ export default function QuickAddSheet({ visible, onClose, defaults = {}, initial
             <Chip small icon="flag" color={PRIORITY[priority].color} label={PRIORITY[priority].short} onRemove={() => setOverride((o) => ({ ...o, priority: 4 }))} />
           )}
           {!isSubtask && list && <Chip small icon="list" label={list.name} onRemove={() => setOverride((o) => ({ ...o, list_id: null }))} />}
-          {!!assignee && <Chip small icon="person" label={`For ${assignee.name.split(' ')[0]}`} onRemove={() => { setBizAssignee(null); setDelegateOff(true); }} />}
+          {!!assignee && <Chip small icon="person" label={`For ${firstName(assignee.name)}`} onRemove={() => { setBizAssignee(null); setDelegateOff(true); }} />}
           {review === true && <Chip small icon="eye-outline" label="Needs review" onRemove={() => setReview(null)} />}
           {!isSubtask && !!structure && !!(place.department_id || place.business_id) && (
             <Chip small icon="git-network" label={placeChip(place.business_id, place.department_id)} onRemove={() => setPlace({ business_id: null, department_id: null })} />
@@ -555,10 +556,10 @@ export default function QuickAddSheet({ visible, onClose, defaults = {}, initial
             <Chip key={l} small icon="pricetag" label={l} onRemove={() => removeLabel(l)} />
           ))}
           {!!giveToPerson && !businessId && (
-            <Chip small active icon="person-add" label={`Assigned to ${giveToPerson.name.split(' ')[0]} · not on your list`} onRemove={() => setGiveTo(null)} />
+            <Chip small active icon="person-add" label={`Assigned to ${firstName(giveToPerson.name)} · not on your list`} onRemove={() => setGiveTo(null)} />
           )}
           {forOthersOnly && mentionedPeople.map((p) => (
-            <Chip key={p.id} small active icon="paper-plane" label={`For ${p.name.split(' ')[0]}`} />
+            <Chip key={p.id} small active icon="paper-plane" label={`For ${firstName(p.name)}`} />
           ))}
           {forOthersOnly && (
             <Chip
@@ -577,7 +578,7 @@ export default function QuickAddSheet({ visible, onClose, defaults = {}, initial
               small
               icon={effectiveAssignId === p.id ? 'person-add' : 'person'}
               active={effectiveAssignId === p.id}
-              label={effectiveAssignId === p.id ? `Assigned to ${p.name.split(' ')[0]} · tap to share` : `Shared with ${p.name.split(' ')[0]} · tap to assign`}
+              label={effectiveAssignId === p.id ? `Assigned to ${firstName(p.name)} · tap to share` : `Shared with ${firstName(p.name)} · tap to assign`}
               onPress={() => setAssignId(effectiveAssignId === p.id ? -1 : p.id)}
             />
           ))}

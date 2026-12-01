@@ -15,6 +15,7 @@ import { STATUS_LOOK } from './model';
 import { paletteHex } from '../board/model';
 import { addDays, formatDayHeader, parseYmd, todayYmd, WEEKDAYS_SHORT } from '../../utils/dates';
 import { showToast } from '../../utils/events';
+import { firstName } from '../../utils/names';
 
 /** The last two weeks and tomorrow, each with a dot for its status. */
 function DayStrip({ date, userId, onPick }) {
@@ -132,7 +133,7 @@ export default function TimeboxPanel({ date: askedDate, stamp }) {
           <View style={{ alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xl }}>
             <Ionicons name={STATUS_LOOK[tb.data.status].icon} size={32} color={colors.gray[400]} />
             <Text style={{ fontSize: 15, color: colors.gray[700] }}>
-              {tb.data.status === 'planned' ? `${person.name.split(' ')[0]} has planned this day but not sent it yet.` : `${person.name.split(' ')[0]} has not started a timebox for this day.`}
+              {tb.data.status === 'planned' ? `${firstName(person.name)} has planned this day but not sent it yet.` : `${firstName(person.name)} has not started a timebox for this day.`}
             </Text>
             <Text style={{ fontSize: 13, color: colors.gray[500] }}>You can read it once it is sent.</Text>
           </View>

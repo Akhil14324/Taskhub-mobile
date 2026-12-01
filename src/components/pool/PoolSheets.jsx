@@ -12,6 +12,7 @@ import { PickerSheet } from '../todos/Pickers';
 import { formatDue, formatTime, todayYmd, addDays, toYmd } from '../../utils/dates';
 import { showToast } from '../../utils/events';
 import api from '../../api/client';
+import { firstName } from '../../utils/names';
 
 export const PRIORITIES = [{ key: 1, label: 'Critical' }, { key: 2, label: 'High' }, { key: 3, label: 'Medium' }, { key: 4, label: 'Low' }];
 export const SIZES = [{ key: 'small', label: 'Small (hours)' }, { key: 'medium', label: 'Medium (a day or two)' }, { key: 'large', label: 'Large (days)' }];
@@ -67,7 +68,7 @@ export function PoolTaskSheet({ visible, initial, businesses, onClose, onSaved, 
     try {
       if (review) {
         await api.post(`/pool/tasks/${initial.id}/approve`, { ...f, user_id: personId });
-        showToast({ message: `Sent to ${(people.find((p) => p.id === personId)?.name || 'them').split(' ')[0]}`, tone: 'success' });
+        showToast({ message: `Sent to ${firstName(people.find((p) => p.id === personId)?.name || 'them')}`, tone: 'success' });
       } else {
         if (initial?.id) await api.put(`/pool/tasks/${initial.id}`, f); else await api.post('/pool/tasks', f);
         showToast({ message: initial?.id ? 'Saved' : 'Added to the backlog', tone: 'success' });
@@ -86,7 +87,7 @@ export function PoolTaskSheet({ visible, initial, businesses, onClose, onSaved, 
     <BottomSheet visible={visible} onClose={onClose} maxHeight={760} avoidKeyboard>
       <ScrollView style={{ maxHeight: 640 }} contentContainerStyle={{ paddingHorizontal: spacing.sm }} keyboardShouldPersistTaps="handled">
         <Text style={styles.title}>{review ? 'Review and send' : initial?.id ? 'Edit backlog task' : 'Add to the backlog'}</Text>
-        {review && !!initial?.proposed_reason && <Text style={styles.hint}>Why {initial.proposed_name ? initial.proposed_name.split(' ')[0] : 'them'}: {initial.proposed_reason}</Text>}
+        {review && !!initial?.proposed_reason && <Text style={styles.hint}>Why {initial.proposed_name ? firstName(initial.proposed_name) : 'them'}: {initial.proposed_reason}</Text>}
         {review && (
           <Field styles={styles} label="Send to">
             <PickRow styles={styles} colors={colors} icon="person-outline" text={who?.name || initial?.proposed_name} placeholder="Pick a person" onPress={() => setPick('person')} />
@@ -117,7 +118,7 @@ export function PoolTaskSheet({ visible, initial, businesses, onClose, onSaved, 
           <View style={styles.chips}>{DUE_IN.map((d) => <Chip key={String(d.key)} small label={d.label} active={f.due_in_days === d.key} onPress={() => set('due_in_days', d.key)} />)}</View>
         </Field>
         <AnimatedPressable style={[styles.go, (saving || !f.title?.trim()) && { opacity: 0.5 }]} disabled={saving || !f.title?.trim()} onPress={save}>
-          <Text style={styles.goText}>{saving ? 'Sending...' : review ? `Send to ${(who?.name || initial?.proposed_name || 'them').split(' ')[0]}` : 'Save'}</Text>
+          <Text style={styles.goText}>{saving ? 'Sending...' : review ? `Send to ${firstName(who?.name || initial?.proposed_name || 'them')}` : 'Save'}</Text>
         </AnimatedPressable>
         {review && (
           <AnimatedPressable style={styles.ghost} disabled={saving} onPress={async () => {

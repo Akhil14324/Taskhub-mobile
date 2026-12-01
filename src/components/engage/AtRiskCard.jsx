@@ -8,6 +8,7 @@ import { glass } from '../../theme/glass';
 import AnimatedPressable from '../AnimatedPressable';
 import { formatDue } from '../../utils/dates';
 import api from '../../api/client';
+import { firstName } from '../../utils/names';
 
 /** Early warning: to-dos in the next week that look likely to miss their date, and why. Hidden when all is well. */
 export default function AtRiskCard({ onOpen }) {
@@ -36,7 +37,7 @@ export default function AtRiskCard({ onOpen }) {
           <View style={[styles.dot, r.level === 'high' && { backgroundColor: colors.brand[600] }]} />
           <View style={{ flex: 1 }}>
             <Text style={styles.rowTitle} numberOfLines={1}>{r.title}</Text>
-            <Text style={styles.why} numberOfLines={2}>{formatDue(r.due)}{r.assignee_name ? ` · ${r.assignee_name.split(' ')[0]}` : ''} · {r.reasons[0]}</Text>
+            <Text style={styles.why} numberOfLines={2}>{formatDue(r.due)}{r.assignee_name ? ` · ${firstName(r.assignee_name)}` : ''} · {r.reasons[0]}</Text>
           </View>
           <Ionicons name="chevron-forward" size={15} color={colors.gray[300]} />
         </AnimatedPressable>

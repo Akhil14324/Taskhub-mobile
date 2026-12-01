@@ -716,6 +716,8 @@ export default function BoardScreen({ route, navigation }) {
   const [last, setLast] = useState(readLast);
   const [panelDesktop, setPanelDesktop] = useState(readPanel);
   const [drawer, setDrawer] = useState(false);
+  // Leaving for another tab or page closes the drawer, so it is not still open on the way back.
+  useEffect(() => navigation.addListener('blur', () => setDrawer(false)), [navigation]);
 
   const id = useMemo(() => {
     if (routeId) return routeId;

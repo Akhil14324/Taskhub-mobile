@@ -19,6 +19,7 @@ import { BrandedRefresh } from '../components/BrandedRefreshControl';
 import api from '../api/client';
 import { glass } from '../theme/glass';
 import { SlideGroup, SlideItem } from '../components/SlideGroup';
+import { firstName } from '../utils/names';
 
 function formatChatTime(dateStr, t) {
   if (!dateStr) return '';
@@ -48,7 +49,7 @@ const ConversationItem = memo(function ConversationItem({ item, userId, colors, 
     ? (() => {
         const sender = item.participants?.find((p) => String(p.id) === String(lastMsg.sender_id));
         const name = sender ? getDynamic(sender.name) : '';
-        return name ? `${name.split(' ')[0]}: ` : '';
+        return name ? `${firstName(name)}: ` : '';
       })()
     : '';
   const otherPerson = !isGroup ? item.participants?.find((p) => String(p.id) !== String(userId)) : null;

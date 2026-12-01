@@ -13,6 +13,7 @@ import { BrandedRefresh } from '../components/BrandedRefreshControl';
 import { SkeletonList } from '../components/Skeleton';
 import { Avatar, Chip, EmptyHero } from '../components/kit';
 import { formatSeconds } from '../utils/timeline';
+import { firstName } from '../utils/names';
 
 const PERIODS = [
   { key: 'week', label: 'This week' },
@@ -104,7 +105,7 @@ export default function LeaderboardScreen() {
               <View key={p.id} {...glass('card')} style={[styles.podiumCard, p.rank === 1 && styles.podiumFirst]}>
                 <View style={styles.medal}><Text style={styles.medalText}>{p.rank}</Text></View>
                 <Avatar name={p.name} uri={p.profile_picture} size={p.rank === 1 ? 54 : 44} />
-                <Text style={styles.podiumName} numberOfLines={1}>{p.is_me ? 'You' : p.name.split(' ')[0]}</Text>
+                <Text style={styles.podiumName} numberOfLines={1}>{p.is_me ? 'You' : firstName(p.name)}</Text>
                 <Text style={styles.podiumCount}>{p.completed}</Text>
                 <Text style={styles.podiumLabel}>finished</Text>
               </View>
@@ -116,7 +117,7 @@ export default function LeaderboardScreen() {
           <View key={p.id} {...glass('card')} style={[styles.row, p.is_me && styles.rowMe]}>
             <Text style={styles.rank}>{p.completed > 0 ? p.rank : '-'}</Text>
             <Avatar name={p.name} uri={p.profile_picture} size={38} />
-            <View style={{ flex: 1, gap: 5 }}>
+            <View style={styles.who}>
               <Text style={styles.name} numberOfLines={1}>{p.name}{p.is_me ? ' (you)' : ''}</Text>
               <View style={styles.barTrack}><View style={[styles.barFill, { width: `${Math.max(p.completed ? 4 : 0, Math.round((p.completed / best) * 100))}%` }]} /></View>
             </View>
@@ -154,12 +155,13 @@ const createStyles = (colors) => StyleSheet.create({
   podiumName: { fontSize: fontSize.sm, fontWeight: '700', color: colors.gray[900], maxWidth: 100 },
   podiumCount: { fontSize: fontSize.xl, fontWeight: '800', color: colors.brand[700] },
   podiumLabel: { fontSize: 10, color: colors.gray[500] },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginHorizontal: spacing.lg, marginTop: spacing.sm, padding: spacing.md, borderRadius: radius.xl, backgroundColor: colors.white },
+  who: { flexGrow: 1, flexShrink: 1, flexBasis: 160, gap: 5 }, // on a phone the numbers drop under the name
+  row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.md, marginHorizontal: spacing.lg, marginTop: spacing.sm, padding: spacing.md, borderRadius: radius.xl, backgroundColor: colors.white },
   rowMe: { borderWidth: 1.5, borderColor: colors.brand[400] },
   rank: { width: 22, textAlign: 'center', fontSize: fontSize.md, fontWeight: '800', color: colors.gray[500] },
   name: { fontSize: fontSize.base, fontWeight: '700', color: colors.gray[900] },
   barTrack: { height: 6, borderRadius: 3, backgroundColor: colors.gray[200], overflow: 'hidden' },
   barFill: { height: 6, borderRadius: 3, backgroundColor: colors.brand[600] },
-  metrics: { flexDirection: 'row', gap: spacing.xs },
+  metrics: { flexDirection: 'row', gap: spacing.xs, marginLeft: 'auto' },
   foot: { fontSize: 12, color: colors.gray[500], marginHorizontal: spacing.lg, marginTop: spacing.lg, lineHeight: 18 },
 });

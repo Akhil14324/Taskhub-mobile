@@ -200,7 +200,8 @@ export default function EverythingScreen() {
           </View>
         )}
         {!!error && <EmptyHero icon="lock-closed" title="Not available" message={error} />}
-        {!error && !people && !chats && <SkeletonList count={5} type="notification" />}
+        {!canTodos && !canChats && <EmptyHero icon="lock-closed" title="Not available" message="You do not have access to this page." />}
+        {!error && (canTodos || canChats) && !people && !chats && <SkeletonList count={5} type="notification" />}
 
         {!person && tab === 'todos' && shownPeople.map((p) => (
           <AnimatedPressable key={p.id} {...glass('card')} style={styles.row} onPress={() => openPerson(p)}>

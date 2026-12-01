@@ -14,6 +14,7 @@ import { SkeletonList } from '../components/Skeleton';
 import { Avatar, Chip, EmptyHero } from '../components/kit';
 import { PickerSheet } from '../components/todos/Pickers';
 import { showToast } from '../utils/events';
+import { firstName } from '../utils/names';
 
 /**
  * Who can do what. Every module has a switch per person. A switch that was never touched follows the
@@ -155,7 +156,7 @@ export default function AccessScreen() {
       <PickerSheet
         visible={!!watcher}
         onClose={() => setWatchFor(null)}
-        title={watcher ? `${watcher.name.split(' ')[0]} can also watch` : ''}
+        title={watcher ? `${firstName(watcher.name)} can also watch` : ''}
         options={(data?.people || []).filter((p) => p.id !== watchFor).map((p) => ({
           key: p.id, label: p.name, icon: watcher?.can_watch.includes(p.id) ? 'checkbox' : 'square-outline', active: watcher?.can_watch.includes(p.id),
         }))}

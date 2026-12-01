@@ -20,10 +20,10 @@ import Modal from '../components/Modal';
 import MonitorFilter, { monitorModel, passesMonitor, activeCols } from '../components/monitor/MonitorFilter';
 import MonitorTodoSheet from '../components/todos/MonitorTodoSheet';
 import { todayYmd, addDays, toYmd, formatDue } from '../utils/dates';
+import { firstName } from '../utils/names';
 
 const RANGES = [7, 30, 90];
 /** First name, unless that is just an initial ("V Akhil"). */
-const shortName = (name) => { const parts = String(name || '').split(' ').filter(Boolean); return parts.find((w) => w.length > 1) || parts[0] || ''; };
 // One filter for the whole screen, the same Excel-style one a board has (Person, Business, Status, Due date, Entered
 // date, Priority). "Needs attention" judges a person, not a task, so it sits beside it as a quick switch.
 const QUICK = [['attention', 'Needs attention']];
@@ -204,7 +204,7 @@ export default function TeamMonitorScreen() {
         if (!ranked.length) return <Text style={{ color: colors.gray[500], fontSize: fontSize.sm }}>Nobody has open tasks.</Text>;
         return ranked.map((x) => (
           <AnimatedPressable key={x.id} onPress={() => openPerson(x)} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 }}>
-            <Text numberOfLines={1} style={{ width: 96, fontSize: fontSize.sm, color: colors.gray[700] }}>{shortName(x.name)}</Text>
+            <Text numberOfLines={1} style={{ width: 96, fontSize: fontSize.sm, color: colors.gray[700] }}>{firstName(x.name)}</Text>
             <View style={{ flex: 1, height: 8, borderRadius: 4, overflow: 'hidden', backgroundColor: colors.gray[100] }}>
               <View style={{ width: `${(statsOf(x).open / max) * 100}%`, height: 8, backgroundColor: colors.gray[700] }} />
             </View>

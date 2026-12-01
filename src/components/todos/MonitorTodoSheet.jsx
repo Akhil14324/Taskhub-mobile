@@ -15,6 +15,7 @@ import { glass } from '../../theme/glass';
 import AskWhy from './AskWhy';
 import DueDatePicker from '../DueDatePicker';
 import { formatDue, formatTime } from '../../utils/dates';
+import { firstName } from '../../utils/names';
 
 const QUICK_QUESTIONS = [
   'Why is this taking so long?',
@@ -76,7 +77,7 @@ export default function MonitorTodoSheet({ todoId, onClose, onChanged }) {
     try {
       await api.post(`/monitor/todos/${currentId}/questions`, { message });
       setQuestion('');
-      showToast({ message: `Sent to ${data?.todo?.assignee_name?.split(' ')[0] || 'them'}`, tone: 'success', icon: 'help-circle' });
+      showToast({ message: `Sent to ${firstName(data?.todo?.assignee_name) || 'them'}`, tone: 'success', icon: 'help-circle' });
       load();
     } catch (err) {
       showToast({ message: err.response?.data?.error || 'Could not send the question', tone: 'error' });
@@ -92,7 +93,7 @@ export default function MonitorTodoSheet({ todoId, onClose, onChanged }) {
     try {
       await api.post(`/monitor/todos/${currentId}/comments`, { message });
       setComment('');
-      showToast({ message: `Comment sent to ${data?.todo?.assignee_name?.split(' ')[0] || 'them'}`, tone: 'success', icon: 'chatbubble' });
+      showToast({ message: `Comment sent to ${firstName(data?.todo?.assignee_name) || 'them'}`, tone: 'success', icon: 'chatbubble' });
       load();
     } catch (err) {
       showToast({ message: err.response?.data?.error || 'Could not send the comment', tone: 'error' });
@@ -153,7 +154,7 @@ export default function MonitorTodoSheet({ todoId, onClose, onChanged }) {
           <Text style={[styles.stepTitle, t.is_done && styles.titleDone]} numberOfLines={2}>{t.title}</Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm }}>
             <DueChip date={t.due_date} time={t.due_time} recurrence={t.recurrence} done={t.is_done} compact />
-            {!!t.assignee_name && <Text style={styles.stepMeta}>{t.assignee_id === user?.id ? 'You' : t.assignee_name.split(' ')[0]}</Text>}
+            {!!t.assignee_name && <Text style={styles.stepMeta}>{t.assignee_id === user?.id ? 'You' : firstName(t.assignee_name)}</Text>}
             {t.status === 'blocked' && !t.is_done && <Text style={[styles.stepMeta, { color: colors.red[600], fontWeight: '700' }]}>Stuck</Text>}
             {!t.is_done && <AskWhy todoId={t.id} suggestion={`Why is "${t.title}" not done yet?`} />}
           </View>

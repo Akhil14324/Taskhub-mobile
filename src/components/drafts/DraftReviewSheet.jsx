@@ -14,6 +14,7 @@ import { useColors } from '../../context/ThemeContext';
 import { spacing, radius, BRAND } from '../../theme/theme';
 import { formatDue } from '../../utils/dates';
 import { showToast } from '../../utils/events';
+import { firstName } from '../../utils/names';
 
 const UNDO_MS = 60 * 1000;
 
@@ -170,7 +171,7 @@ export default function DraftReviewSheet({ open, meetingId = null, onClose, onCo
   }, [open]);
 
   const editing = edit ? drafts.find((d) => d.id === edit.id) : null;
-  const counts = groups.filter((g) => g.key.startsWith('p')).map((g) => `${g.label.split(' ')[0]} ${g.items.length}`).join(', ');
+  const counts = groups.filter((g) => g.key.startsWith('p')).map((g) => `${firstName(g.label)} ${g.items.length}`).join(', ');
 
   return (
     <Modal open={open} onClose={onClose} title="Review the tasks" width={880}>
@@ -230,7 +231,7 @@ export default function DraftReviewSheet({ open, meetingId = null, onClose, onCo
                       <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end', maxWidth: desktop ? 360 : 180 }}>
                         <Chip
                           icon={d.assignee_id ? 'person' : d.confidence === 'unsure' ? 'help-circle' : 'person-outline'}
-                          label={d.assignee_id ? d.assignee_name.split(' ')[0] : d.confidence === 'unsure' ? `"${d.assignee_said || '?'}"` : 'Me'}
+                          label={d.assignee_id ? firstName(d.assignee_name) : d.confidence === 'unsure' ? `"${d.assignee_said || '?'}"` : 'Me'}
                           warn={d.confidence === 'unsure' && !d.assignee_id}
                           onPress={() => { setFocus(idx); setEdit({ id: d.id, field: 'person' }); }}
                         />
