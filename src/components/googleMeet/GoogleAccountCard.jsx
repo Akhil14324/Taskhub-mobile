@@ -48,7 +48,7 @@ export default function GoogleAccountCard({ google, onChanged }) {
     <View style={{ padding: spacing.lg, borderRadius: radius.lg, borderWidth: 1, borderColor: google.connected ? colors.gray[200] : colors.amber[100], backgroundColor: google.connected ? colors.white : colors.amber[50], gap: 6 }}>
       <Text style={{ fontSize: fontSize.base, fontWeight: '700', color: colors.gray[900] }}>{headline}</Text>
       {!google.configured && <Text style={small}>Set on the server: {(google.missing || []).join(', ')}</Text>}
-      {google.configured && !google.connected && <Text style={small}>Sign in as {google.allowed_account}. Only that Google Workspace account is accepted. {google.last_error || ''}</Text>}
+      {google.configured && !google.connected && <Text style={small}>Sign in as {google.allowed_account}. Only that account is accepted. {google.last_error || ''}</Text>}
       {google.connected && <Text style={small}>Every meeting made in TaskHub uses this account.</Text>}
       {!!problem && <Text style={{ fontSize: fontSize.sm, color: colors.red[600] }}>{problem}</Text>}
       {google.configured && (
