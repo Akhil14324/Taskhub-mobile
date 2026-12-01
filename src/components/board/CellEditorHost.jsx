@@ -241,6 +241,15 @@ function dateSpecFor(item, column, v, actions) {
   };
 }
 
+// On work that needs review, "Done" is offered as what it really does, and "In review" is not picked by hand.
+function reviewColumn(item, column) {
+  if (column.system_key !== 'status' || !item.needs_review || item.is_done) return column;
+  const labels = (column.labels || [])
+    .filter((l) => l.maps_to !== 'in_review' || item.status === 'in_review')
+    .map((l) => (l.maps_to === 'done' ? { ...l, label: 'Submit for review' } : l));
+  return { ...column, labels };
+}
+
 /**
  * The one open cell editor of a board. `editing` = { item, column, anchor } (column null = the item name).
  * Saves through the useBoard actions, then closes.
@@ -310,7 +319,7 @@ export default function CellEditorHost({ editing, onClose, board, people, action
       body = (
         <StatusEditor
           item={item}
-          column={column}
+          column={reviewColumn(item, column)}
           values={values}
           canManage={board?.access?.manage}
           onEditLabels={() => setStage('labels')}

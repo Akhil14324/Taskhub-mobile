@@ -42,12 +42,14 @@ const SECTION_OF = {
   BoardsTab: 'boards',
   MyWork: 'mywork',
   Review: 'review',
+  Departments: 'departments',
   Meetings: 'googlemeet',
   RecycleBin: 'recycle',
   Dump: 'dump',
   Board: 'boards',
   MeetingNotes: 'meetings',
   Access: 'access',
+  TaskPool: 'taskpool',
   Everything: 'everything',
   Notifications: 'notifications',
   Organization: 'org',
@@ -157,6 +159,9 @@ export default function AppSidebar({ routeName }) {
     { id: 'review', node: (
 <Entry p={p} icon="checkmark-done-circle-outline" activeIcon="checkmark-done-circle" label="Review" active={section === 'review'} onPress={() => go('Review')} />
     ) },
+    { id: 'departments', node: (
+<Entry p={p} icon="git-branch-outline" activeIcon="git-branch" label="Departments" active={section === 'departments'} onPress={() => go('Departments')} />
+    ) },
     { id: 'googlemeet', node: (
 <Entry p={p} icon="videocam-outline" activeIcon="videocam" label="Meetings" active={section === 'googlemeet'} onPress={() => go('Meetings')} />
     ) },
@@ -174,6 +179,9 @@ export default function AppSidebar({ routeName }) {
     ) },
     ...(featureOn(user?.preferences, 'leaderboard') ? [{ id: 'leaderboard', node: (<Entry p={p} icon="trophy-outline" activeIcon="trophy" label="Leaderboard" active={section === 'leaderboard'} onPress={() => go('Leaderboard')} />) }] : []),
     ...(featureOn(user?.preferences, 'automation') ? [{ id: 'automations', node: (<Entry p={p} icon="flash-outline" activeIcon="flash" label="Automations" active={section === 'automations'} onPress={() => go('Automations')} />) }] : []),
+    ...(user?.is_owner ? [{ id: 'taskpool', node: ((
+          <Entry p={p} icon="layers-outline" activeIcon="layers" label="Task pool" active={section === 'taskpool'} onPress={() => go('TaskPool')} />
+        )) }] : []),
     ...(user?.permissions?.manage_access ? [{ id: 'whocandowhat', node: ((
           <Entry p={p} icon="key-outline" activeIcon="key" label="Who can do what" active={section === 'access'} onPress={() => go('Access')} />
         )) }] : []),

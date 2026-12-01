@@ -168,6 +168,11 @@
       * { scrollbar-width: thin; scrollbar-color: rgb(150 153 166 / 0.45) transparent; }
       *::-webkit-scrollbar { width: 8px; height: 8px; }
       *::-webkit-scrollbar-thumb { background: rgb(150 153 166 / 0.45); border-radius: 8px; }
+    
+      /* Chat message buttons (mouse and trackpad): shown on the hovered message or while one has focus. */
+      [data-msg-actions] { opacity: 0; transition: opacity 120ms ease; }
+      [data-msg-row]:hover [data-msg-actions], [data-msg-actions]:focus-within { opacity: 1; }
+      @media (hover: none) { [data-msg-actions] { opacity: 1; } }
     </style>
   </head>
   <body>

@@ -68,6 +68,7 @@ export default function CommandPalette({ visible, onClose }) {
     { id: 'mywork', group: 'Go to', icon: 'briefcase-outline', label: 'My work: overdue, today and waiting on you', run: () => go('MyWork') },
     { id: 'timebox', group: 'Go to', icon: 'hourglass-outline', label: 'Timebox: plan the day in half hours, send it at night', hint: hint('nav.timebox'), run: () => openTimebox() },
     { id: 'boards', group: 'Go to', icon: 'grid-outline', label: 'Boards: every board you can open', run: () => go('BoardsTab') },
+    { id: 'departments', group: 'Go to', icon: 'git-branch-outline', label: 'Departments: business and department overview', run: () => go('Departments') },
     { id: 'googlemeet', group: 'Go to', icon: 'videocam-outline', label: 'Meetings: Google Meet', run: () => go('Meetings') },
     { id: 'dump', group: 'Go to', icon: 'archive-outline', label: 'Dump: everything you sent out of your lists', run: () => go('Dump') },
     { id: 'dump-all', group: 'Actions', icon: 'archive', label: 'Dump everything', run: () => dumpEverything() },

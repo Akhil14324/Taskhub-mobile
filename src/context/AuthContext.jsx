@@ -1,6 +1,7 @@
-import { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import * as SecureStore from '../utils/secureStorage';
 import api from '../api/client';
+import { on, showToast } from '../utils/events';
 import { setupPushNotifications, teardownPushNotifications } from '../services/notifications';
 
 const AuthContext = createContext(null);
@@ -34,13 +35,14 @@ export function AuthProvider({ children }) {
       const status = err.response?.status;
       if (err.code === 'ERR_CANCELED' || err.name === 'CanceledError' || err.name === 'AbortError') {
         console.warn('[auth] session validation timed out');
-      } else if (!status || status >= 500) {
-        // Offline or the server is waking up — keep the cached session.
+      } else if (![401, 403, 404].includes(status)) {
+        // Offline, the server waking up, or too many requests — keep the cached session.
         console.warn('[auth] could not validate session:', err.message);
       } else {
         // Skip when a newer login replaced the token while this check was running.
         let stillSame = true;
-        try { stillSame = (await SecureStore.getItemAsync('token')) === token; } catch {}
+        // (No token at all means the API client has already dropped this one.)
+        try { const now = await SecureStore.getItemAsync('token'); stillSame = !now || now === token; } catch {}
         if (stillSame) {
           try {
             await SecureStore.deleteItemAsync('token');
@@ -88,7 +90,8 @@ export function AuthProvider({ children }) {
       }
     } catch { /* storage not readable: an ordinary session */ }
     setActingFrom(adminName);
-    setUser(storedUser);
+    // A remembered person without a token cannot load anything: show the sign-in screen, not empty pages.
+    setUser(token ? storedUser : null);
     setLoading(false);
 
     if (token) {
@@ -105,6 +108,23 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     restoreSession();
   }, [restoreSession]);
+
+  // The server refused the session (see api/client.js): leave the signed-in screens straight away.
+  const userRef = useRef(null);
+  useEffect(() => { userRef.current = user; }, [user]);
+  useEffect(() => on('auth:expired', async () => {
+    try {
+      if (await SecureStore.getItemAsync('token')) return; // someone signed in again meanwhile
+      // A borrowed session (super admin acting as someone) ended: starting again restores their own.
+      if (await SecureStore.getItemAsync('admin_token')) {
+        if (typeof window !== 'undefined') window.location.reload();
+        return;
+      }
+    } catch { /* storage not readable: sign out */ }
+    if (userRef.current) showToast('You were signed out. Please sign in again.');
+    userRef.current = null;
+    setUser(null);
+  }), []);
 
   const login = async (token, userData) => {
     try {

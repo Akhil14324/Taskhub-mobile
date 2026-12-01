@@ -69,9 +69,14 @@ export function openNotificationTarget(data = {}) {
     setTimeout(() => emit('alert:show', { todoId, title: data.title, message: data.body, alarm: true }), 1200);
   }
   // A batch of tasks from a meeting ("Akhil gave you 34 tasks") opens My work, not one task.
-  // A review notification opens the Review page on that review.
-  if (data.screen === 'Review') return navigateWhenReady('Review', data.reviewId ? { reviewId: Number(data.reviewId) } : undefined);
+  // A review notification opens that review's window on the Review page, or (inList) points it out in the list.
+  // `openTask` goes to the task itself instead, where its description and files can be changed.
+  if (data.screen === 'Review' && !(data.openTask && todoId)) {
+    const id = Number(data.reviewId);
+    return navigateWhenReady('Review', id ? (data.inList ? { focusId: id } : { reviewId: id }) : undefined);
+  }
   if (data.screen === 'MyWork') return navigateWhenReady('MyWork');
+  if (data.screen === 'TaskPool') return navigateWhenReady('TaskPool');
   if (data.screen === 'Meetings') return navigateWhenReady('Meetings');
   if (data.screen === 'Timebox' || data.type === 'timebox') return openTimebox(data.date);
   if (data.type === 'weekly_recap') return navigateWhenReady('Recap');

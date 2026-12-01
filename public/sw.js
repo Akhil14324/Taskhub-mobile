@@ -3,7 +3,7 @@
 // - Receives Firebase Cloud Messaging web pushes (data-only messages sent by the backend)
 //   and shows them as system notifications, or hands them to the open app.
 // API, socket, and upload traffic always goes straight to the network.
-const CACHE = 'taskhub-shell-v7';
+const CACHE = 'taskhub-shell-v8';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/'])).then(() => self.skipWaiting()));
@@ -27,13 +27,16 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     fetch(req)
       .then((res) => {
-        if (res.ok) {
+        // After a deploy an old file name is answered with the app page: never keep that as a script.
+        const pageForFile = req.mode !== 'navigate' && (res.headers.get('content-type') || '').includes('text/html');
+        if (res.ok && !pageForFile) {
           const copy = res.clone();
           caches.open(CACHE).then((c) => c.put(req, copy));
         }
         return res;
       })
-      .catch(() => caches.match(req).then((hit) => hit || caches.match('/')))
+      // Offline: only a page may fall back to the app page; a script answered with HTML gives a blank screen.
+      .catch(() => caches.match(req).then((hit) => hit || (req.mode === 'navigate' ? caches.match('/') : Response.error())))
   );
 });
 

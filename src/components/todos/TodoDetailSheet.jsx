@@ -40,6 +40,9 @@ import { STATUS } from '../../utils/timeline';
 import { showToast, openFocus } from '../../utils/events';
 import useFeature from '../../hooks/useFeature';
 import { printTodo } from '../../utils/printTodo';
+import PlacementField from '../departments/PlacementField';
+import ReviewAction from '../review/ReviewAction';
+import TaskReview from '../review/TaskReview';
 
 const REPEATS = [
   { key: null, label: 'Never' },
@@ -324,12 +327,16 @@ export function TodoDetailBody({ todoId, onClose, wide = true }) {
         </View>
       )}
 
-      {(editable || perms.can_change_status !== false) && (
+      {(editable || perms.can_change_status !== false || todo.needs_review) && !todo.is_done && todo.needs_review ? (
+        <ReviewAction task={todo} />
+      ) : (editable || perms.can_change_status !== false) && (
         <AnimatedPressable style={[styles.doneBtn, todo.is_done && styles.doneBtnOff]} onPress={() => toggleTodo(todo)} haptic="medium">
           <Ionicons name={todo.is_done ? 'refresh' : 'checkmark-circle'} size={18} color={todo.is_done ? colors.gray[700] : '#fff'} />
           <Text style={[styles.doneBtnText, todo.is_done && { color: colors.gray[700] }]}>{todo.is_done ? 'Reopen' : 'Mark as done'}</Text>
         </AnimatedPressable>
       )}
+
+      {!!todo.last_review && <TaskReview task={todo} />}
 
       {on('focus') && !todo.is_done && (
         <AnimatedPressable style={[styles.doneBtn, styles.doneBtnOff]} onPress={() => openFocus({ todo })}>
@@ -369,6 +376,10 @@ export function TodoDetailBody({ todoId, onClose, wide = true }) {
           <Text style={styles.propValue}>{placeLabel(todo, lists, sections)}</Text>
         </Prop>
       )}
+
+      <Prop icon="git-network-outline" label="Dept.">
+        <PlacementField todoId={todo.id} />
+      </Prop>
 
       {business && !todo.parent_id && (sections.some((s) => s.business_id === todo.business_id && !s.archived) || todo.business_section_id) && (
         <Prop icon="albums-outline" label="Section" onPress={editable || perms.can_assign ? () => setBizSectionOpen(true) : undefined}>

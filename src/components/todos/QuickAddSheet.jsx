@@ -25,6 +25,8 @@ import autoGrow, { virtualKeyboardUp } from '../../utils/autoGrow';
 import { useLang } from '../../context/LanguageContext';
 import useAi from '../../hooks/useAi';
 import AiTasksSheet from './AiTasksSheet';
+import QuickAddPlacement, { useSuggestion } from '../departments/QuickAddPlacement';
+import useStructure, { placeName } from '../departments/useStructure';
 import api from '../../api/client';
 
 // One example at a time, on a single line: the current one slides up and out while the next rises in from below.
@@ -131,6 +133,14 @@ export default function QuickAddSheet({ visible, onClose, defaults = {}, initial
   const isSubtask = !!defaults.parent_id;
   const businessId = override.business_id !== undefined ? override.business_id : (defaults.business_id ?? null);
   const business = businesses.find((b) => b.id === businessId) || null;
+  // Business & department: { business_id (label of a personal to-do), department_id }. A step follows its task.
+  const { structure } = useStructure(visible && !isSubtask);
+  const [place, setPlace] = useState({ business_id: null, department_id: null });
+  useEffect(() => { setPlace({ business_id: null, department_id: null }); }, [visible, businessId]);
+  const placeFields = () => (isSubtask ? {} : {
+    department_id: place.department_id || undefined,
+    class_business_id: !businessId && place.business_id ? place.business_id : undefined,
+  });
 
   useEffect(() => {
     if (visible) {
@@ -194,6 +204,12 @@ export default function QuickAddSheet({ visible, onClose, defaults = {}, initial
 
   const mentionQuery = activeMentionQuery(text);
   const canSend = multi ? lineList.length > 0 : !!parsed.title;
+  // Short enough for a chip: a business task shows only the department, its business is already picked above.
+  const placeChip = (labelId, departmentId) => {
+    const name = placeName(structure, businessId || labelId, departmentId);
+    return businessId ? name.split(' › ')[1] || name : name;
+  };
+  const placing = useSuggestion({ enabled: visible && !isSubtask && !multi && !!structure && !place.department_id, title: parsed.title, notes, businessId, assigneeId: businessId ? (bizAssignee || delegate?.person.id) : null });
   // "@me" is offered first: with it, the to-do stays on my list as well as going to the people tagged.
   const meEntry = useMemo(() => (user ? { id: user.id, name: `Me (${user.name || user.username})`, username: 'me', profile_picture: user.profile_picture, display_title: 'Keep it on your list too' } : null), [user]);
   const suggestions = mentionQuery !== null && !businessId
@@ -276,6 +292,7 @@ export default function QuickAddSheet({ visible, onClose, defaults = {}, initial
             business_section_id: businessId ? (defaults.business_section_id || undefined) : undefined,
             assign_to: businessId ? (effectiveBizAssignee || undefined) : undefined,
             requires_approval: businessId && review !== null ? review : undefined,
+            ...placeFields(),
             labels: [...new Set([...lp.labels, ...extraLabels])],
             deadline_date: pickFor(lp, 'deadline_date'),
             duration_minutes: pickFor(lp, 'duration_minutes'),
@@ -307,6 +324,7 @@ export default function QuickAddSheet({ visible, onClose, defaults = {}, initial
             business_section_id: businessId ? (defaults.business_section_id || undefined) : undefined,
         assign_to: businessId ? (effectiveBizAssignee || undefined) : undefined,
         requires_approval: businessId && review !== null ? review : undefined,
+        ...placeFields(),
         labels: allLabels,
         deadline_date: deadline,
         deadline_time: deadlineTime || undefined,
@@ -325,6 +343,7 @@ export default function QuickAddSheet({ visible, onClose, defaults = {}, initial
       setGiveTo(null);
       setAssignId(null);
       setDelegateOff(false);
+      setPlace({ business_id: null, department_id: null });
       setText('');
       setNotes('');
       setSteps([]);
@@ -526,6 +545,12 @@ export default function QuickAddSheet({ visible, onClose, defaults = {}, initial
           {!isSubtask && list && <Chip small icon="list" label={list.name} onRemove={() => setOverride((o) => ({ ...o, list_id: null }))} />}
           {!!assignee && <Chip small icon="person" label={`For ${assignee.name.split(' ')[0]}`} onRemove={() => { setBizAssignee(null); setDelegateOff(true); }} />}
           {review === true && <Chip small icon="eye-outline" label="Needs review" onRemove={() => setReview(null)} />}
+          {!isSubtask && !!structure && !!(place.department_id || place.business_id) && (
+            <Chip small icon="git-network" label={placeChip(place.business_id, place.department_id)} onRemove={() => setPlace({ business_id: null, department_id: null })} />
+          )}
+          {!isSubtask && !!structure && !place.department_id && !!placing.suggestion && (
+            <Chip small icon="bulb-outline" label={`Use ${placeChip(placing.suggestion.business_id, placing.suggestion.department_id)}?`} onPress={() => setPlace({ business_id: businessId ? null : placing.suggestion.business_id, department_id: placing.suggestion.department_id })} />
+          )}
           {allLabels.map((l) => (
             <Chip key={l} small icon="pricetag" label={l} onRemove={() => removeLabel(l)} />
           ))}
@@ -558,6 +583,14 @@ export default function QuickAddSheet({ visible, onClose, defaults = {}, initial
           ))}
         </ScrollView>
 
+        {menu === 'department' && !isSubtask && !!structure && (
+          <QuickAddPlacement
+            structure={structure} businessId={businessId} value={place} onChange={setPlace} suggestion={placing.suggestion} asking={placing.asking}
+            onAsk={() => placing.ask()
+              .then((s) => showToast({ message: s?.department_id ? `Suggested ${placeName(structure, s.business_id, s.department_id)}: ${s.reason}` : (parsed.title ? 'Not clear enough to suggest a department' : 'Type the task first') }))
+              .catch((e) => showToast({ message: e?.response?.data?.error || 'Could not suggest a department', tone: 'error' }))}
+          />
+        )}
         {menu === 'priority' && (
           <View style={styles.menuRow}>
             {[1, 2, 3, 4].map((p) => (
@@ -704,6 +737,7 @@ export default function QuickAddSheet({ visible, onClose, defaults = {}, initial
               <ToolButton icon="albums-outline" label="List" open={menu === 'where'} has={!!list} onPress={() => setMenu(menu === 'where' ? null : 'where')} />
             )}
             <ToolButton icon="pricetag-outline" label="Label" open={menu === 'label'} has={allLabels.length > 0} onPress={() => setMenu(menu === 'label' ? null : 'label')} />
+            {!isSubtask && !!structure && <ToolButton icon="git-network-outline" label="Business and department" open={menu === 'department'} has={!!(place.department_id || place.business_id)} onPress={() => setMenu(menu === 'department' ? null : 'department')} />}
             {!businessId && (
               <ToolButton
                 icon="at"

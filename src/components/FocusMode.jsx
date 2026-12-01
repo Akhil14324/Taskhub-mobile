@@ -267,7 +267,7 @@ export default function FocusMode() {
             </Text>
             <View style={[styles.endRow, narrow && styles.endColumn]}>
               {!!todo && !todo.is_done && todo.permissions?.can_change_status !== false && (
-                <Pressable onPress={async () => { await toggleTodo(todo); close(); }} style={[styles.pill, narrow && styles.pillWide, styles.solidLight]}><Text style={styles.solidLightText}>Mark task done</Text></Pressable>
+                <Pressable onPress={async () => { await toggleTodo(todo); close(); }} style={[styles.pill, narrow && styles.pillWide, styles.solidLight]}><Text style={styles.solidLightText}>{todo.needs_review ? 'Submit for review' : 'Mark task done'}</Text></Pressable>
               )}
               <Pressable onPress={() => { leaveLandscape(); setStage('setup'); }} style={[styles.pill, narrow && styles.pillWide, styles.ghostLight]}><Text style={styles.ghostLightText}>Another round</Text></Pressable>
               <Pressable onPress={close} style={[styles.pill, narrow && styles.pillWide, styles.ghostLight]}><Text style={styles.ghostLightText}>Close</Text></Pressable>

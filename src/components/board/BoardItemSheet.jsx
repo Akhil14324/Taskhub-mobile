@@ -27,6 +27,9 @@ import DeclineSheet from '../todos/DeclineSheet';
 import ShareToChatSheet from '../ShareToChatSheet';
 import { PickerSheet } from '../todos/Pickers';
 import { formatDue, formatTime, RECURRENCE_LABELS, todayYmd } from '../../utils/dates';
+import PlacementField from '../departments/PlacementField';
+import ReviewAction from '../review/ReviewAction';
+import TaskReview from '../review/TaskReview';
 
 // Task fields that are not columns on every board. They are always in the window; the first time one is set
 // the board gets that column too (see BoardScreen `editActions`).
@@ -214,7 +217,8 @@ export default function BoardItemSheet({ item, board, people, actions, onClose, 
   };
 
   // A panel that slides in from the right edge, full height; a phone gets the whole screen.
-  const width = desktop ? Math.min(1040, Math.round(win.width * 0.66)) : win.width;
+  // Two columns need about 880 px: on a small laptop two thirds of the window cut the tabs and squeezed the comment box.
+  const width = desktop ? Math.min(1040, Math.max(Math.round(win.width * 0.66), Math.min(880, win.width - 80))) : win.width;
   const height = win.height;
 
   const Left = desktop ? ScrollView : View;
@@ -243,6 +247,10 @@ export default function BoardItemSheet({ item, board, people, actions, onClose, 
           </Pressable>
         </View>
       )}
+      {!!item.needs_review && !item.is_done && (
+        <View style={{ paddingBottom: spacing.sm }}><ReviewAction task={item} /></View>
+      )}
+      {!!item.last_review && <TaskReview task={item} />}
       <Row icon="ellipse" label="Group" hint="The group of the board this task sits in. Change it to move the task.">
         <Field onPress={board.access.add && canEdit ? (e) => setGroupAnchor(anchorOf(e)) : undefined}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -250,6 +258,9 @@ export default function BoardItemSheet({ item, board, people, actions, onClose, 
             <Text style={{ fontSize: 14, color: colors.gray[900] }}>{group?.name || 'No group'}</Text>
           </View>
         </Field>
+      </Row>
+      <Row icon="git-network-outline" label="Dept." hint="Which business and department this task belongs to. Moving it keeps all its history.">
+        <PlacementField todoId={item.id} />
       </Row>
       <Row icon="text-outline" label="Name">
         <TextInput

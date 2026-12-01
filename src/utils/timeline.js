@@ -38,7 +38,7 @@ export const STATUS = {
   todo: { label: 'To do', icon: 'ellipse-outline' },
   in_progress: { label: 'In progress', icon: 'play-circle' },
   blocked: { label: 'Stuck', icon: 'hand-left' },
-  in_review: { label: 'In review', icon: 'eye' },
+  in_review: { label: 'Pending review', icon: 'eye' },
   on_hold: { label: 'On hold', icon: 'pause-circle' },
   done: { label: 'Done', icon: 'checkmark-circle' },
 };
@@ -198,6 +198,7 @@ export function describeEntry(entry, who = 'Someone') {
     case 'update': return { icon: 'document-text', title: `${who} posted an update`, detail: e.note, progress: e.meta?.progress ?? null, tone: 'neutral' };
     case 'due_changed': return { icon: 'calendar', title: e.from_value ? `${who} moved the due date` : `${who} set a due date`, detail: e.from_value ? `${WHEN(e.from_value)} → ${WHEN(e.to_value)}` : WHEN(e.to_value), tone: e.from_value ? 'warn' : 'neutral' };
     case 'deadline_changed': return { icon: 'alert-circle', title: `${who} changed the deadline`, detail: `${WHEN(e.from_value)} → ${WHEN(e.to_value)}`, tone: 'warn' };
+    case 'classified': return { icon: 'git-network', title: `${who} moved it to a department`, detail: `${e.from_value} → ${e.to_value}${e.note ? ` · ${e.note}` : ''}`, tone: 'neutral' };
     case 'priority_changed': return { icon: 'flag', title: `${who} changed priority`, detail: `${e.from_value} → ${e.to_value}`, tone: 'neutral' };
     case 'completed': return { icon: 'checkmark-circle', title: `${who} completed it`, detail: e.meta?.recurring ? 'Repeats — next round started' : null, tone: 'good' };
     case 'step_done': return { icon: 'flag', title: `${who} finished a step`, detail: e.note, tone: 'neutral' };

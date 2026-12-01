@@ -27,6 +27,7 @@ import { deadlineState } from '../../utils/todoMeta';
 import { STATUS } from '../../utils/timeline';
 import { nudgeTodo } from '../../utils/nudge';
 import { featureOn } from '../../utils/features';
+import { reworkTag } from '../../utils/reviewGate';
 
 const ACTION_W = 84;          // a swipe opens this far and rests on its glass action button
 const COMMIT_PROJECTED = 230; // a flick that would carry past this commits the action outright
@@ -37,7 +38,8 @@ const INDENT = 22;
 function stateTag(todo) {
   if (todo.review_state === 'proposed') return { label: 'Suggested', icon: 'git-pull-request-outline' };
   if (todo.review_state === 'rejected') return { label: 'Declined', icon: 'close-circle-outline' };
-  if (todo.status === 'in_review' && !todo.is_done) return { label: 'In review', icon: STATUS.in_review.icon };
+  if (todo.status === 'in_review' && !todo.is_done) return { label: 'Pending review', icon: STATUS.in_review.icon };
+  if (reworkTag(todo)) return { label: reworkTag(todo), icon: 'arrow-undo-outline' };
   if (todo.status === 'on_hold' && !todo.is_done) return { label: 'On hold', icon: STATUS.on_hold.icon };
   return null;
 }
@@ -163,11 +165,11 @@ function TodoItem({
         <Animated.View style={[styles.action, styles.actionLeft, leftBg]} {...glass('accent')}>
           <Pressable
             style={styles.actionHit}
-            accessibilityLabel={todo.is_done ? 'Reopen' : 'Mark done'}
+            accessibilityLabel={todo.is_done ? 'Reopen' : todo.needs_review ? 'Submit for review' : 'Mark done'}
             onPress={() => { onToggle(todo); closeRow(); }}
           >
             <Ionicons name={todo.is_done ? 'arrow-undo' : 'checkmark'} size={22} color="#fff" />
-            <Text style={styles.swipeText}>{todo.is_done ? 'Undo' : 'Done'}</Text>
+            <Text style={styles.swipeText}>{todo.is_done ? 'Undo' : todo.needs_review ? 'Review' : 'Done'}</Text>
           </Pressable>
         </Animated.View>
         <Animated.View style={[styles.action, styles.actionRight, rightBg]} {...glass('accent-deep')}>
