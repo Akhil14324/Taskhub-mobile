@@ -166,6 +166,27 @@ const AudioMessage = memo(function AudioMessage({ uri, isOwn, colors, styles, t 
   );
 });
 
+// A mouse or trackpad: messages get buttons on hover, because there is nothing to swipe or long-press with.
+const HAS_MOUSE = Platform.OS === 'web' && typeof window !== 'undefined' && !!window.matchMedia?.('(any-hover: hover)').matches;
+
+function MessageActions({ item, onReply, onMore, colors, styles }) {
+  const buttons = [
+    ['happy-outline', 'React', () => onMore(item)],
+    ['arrow-undo-outline', 'Reply', () => onReply(item)],
+    ['ellipsis-horizontal', 'More: edit, delete, copy, forward, pin', () => onMore(item)],
+  ];
+  return (
+    // Hidden until the row is hovered or one of the buttons has keyboard focus (public/index.html).
+    <View dataSet={{ msgActions: '1' }} style={styles.msgActions}>
+      {buttons.map(([icon, label, press]) => (
+        <AnimatedPressable key={icon} onPress={press} accessibilityLabel={label} dataSet={{ tip: label.split(':')[0] }} style={styles.msgActionBtn}>
+          <Ionicons name={icon} size={16} color={colors.gray[600]} />
+        </AnimatedPressable>
+      ))}
+    </View>
+  );
+}
+
 const MessageItem = memo(function MessageItem({ item, prevMsg, nextMsg, isFirst, isGroup, user, participantMap, participantCount, lastReadId, colors, styles, t, lang, getDynamic, formatTime, onLongPress, onReply, onReact, scrollToMessage, isHighlighted }) {
   const isOwn = item.senderId === user.id;
   // A shared to-do/task card looks the same for the person who sent it and the person who gets it
@@ -216,6 +237,23 @@ const MessageItem = memo(function MessageItem({ item, prevMsg, nextMsg, isFirst,
     transform: [{ translateX: translateX.value }],
   }));
 
+  // Right-click opens the same actions. Selected text, links and pictures keep the browser's own menu.
+  const latest = useRef({});
+  latest.current = { item, onLongPress };
+  const contextRef = useCallback((el) => {
+    if (!HAS_MOUSE || !el || typeof el.addEventListener !== 'function' || el.__msgMenu) return;
+    el.__msgMenu = true;
+    el.addEventListener('contextmenu', (e) => {
+      if (String(window.getSelection?.() || '') || e.target.closest?.('a, img, input, textarea')) return;
+      if (latest.current.item.deleted_at) return;
+      e.preventDefault();
+      latest.current.onLongPress(latest.current.item);
+    });
+  }, []);
+  const actions = HAS_MOUSE && !isDeleted
+    ? <MessageActions item={item} onReply={onReply} onMore={onLongPress} colors={colors} styles={styles} />
+    : null;
+
   const iconStyle = useAnimatedStyle(() => ({
     opacity: replyIconOpacity.value,
   }));
@@ -238,6 +276,8 @@ const MessageItem = memo(function MessageItem({ item, prevMsg, nextMsg, isFirst,
             style={[styles.msgRowAnimated, isOwn ? styles.msgRowOwn : styles.msgRowOther, rowStyle]}
           >
             <Pressable
+              ref={contextRef}
+              dataSet={{ msgRow: '1' }}
               onLongPress={() => onLongPress(item)}
               delayLongPress={400}
               style={[styles.msgRow, isOwn ? styles.msgRowOwn : styles.msgRowOther, isGrouped && styles.msgRowGrouped]}
@@ -251,7 +291,9 @@ const MessageItem = memo(function MessageItem({ item, prevMsg, nextMsg, isFirst,
                   </View>
                 )
               )}
-              <View style={styles.bubbleWrapper}>
+              {isOwn && actions}
+              {/* Reactions hang under the bubble, so a reacted message keeps room for them. */}
+              <View style={[styles.bubbleWrapper, !!item.reactions && Object.keys(item.reactions).length > 0 && styles.bubbleReacted]}>
                 <View style={[styles.msgBubble, tone ? styles.msgBubbleOwn : styles.msgBubbleOther, hasCard && styles.msgBubbleCard, showAvatar && (isOwn ? styles.tailOwn : styles.tailOther), isHighlighted && styles.msgBubbleHighlighted]}>
                   {isGroup && showAvatar && !isOwn && (
                     <Text style={[styles.senderName, { color: nameShade(colors, item.senderId) }]} numberOfLines={1}>{getDynamic(item.senderName)}</Text>
@@ -331,6 +373,7 @@ const MessageItem = memo(function MessageItem({ item, prevMsg, nextMsg, isFirst,
                   </View>
                 )}
               </View>
+              {!isOwn && actions}
             </Pressable>
           </Animated.View>
         </GestureDetector>
@@ -1568,6 +1611,9 @@ const createStyles = (colors) => StyleSheet.create({
     maxWidth: '82%',
     flexShrink: 1,
   },
+  msgActions: { flexDirection: 'row', alignSelf: 'center', flexShrink: 0, gap: 2, marginHorizontal: 6 },
+  msgActionBtn: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.gray[100] },
+  bubbleReacted: { marginBottom: 20 },
   msgBubbleOwn: { backgroundColor: colors.brand[600] },
   // Shared to-do / task cards: a wider bubble that hugs the card, the same for sender and reader.
   msgBubbleCard: { paddingHorizontal: 6, paddingTop: 6, minWidth: 260 },
@@ -1771,7 +1817,7 @@ const createStyles = (colors) => StyleSheet.create({
     flexWrap: 'wrap',
     gap: 4,
     position: 'absolute',
-    bottom: -10,
+    bottom: -18,
     zIndex: 5,
   },
   reactionsRowOwn: {
