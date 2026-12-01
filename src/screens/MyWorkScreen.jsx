@@ -16,6 +16,7 @@ import { formatDue } from '../utils/dates';
 import { useFreshness } from '../utils/freshness';
 import { paletteHex, paletteInk } from '../components/board/model';
 import { reworkTag } from '../utils/reviewGate';
+import { firstName } from '../utils/names';
 
 // Stage colours of the to-do statuses, the same as a board's default status labels.
 const STATUS = {
@@ -128,7 +129,7 @@ export default function MyWorkScreen() {
               <View style={{ flex: 1 }}>
                 <Text style={{ fontSize: 15, fontWeight: '600', color: colors.gray[900] }}>{data.drafts.count} task{data.drafts.count === 1 ? '' : 's'} from meetings wait for your OK</Text>
                 <Text style={{ fontSize: 13, color: colors.gray[600] }}>
-                  {(data.drafts.summary?.people || []).slice(0, 4).map((p) => `${p.name.split(' ')[0]} ${p.count}`).join(', ')}
+                  {(data.drafts.summary?.people || []).slice(0, 4).map((p) => `${firstName(p.name)} ${p.count}`).join(', ')}
                   {data.drafts.summary?.unsure ? ` · ${data.drafts.summary.unsure} need a person` : ''}
                 </Text>
               </View>

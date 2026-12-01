@@ -188,7 +188,7 @@ function AddItemRow({ color, onAdd, word, width, indent = 0 }) {
       <View style={{ flexDirection: 'row', height: rowH - 1, width, position: 'sticky', left: 0, zIndex: 4, backgroundColor: colors.white }}>
       <View style={{ width: 6, backgroundColor: paletteHex(color), opacity: 0.5 }} />
       <MentionAddInput accessibilityLabel={`Add ${word.toLowerCase()}`}
-        placeholder={`+ Add ${word.toLowerCase()} (@ to tag)`}
+        placeholder={width < 300 ? `+ Add ${word.toLowerCase()}` : `+ Add ${word.toLowerCase()} (@ to tag)`}
         onSubmit={onAdd}
         style={{ width: width - 6, paddingLeft: spacing.lg + 18 + indent, paddingRight: spacing.sm, fontSize: 14, color: colors.gray[900], outlineStyle: 'none' }}
       />
@@ -618,7 +618,7 @@ export default function BoardTable({
                 accessibilityLabel={`Open ${t.title}`}
                 style={{ flex: 1, height: rowH, justifyContent: 'center', cursor: 'pointer' }}
               >
-                <Text numberOfLines={rowH > 40 ? 2 : 1} style={{ fontSize: compact ? 13 : 14, color: t.is_done ? colors.gray[400] : colors.gray[800], textDecorationLine: t.is_done ? 'line-through' : 'none' }}>
+                <Text numberOfLines={rowH > 40 || (compact && rowH >= ITEM_HEIGHTS.normal) ? 2 : 1} style={{ fontSize: compact ? 13 : 14, lineHeight: compact ? 17 : undefined, color: t.is_done ? colors.gray[400] : colors.gray[800], textDecorationLine: t.is_done ? 'line-through' : 'none' }}>
                   {t.title}
                 </Text>
               </Pressable>

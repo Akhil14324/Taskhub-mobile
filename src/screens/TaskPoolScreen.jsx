@@ -17,6 +17,7 @@ import { PoolTaskSheet, ScheduleSheet, InternSheet, PRIORITIES, whenText } from 
 import useDirectory from '../hooks/useDirectory';
 import useIsDesktop from '../hooks/useBreakpoint';
 import { showToast, confirmDialog } from '../utils/events';
+import { firstName } from '../utils/names';
 
 const TABS = [{ key: 'backlog', label: 'Backlog' }, { key: 'interns', label: 'Interns' }, { key: 'scheduled', label: 'Scheduled' }];
 const SIZE_LABEL = { small: 'Small', medium: 'Medium', large: 'Large' };
@@ -28,7 +29,7 @@ const OUTCOME = {
 };
 const METHOD = { ai: 'by the AI', rules: 'by the rules', hand: 'by hand' };
 
-const first = (name) => String(name || '').split(' ')[0];
+const first = (name) => firstName(name || '');
 
 /**
  * Task pool: a backlog of work nobody owns yet, kept in a pool that tops interns up to their target number of open

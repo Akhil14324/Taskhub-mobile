@@ -1,6 +1,6 @@
-import { useState, useMemo, useEffect, useRef, startTransition } from 'react';
+import { useState, useMemo, useEffect, useRef, useCallback, startTransition } from 'react';
 import { ActivityIndicator, Text, View, StyleSheet, Platform } from 'react-native';
-import { NavigationContainer, DefaultTheme, useNavigation } from '@react-navigation/native';
+import { NavigationContainer, DefaultTheme, useNavigation, useFocusEffect } from '@react-navigation/native';
 import { syncNavigationBack } from '../utils/backStack';
 import { navigationRef } from './navigationRef';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -462,7 +462,10 @@ function MainTabs() {
   );
 }
 
+// "More" is a menu over the other tabs, never a page. Reloading or opening its address goes to Boards.
 function MorePlaceholder() {
+  const navigation = useNavigation();
+  useFocusEffect(useCallback(() => { navigation.navigate('BoardsTab'); }, [navigation]));
   return null;
 }
 

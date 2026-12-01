@@ -15,6 +15,7 @@ import WorkflowSheet from '../components/todos/WorkflowSheet';
 import useIsDesktop from '../hooks/useBreakpoint';
 import { formatDue } from '../utils/dates';
 import { showToast, confirmDialog } from '../utils/events';
+import { firstName } from '../utils/names';
 
 const EVERY = { daily: 'Every day', weekly: 'Every week', monthly: 'Every month' };
 
@@ -95,7 +96,7 @@ export default function WorkflowsScreen({ embedded = false }) {
             </View>
             <Text style={styles.meta}>{EVERY[w.recurrence]} · next {formatDue(w.next_run_date)}{w.business_name ? ` · ${w.business_name}` : ''}{w.sequential ? ' · one step at a time' : ''}</Text>
             {w.steps.map((s, i) => (
-              <Text key={i} style={styles.step} numberOfLines={1}>{i + 1}. {s.title}{s.assignee_name ? ` (${s.assignee_name.split(' ')[0]})` : ''}</Text>
+              <Text key={i} style={styles.step} numberOfLines={1}>{i + 1}. {s.title}{s.assignee_name ? ` (${firstName(s.assignee_name)})` : ''}</Text>
             ))}
             <View style={styles.btns}>
               <AnimatedPressable style={styles.small} onPress={() => runNow(w)}><Text style={styles.smallText}>Start now</Text></AnimatedPressable>

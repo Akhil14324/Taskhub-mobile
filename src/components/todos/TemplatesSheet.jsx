@@ -15,6 +15,7 @@ import { parseOutline, countNodes } from '../../utils/templateOutline';
 import { showToast, confirmDialog } from '../../utils/events';
 import { openNotificationTarget } from '../../navigation/navigationRef';
 import { glass } from '../../theme/glass';
+import { firstName } from '../../utils/names';
 
 const SCOPE_LABEL = { personal: 'Only me', business: 'My business', company: 'Everyone' };
 
@@ -213,7 +214,7 @@ export default function TemplatesSheet({ visible, onClose, defaults = {} }) {
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.xs }} keyboardShouldPersistTaps="always">
                   <Chip small icon="people-outline" label="Open to the business" active={!assignId} onPress={() => setAssignId(null)} />
                   {people.map((p) => (
-                    <Chip key={p.id} small icon="person" label={p.id === user?.id ? 'Me' : p.name.split(' ')[0]} active={assignId === p.id} onPress={() => setAssignId(p.id)} />
+                    <Chip key={p.id} small icon="person" label={p.id === user?.id ? 'Me' : firstName(p.name)} active={assignId === p.id} onPress={() => setAssignId(p.id)} />
                   ))}
                 </ScrollView>
               </>

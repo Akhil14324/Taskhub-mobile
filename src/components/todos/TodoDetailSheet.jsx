@@ -43,6 +43,7 @@ import { printTodo } from '../../utils/printTodo';
 import PlacementField from '../departments/PlacementField';
 import ReviewAction from '../review/ReviewAction';
 import TaskReview from '../review/TaskReview';
+import { firstName } from '../../utils/names';
 
 const REPEATS = [
   { key: null, label: 'Never' },
@@ -241,7 +242,7 @@ export function TodoDetailBody({ todoId, onClose, wide = true }) {
     { id: 'template', icon: 'albums-outline', label: 'Save as template' },
     !todo.parent_id && { id: 'workflow', icon: 'repeat-outline', label: 'Make it a repeating workflow' },
     { id: 'print', icon: 'print-outline', label: 'Print' },
-    !!kudosTarget && { id: 'kudos', icon: 'heart-outline', label: `Thank ${kudosTarget.name.split(' ')[0]}` },
+    !!kudosTarget && { id: 'kudos', icon: 'heart-outline', label: `Thank ${firstName(kudosTarget.name)}` },
     !!perms.can_decline && { id: 'decline', icon: 'arrow-undo-outline', label: 'Decline or hand over' },
     !!deleteLabel && { id: 'delete', icon: 'trash-outline', label: deleteLabel, color: colors.red[600] },
   ].filter(Boolean);
@@ -590,7 +591,7 @@ export function TodoDetailBody({ todoId, onClose, wide = true }) {
                 onPick={(p) => {
                   setPersonQuery(null);
                   save({ mention_ids: [p.id] });
-                  showToast({ message: `${p.name.split(' ')[0]} can now see and tick this`, tone: 'success', icon: 'people' });
+                  showToast({ message: `${firstName(p.name)} can now see and tick this`, tone: 'success', icon: 'people' });
                 }}
               />
             </View>

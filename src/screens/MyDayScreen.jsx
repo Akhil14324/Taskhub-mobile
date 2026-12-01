@@ -22,6 +22,7 @@ import { greeting, daysFromToday, todayYmd, toYmd, WEEKDAYS, MONTHS_SHORT, WEEKD
 import { formatSeconds } from '../utils/timeline';
 import { showToast } from '../utils/events';
 import { glass } from '../theme/glass';
+import { firstName } from '../utils/names';
 
 /** Why a task is being suggested, and how strongly. Higher score = do it sooner. */
 function rank(t, today, waiting) {
@@ -66,7 +67,6 @@ export default function MyDayScreen({ embedded = false }) {
 
   const today = todayYmd();
   const meId = user?.id;
-  const firstName = (user?.name || '').split(' ').find((p) => p.length > 1) || user?.name || '';
   const d = new Date();
 
   const loadReceived = useCallback(async () => {
@@ -135,7 +135,7 @@ export default function MyDayScreen({ embedded = false }) {
     <View {...glass('card')} style={styles.hero}>
       <View style={{ flex: 1 }}>
         <Text style={styles.date}>{WEEKDAYS[d.getDay()]}, {d.getDate()} {MONTHS_SHORT[d.getMonth()]}</Text>
-        <Text style={styles.greet}>{greeting()}, {firstName}</Text>
+        <Text style={styles.greet}>{greeting()}, {firstName(user?.name)}</Text>
         <Text style={styles.heroLine}>
           {total === 0 ? 'Nothing is due today. A clear day to get ahead.'
             : allClear ? 'Day complete. Everything that was due is done.'

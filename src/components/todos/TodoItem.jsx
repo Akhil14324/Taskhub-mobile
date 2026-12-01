@@ -28,6 +28,7 @@ import { STATUS } from '../../utils/timeline';
 import { nudgeTodo } from '../../utils/nudge';
 import { featureOn } from '../../utils/features';
 import { reworkTag } from '../../utils/reviewGate';
+import { firstName } from '../../utils/names';
 
 const ACTION_W = 84;          // a swipe opens this far and rests on its glass action button
 const COMMIT_PROJECTED = 230; // a flick that would carry past this commits the action outright
@@ -151,7 +152,7 @@ function TodoItem({
 
   const assignee = todo.assignee_id && todo.assignee_id !== currentUserId && todo.assignee_name ? todo : null;
   const doneLine = todo.is_done && todo.done_at
-    ? `Completed${todo.done_by_name ? ` by ${todo.done_by === currentUserId ? 'you' : todo.done_by_name.split(' ')[0]}` : ''} · ${timeAgo(todo.done_at)}`
+    ? `Completed${todo.done_by_name ? ` by ${todo.done_by === currentUserId ? 'you' : firstName(todo.done_by_name)}` : ''} · ${timeAgo(todo.done_at)}`
     : null;
 
   return (
@@ -291,13 +292,13 @@ function TodoItem({
               {fromSomeoneElse && (
                 <View style={styles.metaItem}>
                   <Ionicons name="person-circle-outline" size={12} color={colors.brand[500]} />
-                  <Text style={[styles.metaText, { color: colors.brand[500] }]} numberOfLines={1}>from {todo.created_by_name?.split(' ')[0]}</Text>
+                  <Text style={[styles.metaText, { color: colors.brand[500] }]} numberOfLines={1}>from {firstName(todo.created_by_name)}</Text>
                 </View>
               )}
               {!!assignee && (
                 <View style={styles.metaItem}>
                   <Avatar name={assignee.assignee_name} uri={assignee.assignee_picture} size={16} />
-                  <Text style={styles.metaText} numberOfLines={1}>{assignee.assignee_name.split(' ')[0]}</Text>
+                  <Text style={styles.metaText} numberOfLines={1}>{firstName(assignee.assignee_name)}</Text>
                 </View>
               )}
               <View style={{ flex: 1 }} />

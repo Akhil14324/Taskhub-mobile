@@ -23,6 +23,7 @@ import { describeEntry, formatSeconds, formatRatio, healthColor, todoHealth, tod
 import { glass } from '../theme/glass';
 import PeriodChips, { periodParams } from '../components/todos/PeriodChips';
 import MonitorFilter, { monitorModel, passesMonitor } from '../components/monitor/MonitorFilter';
+import { firstName } from '../utils/names';
 
 const RANGES = [7, 30, 90];
 // The same Excel-style filter as the Team monitor and the boards. Open work is the default; a picked day shows what was finished.
@@ -175,7 +176,7 @@ export default function PersonMonitorScreen() {
               <>
                 <View {...glass('card')} style={styles.searchBox}>
                   <Ionicons name="search" size={16} color={colors.gray[400]} />
-                  <TextInput value={query} onChangeText={setQuery} placeholder={`Search ${person?.name?.split(' ')[0] || 'their'} to-dos`} placeholderTextColor={colors.gray[400]} style={styles.searchInput} />
+                  <TextInput value={query} onChangeText={setQuery} placeholder={`Search ${firstName(person?.name) || 'their'} to-dos`} placeholderTextColor={colors.gray[400]} style={styles.searchInput} />
                 </View>
                 <View style={[styles.filters, { flexDirection: 'row', alignItems: 'center' }]}>
                   <MonitorFilter rows={data.todos} model={model} filters={filters} onChange={setFilters} quick={QUICK} shown={todos.length} total={data.todos.length} />
@@ -252,7 +253,7 @@ function TodoRow({ todo, depth = 0, subCount = 0, progress = null, personId, now
       <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm }}>
         {!!pill && <HealthPill level={pill.level} label={pill.label} icon={pill.icon} compact />}
         <DueChip date={todo.due_date} time={todo.due_time} recurrence={todo.recurrence} done={todo.is_done} compact />
-                {!mine && !!todo.assignee_name && <Text style={{ fontSize: 11, color: colors.gray[500] }}>→ {todo.assignee_name.split(' ')[0]}</Text>}
+                {!mine && !!todo.assignee_name && <Text style={{ fontSize: 11, color: colors.gray[500] }}>→ {firstName(todo.assignee_name)}</Text>}
         {mine && isSharedTodo(todo) && <Text style={{ fontSize: 11, color: colors.gray[500] }}>shared</Text>}
         {subCount > 0 && <Text style={{ fontSize: 11, color: colors.gray[500] }}>{folded ? `${subCount} ${subCount === 1 ? 'step' : 'steps'} hidden` : `${subCount} ${subCount === 1 ? 'step' : 'steps'}`}</Text>}
         {todo.comment_count > 0 && <Text style={{ fontSize: 11, color: colors.gray[500] }}>{todo.comment_count} comments</Text>}

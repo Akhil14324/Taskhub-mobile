@@ -265,7 +265,7 @@ function KpiTile({ w, data, desktop, editing, controls, total, embedded }) {
         <View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: hue[50], alignItems: 'center', justifyContent: 'center' }}>
           <Ionicons name={icon} size={15} color={hue[600]} />
         </View>
-        <Text numberOfLines={1} style={{ flex: 1, fontSize: 13, fontWeight: '600', color: colors.gray[600] }}>{w.title || (isProgress ? 'Progress' : 'Number')}</Text>
+        <Text numberOfLines={2} style={{ flex: 1, fontSize: 13, lineHeight: 17, fontWeight: '600', color: colors.gray[600] }}>{w.title || (isProgress ? 'Progress' : 'Number')}</Text>
         {controls}
       </View>
       <Text numberOfLines={1} style={{ fontSize: 30, lineHeight: 34, fontWeight: '700', letterSpacing: -0.8, color: w.filter === 'overdue' && data?.value ? colors.red[600] : colors.gray[900], fontVariant: ['tabular-nums'] }}>
@@ -277,7 +277,7 @@ function KpiTile({ w, data, desktop, editing, controls, total, embedded }) {
           <Text style={{ fontSize: 12, color: colors.gray[500] }}>{data.done} of {data.total} done</Text>
         </View>
       ) : (
-        <Text numberOfLines={1} style={{ fontSize: 12, color: colors.gray[500] }}>
+        <Text numberOfLines={2} style={{ fontSize: 12, color: colors.gray[500] }}>
           {data?.error ? data.error : data?.note ? data.note : w.formula ? 'Formula' : w.value ? `${AGGS.find((x) => x[0] === (w.agg || 'sum'))?.[1]} · ${filterLabel} tasks` : `of ${total} ${embedded ? 'you can see' : 'on the board'}`}
         </Text>
       )}

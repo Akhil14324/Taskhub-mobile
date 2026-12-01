@@ -32,6 +32,13 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  // Sign-up and password reset are shown only when the server has them switched on.
+  const [options, setOptions] = useState(null);
+  useEffect(() => {
+    let live = true;
+    api.get('/auth/options', { __skipOops: true }).then((r) => { if (live) setOptions(r.data); }).catch(() => {});
+    return () => { live = false; };
+  }, []);
 
   const logoOpacity = useSharedValue(0);
   const logoTranslateY = useSharedValue(20);
@@ -113,15 +120,23 @@ export default function Login() {
             <PrimaryButton onPress={handleSubmit} loading={loading}>
               {loading ? t('signingIn') : t('signIn')}
             </PrimaryButton>
-            <AnimatedPressable onPress={() => navigation.navigate('ForgotPassword')} haptic="light" style={styles.forgot}>
-              <Text style={styles.signupLink}>Forgot password?</Text>
-            </AnimatedPressable>
-            <View style={styles.signupRow}>
-              <Text style={styles.signupText}>{t('dontHaveAccount')} </Text>
-              <AnimatedPressable onPress={() => navigation.navigate('Signup')} haptic="light">
-                <Text style={styles.signupLink}>{t('signUp')}</Text>
+            {options?.password_reset ? (
+              <AnimatedPressable onPress={() => navigation.navigate('ForgotPassword')} haptic="light" style={styles.forgot}>
+                <Text style={styles.signupLink}>Forgot password?</Text>
               </AnimatedPressable>
-            </View>
+            ) : !!options && (
+              <View style={styles.forgot}>
+                <Text style={styles.signupText}>Forgot password? Ask an administrator.</Text>
+              </View>
+            )}
+            {!!options?.signup && (
+              <View style={styles.signupRow}>
+                <Text style={styles.signupText}>{t('dontHaveAccount')} </Text>
+                <AnimatedPressable onPress={() => navigation.navigate('Signup')} haptic="light">
+                  <Text style={styles.signupLink}>{t('signUp')}</Text>
+                </AnimatedPressable>
+              </View>
+            )}
             <View style={styles.legalRow}>
               <AnimatedPressable onPress={() => navigation.navigate('Legal', { doc: 'privacy' })} haptic="light">
                 <Text style={styles.legalLink}>{t('privacyPolicy')}</Text>

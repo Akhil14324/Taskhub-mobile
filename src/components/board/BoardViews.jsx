@@ -15,6 +15,7 @@ import { workDays } from '../../utils/workDays';
 import {
   statusLabelOf, paletteHex, paletteInk, cellValue, groupBlocks, numberSummary, formatNumber,
 } from './model';
+import { firstName } from '../../utils/names';
 
 // Views of one board (MONDAY_FEATURE_SPEC.md F-VIW-03 .. F-VIW-13). They all draw the same filtered items the
 // table does, so an edit anywhere shows everywhere. Tapping an item opens it.
@@ -170,8 +171,9 @@ export function BoardTimeline({ board, items, onOpenItem, gantt, onChangeDates, 
   // A bar being dragged: { id, mode: 'move' | 'left' | 'right' | 'link', d: days, x, y }. Shown at once, saved on release.
   const [drag, setDrag] = useState(null);
   const live = useRef({});
-  const phone = useWindowDimensions().width < 700;
-  const labelW = phone ? 120 : LABEL_W;
+  const windowW = useWindowDimensions().width;
+  const phone = windowW < 700;
+  const labelW = phone ? Math.round(Math.min(200, Math.max(120, windowW * 0.44))) : LABEL_W;
   const [zoomIdx, setZoomIdx] = useState(phone ? 1 : 0);
   const [width, setWidth] = useState(0);
   const [fit, setFit] = useState(false);
@@ -318,7 +320,7 @@ export function BoardTimeline({ board, items, onOpenItem, gantt, onChangeDates, 
             <View style={{ width: labelW, borderRightWidth: 1, borderColor: colors.gray[200] }}>
               <View style={{ height: HEAD_H, borderBottomWidth: 1, borderColor: colors.gray[200] }} />
               {rows.map((r, i) => (
-                <View key={i} style={{ height: ROW_H, flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.md, gap: 8 }}>
+                <View key={i} style={{ height: ROW_H, flexDirection: 'row', alignItems: 'center', paddingHorizontal: phone ? spacing.sm : spacing.md, gap: 8 }}>
                   {r.group && !r.item ? (
                     <Pressable onPress={() => setShut((cur) => { const n = new Set(cur); if (n.has(r.group.id)) n.delete(r.group.id); else n.add(r.group.id); return n; })} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
                       <Ionicons name={shut.has(r.group.id) ? 'chevron-forward' : 'chevron-down'} size={14} color={colors.gray[500]} />
@@ -326,8 +328,8 @@ export function BoardTimeline({ board, items, onOpenItem, gantt, onChangeDates, 
                       <Text numberOfLines={1} style={{ fontSize: 14, fontWeight: '600', color: colors.gray[900], flex: 1 }}>{r.group.name}</Text>
                     </Pressable>
                   ) : (
-                    <Pressable onPress={() => onOpenItem(r.item.id)} style={{ flexDirection: 'row', alignItems: 'center', flex: 1, paddingLeft: 22 }}>
-                      <Text numberOfLines={1} style={{ fontSize: 14, color: colors.gray[800], flex: 1 }}>{r.item.title}</Text>
+                    <Pressable onPress={() => onOpenItem(r.item.id)} style={{ flexDirection: 'row', alignItems: 'center', flex: 1, paddingLeft: phone ? 8 : 22 }}>
+                      <Text numberOfLines={phone ? 2 : 1} style={{ fontSize: phone ? 12 : 14, lineHeight: phone ? 15 : undefined, color: colors.gray[800], flex: 1 }}>{r.item.title}</Text>
                       {!phone && <Text style={{ fontSize: 13, color: colors.gray[600] }}>{shortDay(dueOf(r.item) || r.item.start_date)}</Text>}
                     </Pressable>
                   )}
@@ -386,7 +388,7 @@ export function BoardTimeline({ board, items, onOpenItem, gantt, onChangeDates, 
                       const otherDeadline = !dl && t.deadline_date && t.deadline_date !== due ? t.deadline_date : null;
                       const meta = [
                         t.is_done ? 'Completed' : t.due_time ? `${formatTime(t.due_time)}${t.duration_minutes ? ` · ${formatDuration(t.duration_minutes)}` : ''}` : null,
-                        t.assignee_name ? t.assignee_name.split(' ')[0] : null,
+                        t.assignee_name ? firstName(t.assignee_name) : null,
                         otherDeadline ? `deadline ${formatDue(otherDeadline)}` : null,
                       ].filter(Boolean).join(' · ');
                       const deadlineX = t.deadline_date && t.deadline_date !== due ? x(t.deadline_date) - bar.left + px / 2 - 6 : null;

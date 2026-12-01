@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, TextInput, Pressable, ScrollView, Image, Modal, ActivityIndicator } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import api from '../../api/client';
@@ -12,6 +12,25 @@ import AnimatedPressable from '../AnimatedPressable';
 import RichText, { textToHtml } from './RichText';
 import SheetGrid from './SheetGrid';
 import { TEXT_TEMPLATES, SHEET_TEMPLATES } from './templates';
+
+/** A one-paragraph title that wraps and grows with its text, so a long one can be read on a phone. */
+function TitleInput({ value, onChangeText, style, ...props }) {
+  const ref = useRef(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el?.style) return;
+    el.style.height = '0px';
+    el.style.height = `${el.scrollHeight}px`;
+  }, [value]);
+  return (
+    <TextInput
+      ref={ref} multiline rows={1} blurOnSubmit value={value}
+      onChangeText={(t) => onChangeText(t.replace(/\s*\n\s*/g, ' '))}
+      style={[style, { overflow: 'hidden', resize: 'none' }]}
+      {...props}
+    />
+  );
+}
 
 /** One picture, shown whole at its own proportions. Tap to see it large. */
 function NotePicture({ image, onOpen, onRemove }) {
@@ -313,10 +332,10 @@ function NoteEditor({ note, desktop, onBack, onChanged, onDeleted }) {
         </View>
       ) : (
       <ScrollView contentContainerStyle={{ padding: desktop ? spacing.xl : spacing.lg, paddingBottom: 160, gap: spacing.md, maxWidth: 860, width: '100%', alignSelf: 'center' }} keyboardShouldPersistTaps="handled">
-        <TextInput
+        <TitleInput
           value={title} onChangeText={(t) => { dirty.current = true; setTitle(t); }} placeholder="Title"
           placeholderTextColor={colors.gray[400]}
-          style={{ fontSize: 26, fontWeight: '700', color: colors.gray[900], outlineStyle: 'none', paddingVertical: 4 }}
+          style={{ fontSize: 26, lineHeight: 32, fontWeight: '700', color: colors.gray[900], outlineStyle: 'none', paddingVertical: 4 }}
         />
         <RichText initialHtml={draft.current.html} placeholder="Start writing. Paste or drop a picture to add it." onChange={(html) => edited({ html })} />
         {images.map((img) => <NotePicture key={img.id} image={img} onOpen={setBig} onRemove={removeImage} />)}

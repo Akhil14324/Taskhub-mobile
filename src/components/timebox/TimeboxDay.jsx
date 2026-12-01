@@ -21,6 +21,7 @@ import {
   STEP, MAX_PRIORITIES, PRIORITY_COLORS, toMin, toHM, rangeOf, addBlock, firstFree, resize, summarize, hours, nowMin,
   moveBlock, maxEnd, setEnd, slotMinutes,
 } from './model';
+import { firstName } from '../../utils/names';
 
 const isWeb = Platform.OS === 'web';
 /** Marks something as draggable onto the schedule (web). */
@@ -692,7 +693,7 @@ function EndOfDay({ data, box, update, readOnly, onSend, onMove, mine }) {
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                 <Text style={{ fontSize: 13, color: colors.gray[500] }}>{data.seen_by?.length ? 'Seen by' : 'Nobody has opened it yet.'}</Text>
                 {(data.seen_by || []).map((p) => (
-                  <View key={p.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}><Avatar name={p.name} uri={p.profile_picture} size={20} /><Text style={{ fontSize: 13, color: colors.gray[700] }}>{p.name.split(' ')[0]}</Text></View>
+                  <View key={p.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}><Avatar name={p.name} uri={p.profile_picture} size={20} /><Text style={{ fontSize: 13, color: colors.gray[700] }}>{firstName(p.name)}</Text></View>
                 ))}
               </View>
             )}

@@ -10,6 +10,7 @@ import { timeAgo } from '../../utils/dates';
 import { showToast } from '../../utils/events';
 import { nudgeTodo } from '../../utils/nudge';
 import { glass } from '../../theme/glass';
+import { firstName } from '../../utils/names';
 
 /**
  * Business-only controls of a to-do, driven entirely by the server's `permissions`:
@@ -49,7 +50,7 @@ export default function GovernancePanel({ todo }) {
     if (kind === 'warn') await run(() => warnTodo(todo.id, text), 'Warning sent');
   };
 
-  const first = (name) => (name || 'Someone').split(' ')[0];
+  const first = (name) => firstName(name || 'Someone');
 
   return (
     <View style={styles.wrap}>

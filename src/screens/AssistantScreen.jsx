@@ -15,6 +15,7 @@ import useAi from '../hooks/useAi';
 import useIsDesktop from '../hooks/useBreakpoint';
 import { showToast } from '../utils/events';
 import api from '../api/client';
+import { firstName } from '../utils/names';
 
 const IDEAS = [
   'Read me my plan for today',
@@ -112,7 +113,7 @@ export default function AssistantScreen() {
     if (!v) window.speechSynthesis?.cancel?.();
   };
 
-  const first = (user?.name || '').split(' ')[0];
+  const first = firstName(user?.name || '');
   return (
     <KeyboardAvoidingView style={{ flex: 1, paddingTop: desktop ? spacing.lg : insets.top }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <View style={styles.top}>

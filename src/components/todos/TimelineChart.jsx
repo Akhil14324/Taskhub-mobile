@@ -9,6 +9,7 @@ import { STATUS, healthColor, formatSeconds } from '../../utils/timeline';
 import { formatDue, MONTHS_SHORT } from '../../utils/dates';
 import { workDays } from '../../utils/workDays';
 import { glass } from '../../theme/glass';
+import { firstName } from '../../utils/names';
 
 const DAY = 24 * 3600 * 1000;
 const ROW = 48;
@@ -44,7 +45,7 @@ const fmtStamp = (t) => {
   const time = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
   return `${day}, ${time}`;
 };
-const firstName = (p) => (p?.name || '').split(' ')[0];
+const personFirstName = (p) => firstName(p?.name);
 
 /**
  * Gantt-style timeline: one bar per to-do from the day it was created to the day it was finished
@@ -250,7 +251,7 @@ export default function TimelineChart({ data, onOpen, selectedId, grouped = true
                   </View>
                   {!narrow && <Text style={[styles.itemMeta, lateRow && { color: red }]} numberOfLines={1}>
                     {it.is_done ? 'Done' : (STATUS[it.status]?.label || 'Open')}
-                    {!grouped && it.assignee_id && people.get(it.assignee_id) ? ` · ${firstName(people.get(it.assignee_id))}` : ''}
+                    {!grouped && it.assignee_id && people.get(it.assignee_id) ? ` · ${personFirstName(people.get(it.assignee_id))}` : ''}
                     {it.due_date ? ` · due ${formatDue(it.due_date)}` : ''}
                   </Text>}
                 </AnimatedPressable>
@@ -341,8 +342,8 @@ export default function TimelineChart({ data, onOpen, selectedId, grouped = true
                             const base = statusColor(s.status);
                             const light = s.status === 'in_review' || s.status === 'todo';
                             const ink = light ? colors.gray[900] : '#fff';
-                            const label = w > 120 && person ? `${firstName(person)} · ${formatSeconds(dur)}`
-                              : w > 64 && person ? firstName(person)
+                            const label = w > 120 && person ? `${personFirstName(person)} · ${formatSeconds(dur)}`
+                              : w > 64 && person ? personFirstName(person)
                                 : w > 50 ? formatSeconds(dur) : '';
                             const running = !it.is_done && !s.to && i === it.segments.length - 1;
                             return (
@@ -384,7 +385,7 @@ export default function TimelineChart({ data, onOpen, selectedId, grouped = true
                       <View pointerEvents="none" style={[styles.caption, { left: captionLeft }]}>
                         <Text style={[styles.captionText, { width: tail }]} numberOfLines={1}>
                           <Text style={styles.captionStrong}>{formatSeconds(total)}</Text>
-                          {owner && !narrow ? `  ${firstName(owner)}` : ''}
+                          {owner && !narrow ? `  ${personFirstName(owner)}` : ''}
                           {wd.text ? <Text style={{ color: wd.done ? colors.green[600] : wd.stale ? red : colors.gray[600], fontWeight: wd.stale ? '700' : '400' }}>{`  ·  ${wd.text}`}</Text> : null}
                           {late ? <Text style={{ color: red, fontWeight: '700' }}>{`  ${formatSeconds(lateBy)} late`}</Text> : null}
                           {afterDue ? <Text style={{ color: red, fontWeight: '700' }}>{`  ${formatSeconds(afterDue)} after deadline`}</Text> : null}
