@@ -1,6 +1,6 @@
 import axios from 'axios';
 import * as SecureStore from '../utils/secureStorage';
-import { showToast } from '../utils/events';
+import { showToast, emit } from '../utils/events';
 import { API_URL } from '../config';
 import { busyStart, busyEnd } from '../utils/busy';
 
@@ -44,14 +44,17 @@ api.interceptors.response.use(
     return response;
   },
   async (error) => {
-    if (error.response?.status === 401) {
+    // A 401 about a password (a wrong current password, a failed sign-in) says nothing about the session.
+    if (error.response?.status === 401 && !/password/i.test(error.response.data?.error || '')) {
       try {
         // Only drop the session if the rejected request used the token that is still stored. A slow request
-        // sent with the OLD token must not wipe the new one saved by a login that happened meanwhile.
+        // sent with the OLD token (or with none) must not wipe the one saved by a login that happened meanwhile.
         const current = await SecureStore.getItemAsync('token');
-        if (!error.config?.__token || current === error.config.__token) {
+        if ((current || null) === (error.config?.__token || null)) {
           await SecureStore.deleteItemAsync('token');
           await SecureStore.deleteItemAsync('user');
+          // Tell the app at once, or it stays on its screens with nothing able to load (blank pages).
+          emit('auth:expired');
         }
       } catch (e) {
         // ignore

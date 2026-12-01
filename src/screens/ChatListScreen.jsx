@@ -178,14 +178,19 @@ export default function ChatListScreen({ onOpen, activeId, onCollapse } = {}) {
     setRefreshing(false);
   };
 
-  const fetchUsers = async () => {
+  const fetchUsers = useCallback(async () => {
     try {
-      const res = await api.get('/chat/users');
+      const res = await api.get('/chat/users', { __skipOops: true });
       setUsers(res.data.users || []);
     } catch {
       // ignore
     }
-  };
+  }, []);
+  // The Users tab lists everyone, not only people there is already a chat with.
+  useEffect(() => { fetchUsers(); }, [fetchUsers]);
+
+  const [find, setFind] = useState('');
+  const [opening, setOpening] = useState(null);
 
   const isAdmin = ['admin', 'super_admin'].includes(user?.role);
 
@@ -284,10 +289,26 @@ export default function ChatListScreen({ onOpen, activeId, onCollapse } = {}) {
     ],
     [t]
   );
+  const needle = find.trim().toLowerCase();
   const filteredConversations = useMemo(
-    () => conversations.filter((c) => c.type === tabs.find((tab) => tab.key === activeTab).type),
-    [conversations, activeTab, tabs]
+    () => conversations.filter((c) => {
+      if (c.type !== tabs.find((tab) => tab.key === activeTab).type) return false;
+      if (!needle) return true;
+      const names = c.type === 'group' ? [c.name] : (c.participants || []).filter((p) => String(p.id) !== String(user?.id)).flatMap((p) => [p.name, p.username]);
+      return names.some((n) => n?.toLowerCase().includes(needle));
+    }),
+    [conversations, activeTab, tabs, needle, user?.id]
   );
+  // People without a chat in the list yet (or whose chat was removed): one tap opens it.
+  const otherPeople = useMemo(() => {
+    if (activeTab !== 'users') return [];
+    const have = new Set(conversations.filter((c) => c.type === 'direct')
+      .flatMap((c) => (c.participants || []).map((p) => String(p.id))));
+    return users.filter((u) => String(u.id) !== String(user?.id) && !have.has(String(u.id))
+      && (!needle || u.name?.toLowerCase().includes(needle) || u.username?.toLowerCase().includes(needle)));
+  }, [activeTab, conversations, users, user?.id, needle]);
+  // Unread messages waiting on each tab, so a group message is noticed while Users is open.
+  const unreadOf = (type) => conversations.reduce((n, c) => n + (c.type === type ? c.unread_count || 0 : 0), 0);
 
   const handleDeleteConversation = useCallback(async (conversationId) => {
     try { await deleteConversation(conversationId); } catch { /* ignore */ }
@@ -297,6 +318,20 @@ export default function ChatListScreen({ onOpen, activeId, onCollapse } = {}) {
     if (onOpen) onOpen(conversationId);
     else navigation.navigate('ChatThread', { conversationId });
   }, [navigation, onOpen]);
+
+  const startWith = async (person) => {
+    if (opening) return;
+    setOpening(person.id);
+    try {
+      const conv = await createConversation('direct', [person.id]);
+      setFind('');
+      handlePressConversation(conv.id);
+    } catch (err) {
+      Alert.alert(t('somethingWentWrong'), err.response?.data?.error || t('failedCreateConversation'));
+    } finally {
+      setOpening(null);
+    }
+  };
 
   const renderItem = useCallback(({ item, index }) => {
     const isGroup = item.type === 'group';
@@ -356,12 +391,20 @@ export default function ChatListScreen({ onOpen, activeId, onCollapse } = {}) {
               haptic="light"
             >
               <Text style={[styles.tabText, activeTab === tab.key && styles.tabTextActive]}>
-                {tab.label}
+                {tab.label}{unreadOf(tab.type) ? ` (${unreadOf(tab.type) > 99 ? '99+' : unreadOf(tab.type)})` : ''}
               </Text>
             </AnimatedPressable>
           </SlideItem>
         ))}
       </SlideGroup>
+      <TextInput
+        style={styles.findInput}
+        value={find}
+        onChangeText={setFind}
+        placeholder={t('searchUsers')}
+        placeholderTextColor={colors.gray[400]}
+        accessibilityLabel="Search chats and people"
+      />
       <FlatList
         data={filteredConversations}
         keyExtractor={(item) => item.id.toString()}
@@ -369,15 +412,36 @@ export default function ChatListScreen({ onOpen, activeId, onCollapse } = {}) {
         extraData={lang}
         style={{ flex: 1 }}
         refreshControl={<BrandedRefresh refreshing={refreshing} onRefresh={onRefresh} />}
-        contentContainerStyle={filteredConversations.length === 0 ? styles.emptyContainer : { paddingBottom: 90 + insets.bottom }}
+        contentContainerStyle={filteredConversations.length === 0 && !otherPeople.length ? styles.emptyContainer : { paddingBottom: 90 + insets.bottom }}
         initialNumToRender={12}
         maxToRenderPerBatch={8}
         windowSize={10}
         removeClippedSubviews
-        ListFooterComponent={filteredConversations.length > 0 ? (
-          <Text style={{ textAlign: 'center', fontSize: fontSize.xs, color: colors.gray[400], paddingVertical: spacing.lg }}>Messages are deleted after 30 days</Text>
-        ) : null}
-        ListEmptyComponent={
+        ListFooterComponent={(
+          <View>
+            {otherPeople.length > 0 && (
+              <View>
+                <Text style={styles.peopleHead}>Start a chat</Text>
+                {otherPeople.map((p) => (
+                  <AnimatedPressable key={p.id} onPress={() => startWith(p)} style={styles.convItem} accessibilityLabel={`Chat with ${p.name}`}>
+                    <View style={styles.avatar}>
+                      {p.profile_picture ? <SmartImage source={p.profile_picture} style={styles.avatarImg} /> : <Text style={styles.avatarText}>{p.name?.charAt(0)?.toUpperCase() || '?'}</Text>}
+                      {onlineUsers.has(p.id) && <View style={styles.onlineDot} />}
+                    </View>
+                    <View style={styles.convContent}>
+                      <Text style={styles.convTitle} numberOfLines={1}>{getDynamic(p.name)}</Text>
+                      <Text style={styles.convPreview} numberOfLines={1}>{opening === p.id ? 'Opening...' : `@${p.username}`}</Text>
+                    </View>
+                  </AnimatedPressable>
+                ))}
+              </View>
+            )}
+            {filteredConversations.length > 0 && (
+              <Text style={{ textAlign: 'center', fontSize: fontSize.xs, color: colors.gray[400], paddingVertical: spacing.lg }}>Messages are deleted after 30 days</Text>
+            )}
+          </View>
+        )}
+        ListEmptyComponent={otherPeople.length ? null : 
           <View style={styles.emptyState}>
             <Ionicons name="chatbubbles-outline" size={48} color={colors.gray[300]} />
             <Text style={styles.emptyText}>{t('noConversations')}</Text>
@@ -551,6 +615,11 @@ const createStyles = (colors) => StyleSheet.create({
   avatarImg: { width: '100%', height: '100%', borderRadius: 999 },
   convTime: { fontSize: fontSize.xs, color: colors.gray[400], marginLeft: spacing.sm },
   previewRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  findInput: {
+    marginHorizontal: spacing.md, marginVertical: spacing.sm, paddingHorizontal: spacing.md, paddingVertical: 8, borderRadius: radius.full,
+    borderWidth: 1, borderColor: colors.gray[200], color: colors.gray[900], fontSize: fontSize.sm,
+  },
+  peopleHead: { fontSize: fontSize.xs, fontWeight: '700', color: colors.gray[500], textTransform: 'uppercase', paddingHorizontal: spacing.md, paddingTop: spacing.lg, paddingBottom: spacing.xs },
   unreadBadge: {
     backgroundColor: colors.brand[600],
     borderRadius: 10,

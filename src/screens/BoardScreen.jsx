@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { openTab } from '../navigation/navigationRef';
-import { View, Text, TextInput, Pressable, ActivityIndicator } from 'react-native';
+import { View, Text, TextInput, Pressable, ActivityIndicator, useWindowDimensions } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
@@ -95,6 +95,8 @@ function applyQuick(items, f, meId) {
 export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, ask, monitor = null }) {
   const colors = useColors();
   const desktop = useIsDesktop();
+  // Header buttons keep their words only where the board name still has room; below that they are icons.
+  const roomy = useWindowDimensions().width >= 1360 && desktop;
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
   const catalog = useCatalog();
@@ -426,17 +428,17 @@ export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, 
               {desktop && <Text style={{ fontSize: 14, color: colors.gray[800] }}>Numbers and activity</Text>}
             </Pressable>
           )}
-          {!monitor && <DayReportLauncher desktop={desktop} />}
+          {!monitor && <DayReportLauncher desktop={roomy} />}
           {desktop && !monitor && (
-            <Pressable onPress={() => setWorkflows(true)} accessibilityLabel="Workflows. Work that starts itself on a schedule." style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: spacing.sm, paddingVertical: 7, borderRadius: radius.md, backgroundColor: hovered ? colors.gray[100] : 'transparent' })}>
+            <Pressable onPress={() => setWorkflows(true)} dataSet={{ tip: 'Workflows' }} accessibilityLabel="Workflows. Work that starts itself on a schedule." style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: spacing.sm, paddingVertical: 7, borderRadius: radius.md, backgroundColor: hovered ? colors.gray[100] : 'transparent' })}>
               <Ionicons name="repeat-outline" size={16} color={colors.gray[700]} />
-              <Text style={{ fontSize: 14, color: colors.gray[800] }}>Workflows</Text>
+              {roomy && <Text style={{ fontSize: 14, color: colors.gray[800] }}>Workflows</Text>}
             </Pressable>
           )}
           {desktop && !monitor && (
-            <Pressable onPress={() => setAutomate(true)} accessibilityLabel="Automate. Rules that act for you, like notifying someone when a task is late." style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: spacing.sm, paddingVertical: 7, borderRadius: radius.md, backgroundColor: hovered ? colors.gray[100] : 'transparent' })}>
+            <Pressable onPress={() => setAutomate(true)} dataSet={{ tip: 'Automate' }} accessibilityLabel="Automate. Rules that act for you, like notifying someone when a task is late." style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: spacing.sm, paddingVertical: 7, borderRadius: radius.md, backgroundColor: hovered ? colors.gray[100] : 'transparent' })}>
               <Ionicons name="flash-outline" size={16} color={colors.gray[700]} />
-              <Text style={{ fontSize: 14, color: colors.gray[800] }}>Automate</Text>
+              {roomy && <Text style={{ fontSize: 14, color: colors.gray[800] }}>Automate</Text>}
             </Pressable>
           )}
           {!monitor && <Pressable onPress={(e) => setMenu({ type: 'more', anchor: anchorOf(e) })} accessibilityLabel="More board actions" hitSlop={6} style={({ hovered }) => ({ padding: 6, borderRadius: radius.md, backgroundColor: hovered ? colors.gray[100] : 'transparent' })}>

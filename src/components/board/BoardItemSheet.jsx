@@ -216,7 +216,8 @@ export default function BoardItemSheet({ item, board, people, actions, onClose, 
   };
 
   // A panel that slides in from the right edge, full height; a phone gets the whole screen.
-  const width = desktop ? Math.min(1040, Math.round(win.width * 0.66)) : win.width;
+  // Two columns need about 880 px: on a small laptop two thirds of the window cut the tabs and squeezed the comment box.
+  const width = desktop ? Math.min(1040, Math.max(Math.round(win.width * 0.66), Math.min(880, win.width - 80))) : win.width;
   const height = win.height;
 
   const Left = desktop ? ScrollView : View;
