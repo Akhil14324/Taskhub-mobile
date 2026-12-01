@@ -44,6 +44,10 @@ function getNotifIcons(colors) {
     approval_rejected: { icon: 'close-circle', color: colors.red[600], bg: colors.red[50] },
     overdue: { icon: 'alarm', color: colors.red[600], bg: colors.red[50] },
     mention: { icon: 'at', color: colors.brand[600], bg: colors.brand[50] },
+    meeting_invite: { icon: 'videocam', color: colors.brand[600], bg: colors.brand[50] },
+    meeting_changed: { icon: 'videocam', color: colors.amber[600], bg: colors.amber[50] },
+    meeting_cancelled: { icon: 'videocam-off', color: colors.red[600], bg: colors.red[50] },
+    google_account: { icon: 'warning', color: colors.red[600], bg: colors.red[50] },
     todo_shared: { icon: 'list', color: colors.brand[600], bg: colors.brand[50] },
     todo_reminder: { icon: 'alarm', color: colors.amber[600], bg: colors.amber[50] },
     todo_deadline: { icon: 'alert-circle', color: colors.red[600], bg: colors.red[50] },
@@ -205,7 +209,7 @@ export default function Notifications() {
       api.put(`/notifications/${item.id}/read`).catch(() => {});
     }
     const data = item.data || {};
-    if (data.conversationId || data.taskId || data.todoId || data.approvalId || item.type === 'approval_request' || item.type === 'user_joined') {
+    if (data.conversationId || data.taskId || data.todoId || data.approvalId || data.screen === 'Meetings' || item.type === 'approval_request' || item.type === 'user_joined') {
       openNotificationTarget({ type: item.type, ...data, inList, openTask });
     }
   }, [decrementUnread]);

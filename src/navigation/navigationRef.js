@@ -77,6 +77,7 @@ export function openNotificationTarget(data = {}) {
   }
   if (data.screen === 'MyWork') return navigateWhenReady('MyWork');
   if (data.screen === 'TaskPool') return navigateWhenReady('TaskPool');
+  if (data.screen === 'Meetings') return navigateWhenReady('Meetings');
   if (data.screen === 'Timebox' || data.type === 'timebox') return openTimebox(data.date);
   if (data.type === 'weekly_recap') return navigateWhenReady('Recap');
   if (todoId) return whenReady(() => openTab('Todos', { highlightId: todoId }));

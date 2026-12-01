@@ -24,6 +24,7 @@ import TodoComments from './TodoComments';
 import TodoTimeline, { AssignSheet } from './TodoTimeline';
 import { PickerSheet } from './Pickers';
 import GovernancePanel from './GovernancePanel';
+import MeetingSection from '../googleMeet/MeetingSection';
 import PlanSheet, { planSummary } from '../biz/PlanSheet';
 import TimeBox from '../biz/TimeBox';
 import WorkflowSheet from './WorkflowSheet';
@@ -345,6 +346,7 @@ export function TodoDetailBody({ todoId, onClose, wide = true }) {
       )}
 
       <GovernancePanel todo={todo} />
+      <MeetingSection key={`meet-${todo.id}`} taskId={todo.id} about={todo.title} canSchedule={!!(todo.permissions?.can_edit || todo.permissions?.can_change_status) && !todo.is_done} />
       <SubtaskTree parent={todo} onOpen={setActiveId} />
       <ClaudePanel todo={todo} />
 

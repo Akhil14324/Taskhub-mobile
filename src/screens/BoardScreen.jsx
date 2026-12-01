@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { openTab } from '../navigation/navigationRef';
-import { View, Text, TextInput, Pressable, ActivityIndicator, useWindowDimensions } from 'react-native';
+import { View, Text, TextInput, Pressable, ActivityIndicator, ScrollView, useWindowDimensions } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
@@ -31,6 +31,7 @@ import { useAuth } from '../context/AuthContext';
 import { AddColumnMenu, ColumnMenu, GroupMenu, BoardMoreMenu } from '../components/board/BoardMenus';
 import BoardDashboard from '../components/board/BoardDashboard';
 import BoardAutomate from '../components/board/BoardAutomate';
+import MeetingSection from '../components/googleMeet/MeetingSection';
 import BoardImport from '../components/board/BoardImport';
 import { cellText, itemWordOf, statusLabelOf, valueKeysOf, filterOptions, passesColumnFilters, cellValue, finishedRange, finishedDay } from '../components/board/model';
 import { ruleMatches } from '../components/board/BoardToolbar';
@@ -121,6 +122,7 @@ export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, 
   const [openTodoId, setOpenTodoId] = useState(null);
   const [automate, setAutomate] = useState(false);
   const [workflows, setWorkflows] = useState(false);
+  const [meetings, setMeetings] = useState(false); // the project's Google Meet meetings
   useShortcuts({ 'todo.quickAdd': () => openQuickAdd() }, !monitor);
   const [importing, setImporting] = useState(false); // true, or { text, groupId } when cells were pasted on the board
   // What the person set on each tab (sort, hidden columns, group by, filters). Shown at once; saved with the
@@ -605,6 +607,7 @@ export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, 
         <BoardMoreMenu
           anchor={menu.anchor} data={data} onClose={() => setMenu(null)}
           onAutomate={() => setAutomate(true)}
+          onMeetings={() => setMeetings(true)}
           onWorkflows={() => setWorkflows(true)}
           onClassic={() => openTab('Todos', b.business_id ? { business_id: b.business_id } : undefined)}
           onImport={() => setImporting(true)}
@@ -617,6 +620,11 @@ export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, 
         />
       )}
       <BoardAutomate visible={automate} board={b} onClose={() => setAutomate(false)} />
+      <Modal open={meetings} onClose={() => setMeetings(false)} title={`Meetings · ${b.name}`} width={640}>
+        <ScrollView style={{ maxHeight: 620 }} contentContainerStyle={{ paddingHorizontal: spacing.sm, paddingBottom: spacing.lg }}>
+          {meetings && <MeetingSection key={b.id} projectId={b.id} about={b.name} canSchedule={!!data.access.add} empty="No meetings for this board yet." />}
+        </ScrollView>
+      </Modal>
       <Modal open={workflows} onClose={() => setWorkflows(false)} title="Workflows" width={820}><View style={{ height: 600 }}><WorkflowsScreen embedded /></View></Modal>
       <BoardImport
         visible={!!importing} board={data} onClose={() => setImporting(false)} onDone={board.reload}

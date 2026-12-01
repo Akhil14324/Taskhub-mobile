@@ -24,6 +24,10 @@ const APPROVAL_TYPES = new Set([
 
 const TYPE_ICONS = {
   mention: 'at',
+  meeting_invite: 'videocam',
+  meeting_changed: 'videocam',
+  meeting_cancelled: 'videocam-off',
+  google_account: 'warning',
   task_assigned: 'person-add',
   task_added: 'add-circle',
   task_completed: 'checkmark-done-circle',

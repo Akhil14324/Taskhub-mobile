@@ -43,6 +43,7 @@ const SECTION_OF = {
   MyWork: 'mywork',
   Review: 'review',
   Departments: 'departments',
+  Meetings: 'googlemeet',
   RecycleBin: 'recycle',
   Dump: 'dump',
   Board: 'boards',
@@ -160,6 +161,9 @@ export default function AppSidebar({ routeName }) {
     ) },
     { id: 'departments', node: (
 <Entry p={p} icon="git-branch-outline" activeIcon="git-branch" label="Departments" active={section === 'departments'} onPress={() => go('Departments')} />
+    ) },
+    { id: 'googlemeet', node: (
+<Entry p={p} icon="videocam-outline" activeIcon="videocam" label="Meetings" active={section === 'googlemeet'} onPress={() => go('Meetings')} />
     ) },
     { id: 'boards', node: (
 <Entry p={p} icon="grid-outline" activeIcon="grid" label="Boards" active={section === 'boards'} onPress={() => go('BoardsTab')} hint={hint('nav.boards')} />
