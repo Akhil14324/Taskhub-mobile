@@ -54,7 +54,7 @@ jobs:
         run: |
           set -o pipefail
           if ! gradle --no-daemon "assemble${VARIANT^}" 2>&1 | tee "$RUNNER_TEMP/build.log"; then
-            why=$( { sed -n '/What went wrong/,/\* Try/p' "$RUNNER_TEMP/build.log"; grep -E '^e: |error:|^ERROR' "$RUNNER_TEMP/build.log"; } | head -40 )
+            why=$( { sed -n '/What went wrong/,/\* Try/p' "$RUNNER_TEMP/build.log"; grep -E '^e: |error:|^ERROR' "$RUNNER_TEMP/build.log" || true; } | head -40 || true )
             why=${why//'%'/'%25'}
             echo "::error title=Gradle build failed::${why//$'\n'/%0A}"
             exit 1
