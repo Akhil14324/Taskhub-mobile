@@ -60,11 +60,12 @@ function People({ ids, item, people, size = 26 }) {
   );
 }
 
-function DateText({ ymd, time, done }) {
+// `plain`: a date in a column people made themselves ("Working on date") is just a date, never flagged overdue.
+function DateText({ ymd, time, done, plain = false }) {
   const colors = useColors();
   if (!ymd) return <Empty />;
   const diff = daysFromToday(ymd);
-  const late = !done && diff < 0;
+  const late = !plain && !done && diff < 0;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
       {done ? <Ionicons name="checkmark" size={14} color={colors.green[600]} />
@@ -234,7 +235,7 @@ export const CellView = memo(function CellView({ item, column, values, people, c
   if (column.kind === 'person') return <People ids={key ? ownerIdsOf(item) : v} item={item} people={people} size={compact ? 22 : 26} />;
   if (column.kind === 'date') {
     if (key) return <DateText ymd={v} time={key === 'date' ? item.due_time : null} done={item.is_done} />;
-    return v ? <DateText ymd={v.date} time={v.time} /> : <Empty />;
+    return v ? <DateText ymd={v.date} time={v.time} plain /> : <Empty />;
   }
   if (column.kind === 'timeline') {
     const [start, end] = key ? v : v ? [v.start, v.end] : [null, null];
