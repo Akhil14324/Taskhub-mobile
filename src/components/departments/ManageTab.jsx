@@ -87,7 +87,43 @@ function Remove({ target, onDone, onClose }) {
   );
 }
 
-/** Administrators add, rename and remove departments, and say who is in each. */
+/** Moves one person from a department to another department of the same business. Their tasks stay where they are. */
+function MoveEmployee({ target, onDone, onClose }) {
+  const colors = useColors();
+  const [person, setPerson] = useState('');
+  const [to, setTo] = useState('');
+  const others = target ? target.business.departments.filter((d) => d.id !== target.department.id) : [];
+  useEffect(() => {
+    setPerson(target?.department.members[0] ? String(target.department.members[0].id) : '');
+    setTo(others[0] ? String(others[0].id) : '');
+  }, [target?.department.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const move = async () => {
+    try {
+      await api.post('/departments/members/move', { user_id: Number(person), from_department_id: target.department.id, to_department_id: Number(to) }, { __skipOops: true });
+      onDone('Employee moved');
+    } catch (e) { failed(e, 'Could not move the employee'); }
+  };
+  return (
+    <Modal open={!!target} onClose={onClose} title={target ? `Move someone out of ${target.department.name}` : ''} width={520}>
+      {!!target && (
+        <View style={{ gap: spacing.md, padding: spacing.sm }}>
+          {!target.department.members.length || !others.length ? (
+            <Text style={{ fontSize: fontSize.sm, color: colors.gray[700] }}>{!others.length ? 'This business has no other department to move people to.' : 'Nobody is in this department yet.'}</Text>
+          ) : (
+            <>
+              <Text style={{ fontSize: fontSize.sm, color: colors.gray[700] }}>Their tasks stay in this department. Only their membership changes.</Text>
+              <Select label="Employee" value={person} onChange={setPerson} options={target.department.members.map((m) => [String(m.id), m.name])} />
+              <Select label="Move to" value={to} onChange={setTo} options={others.map((d) => [String(d.id), d.name])} />
+              <View style={{ alignSelf: 'flex-start' }}><Button label="Move employee" icon="swap-horizontal" tone="solid" onPress={move} /></View>
+            </>
+          )}
+        </View>
+      )}
+    </Modal>
+  );
+}
+
+/** Administrators and business managers add, rename and remove departments, say who is in each and move people between them. */
 export default function ManageTab({ structure, tasks, onChanged }) {
   const colors = useColors();
   const [open, setOpen] = useState({});
@@ -95,7 +131,8 @@ export default function ManageTab({ structure, tasks, onChanged }) {
   const [renaming, setRenaming] = useState(null); // { id, name }
   const [peopleFor, setPeopleFor] = useState(null);
   const [removing, setRemoving] = useState(null);
-  const done = (message) => { setPeopleFor(null); setRemoving(null); setRenaming(null); showToast({ message, tone: 'success', icon: 'checkmark-circle' }); onChanged(); };
+  const [movingFrom, setMovingFrom] = useState(null);
+  const done = (message) => { setPeopleFor(null); setRemoving(null); setMovingFrom(null); setRenaming(null); showToast({ message, tone: 'success', icon: 'checkmark-circle' }); onChanged(); };
 
   const add = async (businessId) => {
     const name = (drafts[businessId] || '').trim();
@@ -117,7 +154,7 @@ export default function ManageTab({ structure, tasks, onChanged }) {
 
   return (
     <View style={{ gap: spacing.md }}>
-      {structure.businesses.map((b, i) => {
+      {structure.businesses.filter((b) => structure.can_admin || b.can_manage).map((b, i) => {
         const shown = open[b.id] ?? i === 0;
         return (
           <Card key={b.id} style={{ gap: 0 }}>
@@ -148,6 +185,7 @@ export default function ManageTab({ structure, tasks, onChanged }) {
                             <Text style={{ fontSize: 12, color: colors.gray[500] }}>{n} task{n === 1 ? '' : 's'} you can see · {d.members.length} {d.members.length === 1 ? 'person' : 'people'}{managers.length ? ` · Manager: ${managers.join(', ')}` : ''}</Text>
                           </View>
                           <Button small icon="people-outline" label="People" onPress={() => setPeopleFor({ department: d, businessId: b.id })} accessibilityLabel={`People in ${b.name} ${d.name}`} />
+                          <Button small icon="swap-horizontal" label="Move employee" onPress={() => setMovingFrom({ department: d, business: b })} accessibilityLabel={`Move an employee out of ${b.name} ${d.name}`} />
                           <Button small icon="create-outline" label="Rename" onPress={() => setRenaming({ id: d.id, name: d.name })} accessibilityLabel={`Rename ${b.name} ${d.name}`} />
                           <Button small icon="trash-outline" tone="danger" label="Remove" onPress={() => setRemoving({ department: d, business: b })} accessibilityLabel={`Remove ${b.name} ${d.name}`} />
                         </>
@@ -165,6 +203,7 @@ export default function ManageTab({ structure, tasks, onChanged }) {
         );
       })}
       <People department={peopleFor?.department} businessId={peopleFor?.businessId} onDone={done} onClose={() => setPeopleFor(null)} />
+      <MoveEmployee target={movingFrom} onDone={done} onClose={() => setMovingFrom(null)} />
       <Remove target={removing} onDone={done} onClose={() => setRemoving(null)} />
     </View>
   );

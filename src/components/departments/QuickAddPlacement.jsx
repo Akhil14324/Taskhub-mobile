@@ -44,7 +44,7 @@ export function useSuggestion({ enabled, title, notes, businessId, assigneeId })
  * The department picker inside quick add. A business task lists that business's departments; a personal to-do first
  * picks which business it is about (a label only). value: { business_id, department_id }.
  */
-export default function QuickAddPlacement({ structure, businessId, value, onChange, suggestion, onAsk, asking }) {
+export default function QuickAddPlacement({ structure, businessId, value, onChange, suggestion, onAsk, asking, required }) {
   const colors = useColors();
   const labelId = businessId || value.business_id || null;
   const business = structure?.businesses.find((b) => b.id === labelId);
@@ -61,7 +61,7 @@ export default function QuickAddPlacement({ structure, businessId, value, onChan
       )}
       {business ? (
         <ScrollView style={{ maxHeight: 130 }} contentContainerStyle={row} keyboardShouldPersistTaps="always">
-          <Chip small label="Unclassified" active={!value.department_id} onPress={() => onChange({ ...value, department_id: null })} />
+          {!required && <Chip small label="Unclassified" active={!value.department_id} onPress={() => onChange({ ...value, department_id: null })} />}
           {business.departments.map((d) => <Chip key={d.id} small label={d.name} active={value.department_id === d.id} onPress={() => onChange({ business_id: businessId ? null : business.id, department_id: d.id })} />)}
         </ScrollView>
       ) : <Text style={{ fontSize: fontSize.sm, color: colors.gray[500] }}>For a personal to-do, picking a business only labels it. It stays private.</Text>}
