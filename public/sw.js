@@ -66,6 +66,18 @@ function parsePush(event) {
 // so there we always display it even when the app is open.
 const mustAlwaysShow = /Safari/.test(self.navigator.userAgent) && !/Chrome|Chromium|Edg|Android/.test(self.navigator.userAgent);
 
+// How each kind of push looks and feels. `stay`: stays on screen until dismissed. `group`: later ones for the same task
+// replace the earlier one and the title counts them. The title and text come from the server. A type that is not
+// listed gets the plain short buzz.
+const LOOKS = {
+  todo_reminder: { vibrate: [200, 100, 200, 100, 500], stay: true },
+  todo_deadline: { vibrate: [500, 150, 500, 150, 500, 150, 900], stay: true },
+  todo_nudge: { vibrate: [120, 60, 120, 60, 120], stay: true },
+  todo_comment: { vibrate: [60, 40, 60], group: 'comments' },
+  todo_reply: { vibrate: [60, 40, 60], group: 'comments' },
+  todo_mention: { vibrate: [60, 40, 60, 40, 60], group: 'comments' },
+};
+
 self.addEventListener('push', (event) => {
   const msg = parsePush(event);
   if (!msg) return;
@@ -80,19 +92,31 @@ self.addEventListener('push', (event) => {
       if (!mustAlwaysShow) return;
     }
 
-    // Reminders and the bell on a task stay on screen until dismissed and buzz longer.
-    const loud = ['todo_reminder', 'todo_nudge', 'todo_deadline'].includes(msg.data.type);
-    const tag = msg.data.tag || (msg.data.type ? `${msg.data.type}-${msg.data.taskId || msg.data.todoId || msg.data.conversationId || ''}` : undefined);
-    await self.registration.showNotification(msg.title, {
+    // Each kind looks and feels different (see LOOKS): reminders, deadlines and the bell stay until dismissed, each with
+    // its own buzz; comments are quiet and fold into one notification per task.
+    const look = LOOKS[msg.data.type] || {};
+    const taskId = msg.data.taskId || msg.data.todoId || msg.data.conversationId || '';
+    const tag = look.group && taskId
+      ? `${look.group}-${taskId}`
+      : msg.data.tag || (msg.data.type ? `${msg.data.type}-${taskId}` : undefined);
+
+    let title = msg.title;
+    let count = 1;
+    if (look.group && tag) {
+      const earlier = await self.registration.getNotifications({ tag });
+      count = earlier.reduce((most, n) => Math.max(most, (n.data && n.data.groupCount) || 1), 0) + 1;
+      if (count > 1) title = `${count} new ${look.group} on this task`;
+    }
+
+    await self.registration.showNotification(title, {
       body: msg.body,
       icon: '/icon-192.png',
       badge: '/icon-192.png',
       tag,
       renotify: !!tag,
-      data: msg.data,
-      // A reminder buzzes longer and stays on screen until it is dismissed, so it is not missed.
-      vibrate: loud ? [250, 120, 250, 120, 500, 120, 500] : [80, 40, 80],
-      requireInteraction: loud,
+      data: Object.assign({}, msg.data, { groupCount: count }),
+      vibrate: look.vibrate || [80, 40, 80],
+      requireInteraction: !!look.stay,
       // A finished step waits for a decision: "Go ahead" can be answered from the notification itself.
       actions: msg.data.type === 'step_review' && msg.data.quickUrl
         ? [{ action: 'go', title: 'Go ahead' }, { action: 'open', title: 'Review' }]
