@@ -7,7 +7,8 @@
       "namespace": "android_app",
       "package_name": "com.vgrand.taskhubapp",
       "sha256_cert_fingerprints": [
-        "5A:33:13:8B:E8:B6:87:86:62:74:25:07:F2:96:06:82:D2:38:7D:94:E5:99:AE:88:DF:33:C2:0A:F0:D0:9C:AB"
+        "5A:33:13:8B:E8:B6:87:86:62:74:25:07:F2:96:06:82:D2:38:7D:94:E5:99:AE:88:DF:33:C2:0A:F0:D0:9C:AB",
+        "D4:70:18:DD:06:83:9F:6D:10:E8:83:D0:48:AA:46:00:FC:C1:97:C5:AB:B3:63:94:0A:9B:44:92:23:35:5C:B3"
       ]
     }
   }
