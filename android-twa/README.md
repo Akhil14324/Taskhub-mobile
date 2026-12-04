@@ -9,6 +9,12 @@ GitHub > **Actions** > **Android APK** > **Run workflow**. When it finishes, dow
 page, unzip it and open the `.apk` on the phone (allow "install unknown apps" for the app you open it with).
 The "Run workflow" button appears once the workflow file is on `main`.
 
+## For the Play Store
+
+Every run also makes **TaskHub-aab** (an .aab file, signed like the release APK when the secrets exist). The Play Store takes
+this file, not the APK. A debug .aab cannot be uploaded; use the release one. The version number is the run number, so each
+new build is accepted as an update.
+
 ## Debug and release builds
 
 | | Debug (no secrets) | Release (with secrets) |
