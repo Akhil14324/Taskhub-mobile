@@ -1,4 +1,4 @@
-# Builds the TaskHub Android app (android-twa/, a wrapper around the website) and keeps the APK as a download.
+# Builds the TaskHub Android app (android-twa/, a wrapper around the website) and keeps the APK (to try it) and the AAB (for the Play Store) as downloads.
 # Run it by hand from the Actions tab ("Android APK" > Run workflow). It also runs when the wrapper changes.
 name: Android APK
 
@@ -45,7 +45,7 @@ jobs:
             echo "::notice::No signing secrets: building a debug APK."
           fi
 
-      - name: Build the APK
+      - name: Build the APK and the Play Store bundle
         working-directory: android-twa
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -53,7 +53,7 @@ jobs:
         # On failure the reason is also put on the run page (an annotation), so it can be read without the log.
         run: |
           set -o pipefail
-          if ! gradle --no-daemon "assemble${VARIANT^}" 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+          if ! gradle --no-daemon "assemble${VARIANT^}" "bundle${VARIANT^}" 2>&1 | tee "$RUNNER_TEMP/build.log"; then
             why=$( { sed -n '/What went wrong/,/\* Try/p' "$RUNNER_TEMP/build.log"; grep -E '^e: |error:|^ERROR' "$RUNNER_TEMP/build.log" || true; } | head -40 || true )
             why=${why//'%'/'%25'}
             echo "::error title=Gradle build failed::${why//$'\n'/%0A}"
@@ -66,10 +66,21 @@ jobs:
           cp android-twa/app/build/outputs/apk/"$VARIANT"/*.apk "out/TaskHub-$VARIANT-${{ github.run_number }}.apk"
           APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
           "$APKSIGNER" verify --print-certs out/*.apk
+          mkdir -p out-aab
+          cp android-twa/app/build/outputs/bundle/"$VARIANT"/*.aab "out-aab/TaskHub-$VARIANT-${{ github.run_number }}.aab"
+          keytool -printcert -jarfile out-aab/*.aab | head -12
 
       - uses: actions/upload-artifact@v4
         with:
           name: TaskHub-apk
           path: out/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      # The Play Store takes this file, not the APK. Only a release one can be uploaded there.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TaskHub-aab
+          path: out-aab/*.aab
           if-no-files-found: error
           retention-days: 30
