@@ -39,6 +39,9 @@ function formatChatTime(dateStr, t) {
   return d.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit' });
 }
 
+const TOUCH = typeof window === 'undefined' || !window.matchMedia
+  || window.matchMedia('(pointer: coarse)').matches || window.matchMedia('(hover: none)').matches;
+
 const ConversationItem = memo(function ConversationItem({ item, userId, colors, styles, t, getDynamic, isOnline, onPress, onShowOptions, onDelete }) {
   const isGroup = item.type === 'group';
   const title = isGroup
@@ -84,14 +87,15 @@ const ConversationItem = memo(function ConversationItem({ item, userId, colors, 
     </AnimatedPressable>
   ), [styles, t, colors, onDelete, item.id]);
 
-  return (
-    <Swipeable renderRightActions={renderRightActions} overshootRight={false}>
+  const row = (
       <AnimatedPressable
         style={styles.convItem}
         haptic="light"
         onPress={() => onPress(item.id)}
         onLongPress={() => onShowOptions(item)}
         delayLongPress={350}
+        // Right-click on a computer opens the same options as a long press on a phone.
+        onContextMenu={(e) => { e?.preventDefault?.(); onShowOptions(item); }}
       >
         <View style={styles.avatar}>
           {isGroup ? (
@@ -127,6 +131,13 @@ const ConversationItem = memo(function ConversationItem({ item, userId, colors, 
           </View>
         </View>
       </AnimatedPressable>
+  );
+  // With a mouse, the swipe wrapper read a click with the slightest movement as the start of a swipe and
+  // swallowed it, so the chat did not open. Swipe-to-delete stays on touch screens only.
+  if (!TOUCH) return row;
+  return (
+    <Swipeable renderRightActions={renderRightActions} overshootRight={false}>
+      {row}
     </Swipeable>
   );
 });

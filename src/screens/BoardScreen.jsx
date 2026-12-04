@@ -12,7 +12,7 @@ import useBoard from '../hooks/useBoard';
 import useBoards from '../hooks/useBoards';
 import BoardsSidebar from '../components/board/BoardsSidebar';
 import { getNoGroupName, setNoGroupName } from '../utils/noGroupName';
-import { useCatalog } from '../hooks/useBoards';
+import { useCatalog, refreshBoards } from '../hooks/useBoards';
 import useDirectory from '../hooks/useDirectory';
 import { useTodos } from '../context/TodoContext';
 import BoardTable, { anchorOf } from '../components/board/BoardTable';
@@ -386,7 +386,17 @@ export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, 
     return (
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.page, padding: spacing.xl, paddingTop: desktop ? spacing.xl : insets.top + spacing.xl }}>
         <View style={{ position: 'absolute', top: desktop ? spacing.md : insets.top + spacing.sm, left: spacing.md }}><PanelToggle onPress={onTogglePanel} open={panelOpen} /></View>
-        {board.error ? <Text style={{ color: colors.gray[600] }}>{board.error}</Text> : <ActivityIndicator color={BRAND} />}
+        {board.error ? (
+          <View style={{ alignItems: 'center', gap: spacing.md }}>
+            <Text style={{ color: colors.gray[600], textAlign: 'center' }}>{board.error}</Text>
+            <Pressable
+              onPress={() => { board.reload({ force: true }); refreshBoards(); }} accessibilityLabel="Try loading the board again"
+              style={({ hovered }) => ({ paddingHorizontal: 14, paddingVertical: 8, borderRadius: radius.md, borderWidth: 1, borderColor: colors.gray[300], backgroundColor: hovered ? colors.gray[100] : 'transparent' })}
+            >
+              <Text style={{ color: colors.gray[800], fontWeight: '600' }}>Try again</Text>
+            </Pressable>
+          </View>
+        ) : <ActivityIndicator color={BRAND} />}
       </View>
     );
   }
@@ -710,7 +720,7 @@ export default function BoardScreen({ route, navigation }) {
   const desktop = useIsDesktop();
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { boards, loading } = useBoards();
+  const { boards, loading, error: listError, refresh } = useBoards();
   const isTab = route?.name === 'BoardsTab';
   const routeId = Number(route?.params?.id) || null;
   const [last, setLast] = useState(readLast);
@@ -725,12 +735,18 @@ export default function BoardScreen({ route, navigation }) {
     return (boards.find((b) => b.kind === 'my_todos') || boards[0])?.id || null;
   }, [routeId, last, boards]);
 
+  // Choosing the board already shown opens it afresh (a board that failed to load gets another go).
+  const [fresh, setFresh] = useState(0);
+  const idRef = useRef(null);
   const select = useCallback((next) => {
     setDrawer(false);
+    if (next && next === idRef.current) setFresh((n) => n + 1);
     setLast(next || null);
     try { if (next) localStorage.setItem(lastKey, String(next)); else localStorage.removeItem(lastKey); } catch { /* private mode */ }
     navigation.setParams({ id: next || undefined, view: undefined, date: undefined });
   }, [navigation]);
+
+  idRef.current = id;
 
   const toggle = useCallback(() => {
     if (desktop) {
@@ -746,11 +762,18 @@ export default function BoardScreen({ route, navigation }) {
       {showDesktopPanel && panel}
       <View style={{ flex: 1, minWidth: 0 }}>
         {id
-          ? <BoardView key={id} boardId={id} ask={route?.params?.view ? route.params : null} isTab={isTab} onSelect={select} onTogglePanel={toggle} panelOpen={desktop ? panelDesktop : drawer} />
+          ? <BoardView key={`${id}:${fresh}`} boardId={id} ask={route?.params?.view ? route.params : null} isTab={isTab} onSelect={select} onTogglePanel={toggle} panelOpen={desktop ? panelDesktop : drawer} />
           : (
             <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl, paddingTop: insets.top + spacing.xl }}>
               <View style={{ position: 'absolute', top: desktop ? spacing.md : insets.top + spacing.sm, left: spacing.md }}><PanelToggle onPress={toggle} open={panelDesktop && desktop} /></View>
-              {loading ? <ActivityIndicator color={BRAND} /> : <Text style={{ color: colors.gray[600] }}>No boards yet. Open the panel and use + to make one.</Text>}
+              {loading ? <ActivityIndicator color={BRAND} /> : listError ? (
+                <View style={{ alignItems: 'center', gap: spacing.md }}>
+                  <Text style={{ color: colors.gray[600], textAlign: 'center' }}>Could not load your boards.</Text>
+                  <Pressable onPress={refresh} accessibilityLabel="Try loading the boards again" style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: radius.md, borderWidth: 1, borderColor: colors.gray[300] }}>
+                    <Text style={{ color: colors.gray[800], fontWeight: '600' }}>Try again</Text>
+                  </Pressable>
+                </View>
+              ) : <Text style={{ color: colors.gray[600] }}>No boards yet. Open the panel and use + to make one.</Text>}
             </View>
           )}
       </View>

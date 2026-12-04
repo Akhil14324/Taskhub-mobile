@@ -45,7 +45,16 @@ export default function useBoard(boardId, { monitorPersonId = null } = {}) {
       setData(res.data);
       setError(null);
     } catch (err) {
-      setError(err.response?.status === 404 ? 'This board is not there, or it is not shared with you.' : 'Could not load this board.');
+      const status = err.response?.status;
+      // The first load of a board is asked again (twice, a moment apart) when the server or the connection
+      // stumbles, so a click on a board does not end on an error the person has to work around.
+      const tries = opts?.tries || 0;
+      if (!dataRef.current && status !== 404 && status !== 403 && status !== 401 && tries < 2) {
+        clearTimeout(reloadTimer.current);
+        reloadTimer.current = setTimeout(() => loadRef.current?.({ tries: tries + 1 }), 900 * (tries + 1));
+        return;
+      }
+      setError(status === 404 || status === 403 ? 'This board is not there, or it is not shared with you.' : 'Could not load this board.');
     }
   }, [boardId, monitorPersonId]);
   loadRef.current = load;
@@ -57,6 +66,7 @@ export default function useBoard(boardId, { monitorPersonId = null } = {}) {
 
   useEffect(() => {
     setData(null);
+    setError(null);
     load();
     return () => clearTimeout(reloadTimer.current);
   }, [load]);
@@ -335,6 +345,15 @@ export default function useBoard(boardId, { monitorPersonId = null } = {}) {
     rename: (name) => shape('patch', '', { name }, { refreshList: true, label: 'Renaming…' }),
     updateBoard: (patch) => shape('patch', '', patch, { refreshList: true }),
     addColumn: (spec) => {
+      // Idempotent on this side too: the same column already waiting to save is not sent twice, and when
+      // the server answers with a column the board already has (`existing`), the placeholder just goes away.
+      const norm = (s) => String(s || '').trim().toLowerCase();
+      const sameAs = (c) => (spec.system_key
+        ? c.system_key === spec.system_key
+        : !c.system_key && c.kind === (spec.kind || 'text') && norm(c.title) === norm(spec.title || 'New column')
+          && (c.group_id || null) === (spec.group_id || null));
+      const already = (dataRef.current?.columns || []).find((c) => sameAs(c) && (c.pending || spec.system_key));
+      if (already) return Promise.resolve({ column: already, existing: true });
       const tempId = -Date.now();
       return instant(
         'Creating column…',
@@ -344,7 +363,15 @@ export default function useBoard(boardId, { monitorPersonId = null } = {}) {
           sort_order: (d.columns[d.columns.length - 1]?.sort_order || 0) + 1,
         }] }),
         () => api.post(`/boards/${boardId}/columns`, spec),
-        (d, body) => ({ ...d, columns: d.columns.map((c) => (c.id === tempId ? body.column : c)) }),
+        (d, body) => {
+          const have = d.columns.some((c) => c.id === body.column.id);
+          return {
+            ...d,
+            columns: have
+              ? d.columns.filter((c) => c.id !== tempId)
+              : d.columns.map((c) => (c.id === tempId ? body.column : c)),
+          };
+        },
       );
     },
     updateColumn: (col, patch) => instant(

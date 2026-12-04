@@ -20,7 +20,7 @@ export default function BoardsSidebar({ boardId, onSelect, onClose }) {
   const colors = useColors();
   const desktop = useIsDesktop();
   const { user } = useAuth();
-  const { boards } = useBoards();
+  const { boards, error: listError, loading: listLoading, refresh: refreshList } = useBoards();
   const [picked, setPicked] = useState(null);
   const [menu, setMenu] = useState(null);
   const [creating, setCreating] = useState(false);
@@ -102,7 +102,7 @@ export default function BoardsSidebar({ boardId, onSelect, onClose }) {
           const on = b.id === boardId;
           return (
             <Pressable
-              key={b.id} onPress={() => !on && onSelect(b.id)}
+              key={b.id} onPress={() => onSelect(b.id)}
               style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 8, paddingVertical: 7, borderRadius: radius.sm, backgroundColor: on ? BRAND : hovered ? colors.gray[100] : 'transparent' })}
             >
               <Ionicons name={b.icon || 'grid-outline'} size={15} color={on ? '#fff' : colors.gray[600]} />
@@ -110,7 +110,16 @@ export default function BoardsSidebar({ boardId, onSelect, onClose }) {
             </Pressable>
           );
         })}
-        {!list.length && <Text style={{ fontSize: 12, color: colors.gray[500], padding: 8 }}>{q ? 'No board matches.' : 'No boards here yet. Use + to make one.'}</Text>}
+        {!list.length && (listError && !q ? (
+          <View style={{ padding: 8, gap: 8 }}>
+            <Text style={{ fontSize: 12, color: colors.gray[600] }}>{listLoading ? 'Loading your boards…' : 'Could not load your boards.'}</Text>
+            {!listLoading && (
+              <Pressable onPress={refreshList} accessibilityLabel="Try loading the boards again" style={({ hovered }) => ({ alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.gray[300], backgroundColor: hovered ? colors.gray[100] : 'transparent' })}>
+                <Text style={{ fontSize: 13, color: colors.gray[800], fontWeight: '600' }}>Try again</Text>
+              </Pressable>
+            )}
+          </View>
+        ) : <Text style={{ fontSize: 12, color: colors.gray[500], padding: 8 }}>{q ? 'No board matches.' : 'No boards here yet. Use + to make one.'}</Text>)}
         <Pressable onPress={() => (archived ? setArchived(null) : loadArchived())} style={{ paddingHorizontal: 8, paddingVertical: 8, marginTop: spacing.sm }}>
           <Text style={{ fontSize: 12, color: colors.gray[500] }}>{archived ? 'Hide archived boards' : 'Archived boards'}</Text>
         </Pressable>
