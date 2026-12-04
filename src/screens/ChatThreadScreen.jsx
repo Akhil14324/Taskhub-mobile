@@ -2,7 +2,7 @@ import { memo, useEffect, useState, useMemo, useRef, useCallback } from 'react';
 import {
   View, Text, FlatList, TextInput, TouchableOpacity, StyleSheet,
   Platform, ActivityIndicator,
-  Modal, Pressable, Linking, Alert, ScrollView, Dimensions, Keyboard,
+  Modal, Pressable, Linking, Alert, ScrollView, Dimensions, Keyboard, Image,
 } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import * as SecureStore from '../utils/secureStorage';
@@ -168,6 +168,11 @@ const AudioMessage = memo(function AudioMessage({ uri, isOwn, colors, styles, t 
 
 // A mouse or trackpad: messages get buttons on hover, because there is nothing to swipe or long-press with.
 const HAS_MOUSE = Platform.OS === 'web' && typeof window !== 'undefined' && !!window.matchMedia?.('(any-hover: hover)').matches;
+// A touch screen (phone, tablet, touch laptop) gets swipe to reply.
+const SWIPE_TO_REPLY = Platform.OS !== 'web' || (typeof window !== 'undefined' && !!window.matchMedia?.('(any-pointer: coarse)').matches);
+function buzz() {
+  try { if (typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate(12); else Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); } catch { /* no vibration here */ }
+}
 
 function MessageActions({ item, onReply, onMore, colors, styles }) {
   const buttons = [
@@ -215,18 +220,22 @@ const MessageItem = memo(function MessageItem({ item, prevMsg, nextMsg, isFirst,
   const translateX = useSharedValue(0);
   const replyIconOpacity = useSharedValue(0);
 
+  // WhatsApp-style swipe to reply: drag a message to the right; past the line the reply icon fills and a
+  // tick of vibration says it will reply on release. A finger's small up/down wobble no longer cancels it
+  // (it used to fail after 5 px), while a clear vertical move still scrolls the list. Touch only: with a
+  // mouse a drag selects text, and the hover buttons do the same job.
   const pan = Gesture.Pan()
-    .activeOffsetX(10)
-    .failOffsetY(5)
+    .enabled(SWIPE_TO_REPLY && !isDeleted)
+    .activeOffsetX(12)
+    .failOffsetY([-18, 18])
     .onUpdate((e) => {
-      if (e.translationX > 0 && e.translationX < 80) {
-        translateX.value = e.translationX;
-        replyIconOpacity.value = interpolate(e.translationX, [0, 80], [0, 1], Extrapolation.CLAMP);
-      }
+      const x = Math.max(0, Math.min(e.translationX, 96));
+      translateX.value = x < 72 ? x : 72 + (x - 72) * 0.35; // a little resistance past the line
+      replyIconOpacity.value = interpolate(x, [0, 56], [0, 1], Extrapolation.CLAMP);
     })
     .onEnd((e) => {
-      if (e.translationX > 40) {
-        runOnJS(Haptics.impactAsync)(Haptics.ImpactFeedbackStyle.Light);
+      if (e.translationX > 56) {
+        runOnJS(buzz)();
         runOnJS(onReply)(item);
       }
       translateX.value = withSpring(0, { damping: 20, stiffness: 300 });
@@ -420,7 +429,7 @@ export default function ChatThreadScreen({ conversationId: openId, embedded = fa
     loadMessages, sendMessage, markRead, sendTypingStart, sendTypingStop,
     uploadFile, setActiveConversation, fetchConversations, deleteMessage, reactToMessage,
     editMessage, forwardMessage, pinMessage, fetchPinnedMessage, updateLastSeen, muteConversation,
-    pinnedMessage,
+    pinnedMessage, fetchConversation,
   } = useChat();
   const colors = useColors();
   const { t, lang, translateDynamic, getDynamic } = useLang();
@@ -438,6 +447,7 @@ export default function ChatThreadScreen({ conversationId: openId, embedded = fa
   const [text, setText] = useState('');
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [showDeleteSheet, setShowDeleteSheet] = useState(false);
@@ -582,11 +592,40 @@ export default function ChatThreadScreen({ conversationId: openId, embedded = fa
     setActiveConversation(conversationId);
     isFirstLoadRef.current = true;
     prevMsgCountRef.current = 0;
-    loadMessages(conversationId).then(setHasMore);
+    setLoadFailed(false);
+    let alive = true;
+    // A failed first page is asked again twice before the "Try again" line shows, so opening a chat
+    // never depends on a new message arriving to fill it.
+    const first = async (attempt = 0) => {
+      const more = await loadMessages(conversationId);
+      if (!alive) return;
+      if (more === null) {
+        if (attempt < 2) { setTimeout(() => alive && first(attempt + 1), 900 * (attempt + 1)); return; }
+        setLoadFailed(true);
+        return;
+      }
+      setHasMore(!!more);
+    };
+    first();
     fetchPinnedMessage(conversationId);
     updateLastSeen();
-    return () => setActiveConversation(null);
+    return () => { alive = false; setActiveConversation(null); };
   }, [conversationId, setActiveConversation, loadMessages, fetchPinnedMessage, updateLastSeen]);
+
+  // A chat opened from a link, a notification or brought back from hidden may not be in the list yet:
+  // fetch that one conversation so its name, people and read marks show without waiting for a message.
+  const askedListRef = useRef(null);
+  useEffect(() => {
+    if (conversation || !conversationId || askedListRef.current === conversationId) return;
+    askedListRef.current = conversationId;
+    fetchConversation(conversationId);
+  }, [conversation, conversationId, fetchConversation]);
+
+  const retryLoad = useCallback(async () => {
+    setLoadFailed(false);
+    const more = await loadMessages(conversationId);
+    if (more === null) setLoadFailed(true); else setHasMore(!!more);
+  }, [conversationId, loadMessages]);
 
   // Translate messages and conversation titles when in Telugu
   useEffect(() => {
@@ -651,8 +690,83 @@ export default function ChatThreadScreen({ conversationId: openId, embedded = fa
   ];
   const isOtherOnline = otherParticipants.length > 0 && otherParticipants.some((p) => onlineUsers.has(p.id));
 
+  // ---- pasted pictures (Ctrl+V / Cmd+V, or dropped on the chat) -------------------------------------
+  // They wait in a strip above the box (remove one with its cross); Send uploads them in order and the
+  // typed text goes with the first one as its caption.
+  const [pasted, setPasted] = useState([]); // [{ key, url, file }]
+  const pastedRef = useRef([]);
+  pastedRef.current = pasted;
+  const isFocusedRef = useRef(true);
+  useEffect(() => {
+    const on = navigation.addListener?.('focus', () => { isFocusedRef.current = true; });
+    const off = navigation.addListener?.('blur', () => { isFocusedRef.current = false; });
+    return () => { on?.(); off?.(); };
+  }, [navigation]);
+  const addPictures = useCallback((files) => {
+    const pics = files.filter((f) => f && /^image\//.test(f.type));
+    if (!pics.length) return false;
+    const big = pics.find((f) => f.size > 5 * 1024 * 1024); // the server's limit (UPLOAD_MAX_SIZE)
+    if (big) { Alert.alert('Picture too large', 'Pictures up to 5 MB can be sent.'); return true; }
+    setPasted((list) => [...list, ...pics.map((file, i) => ({ key: `${Date.now()}_${i}`, url: URL.createObjectURL(file), file }))].slice(0, 10));
+    return true;
+  }, []);
+  const removePasted = useCallback((key) => {
+    setPasted((list) => {
+      const gone = list.find((p) => p.key === key);
+      if (gone) URL.revokeObjectURL(gone.url);
+      return list.filter((p) => p.key !== key);
+    });
+  }, []);
+  useEffect(() => () => { pastedRef.current.forEach((p) => URL.revokeObjectURL(p.url)); }, []);
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return undefined;
+    const onPaste = (e) => {
+      if (!isFocusedRef.current || editingMessage) return;
+      const items = Array.from(e.clipboardData?.items || []);
+      const files = items.filter((it) => it.kind === 'file').map((it) => it.getAsFile());
+      if (addPictures(files)) e.preventDefault(); // plain text pastes as usual
+    };
+    const onDragOver = (e) => {
+      if (isFocusedRef.current && Array.from(e.dataTransfer?.types || []).includes('Files')) e.preventDefault();
+    };
+    const onDrop = (e) => {
+      if (!isFocusedRef.current || editingMessage) return;
+      if (addPictures(Array.from(e.dataTransfer?.files || []))) e.preventDefault();
+    };
+    document.addEventListener('paste', onPaste);
+    document.addEventListener('dragover', onDragOver);
+    document.addEventListener('drop', onDrop);
+    return () => {
+      document.removeEventListener('paste', onPaste);
+      document.removeEventListener('dragover', onDragOver);
+      document.removeEventListener('drop', onDrop);
+    };
+  }, [addPictures, editingMessage]);
+  const sendPasted = async (caption) => {
+    const list = pastedRef.current;
+    if (!list.length) return;
+    const replyId = replyTo?.id || null;
+    setPasted([]);
+    setText('');
+    setReplyTo(null);
+    setUploading(true);
+    try {
+      for (const [i, p] of list.entries()) {
+        const ext = (p.file.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
+        const up = await uploadFile(p.url, p.file.type, p.file.name && p.file.name !== 'image.png' ? p.file.name : `pasted_${Date.now()}_${i}.${ext}`);
+        await sendMessage(conversationId, i === 0 && caption ? caption : null, up.url, up.type, i === 0 ? replyId : null);
+      }
+    } catch (err) {
+      Alert.alert(t('somethingWentWrong'), err?.response?.data?.error || 'The picture could not be sent.');
+    } finally {
+      list.forEach((p) => URL.revokeObjectURL(p.url));
+      setUploading(false);
+    }
+  };
+
   const handleSend = async () => {
     const trimmed = text.trim();
+    if (pasted.length) return sendPasted(trimmed);
     if (!trimmed) return;
     setText('');
     const replyId = replyTo?.id || null;
@@ -738,7 +852,7 @@ export default function ChatThreadScreen({ conversationId: openId, embedded = fa
     setLoadingMore(true);
     const firstId = messages[0].id;
     const more = await loadMessages(conversationId, firstId);
-    setHasMore(more);
+    if (more !== null) setHasMore(!!more);
     setLoadingMore(false);
   }, [messages, loadingMore, hasMore, conversationId, loadMessages]);
 
@@ -1189,6 +1303,12 @@ export default function ChatThreadScreen({ conversationId: openId, embedded = fa
         </View>
       )}
 
+      {loadFailed && (
+        <Pressable onPress={retryLoad} accessibilityLabel="Load the messages again" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 10, borderBottomWidth: 1, borderColor: colors.gray[200], backgroundColor: colors.gray[50] }}>
+          <Ionicons name="refresh" size={16} color={colors.gray[700]} />
+          <Text style={{ color: colors.gray[700], fontSize: 14 }}>Could not load the messages. Tap to try again.</Text>
+        </Pressable>
+      )}
       <FlatList
         ref={flatListRef}
         data={messages}
@@ -1242,6 +1362,22 @@ export default function ChatThreadScreen({ conversationId: openId, embedded = fa
         <Animated.View pointerEvents="none" style={[styles.toast, toastStyle]}>
           <Text style={styles.toastText}>{toast}</Text>
         </Animated.View>
+      )}
+
+      {pasted.length > 0 && (
+        <View style={styles.pastedStrip}>
+          <ScrollView horizontal contentContainerStyle={{ gap: 8, alignItems: 'center' }} showsHorizontalScrollIndicator={false}>
+            {pasted.map((p) => (
+              <View key={p.key} style={styles.pastedThumbWrap}>
+                <Image source={{ uri: p.url }} style={styles.pastedThumb} resizeMode="cover" />
+                <Pressable onPress={() => removePasted(p.key)} accessibilityLabel="Remove this picture" hitSlop={6} style={styles.pastedRemove}>
+                  <Ionicons name="close" size={14} color="#fff" />
+                </Pressable>
+              </View>
+            ))}
+          </ScrollView>
+          <Text style={styles.pastedHint}>{pasted.length === 1 ? '1 picture' : `${pasted.length} pictures`} ready. Add a caption and press Send.</Text>
+        </View>
       )}
 
       {replyTo && (
@@ -1309,12 +1445,12 @@ export default function ChatThreadScreen({ conversationId: openId, embedded = fa
                 const k = e.nativeEvent;
                 if (Platform.OS === 'web' && k.key === 'Enter' && !k.shiftKey && !k.isComposing) {
                   e.preventDefault();
-                  if (editingMessage) { if (text.trim()) handleSaveEdit(); } else if (text.trim()) handleSend();
+                  if (editingMessage) { if (text.trim()) handleSaveEdit(); } else if (text.trim() || pasted.length) handleSend();
                 }
               }}
             />
           )}
-          {!recording && !editingMessage && !text.trim() && (
+          {!recording && !editingMessage && !text.trim() && !pasted.length && (
             <AnimatedPressable onPress={handleTakePhoto} disabled={uploading} style={styles.pillBtn} haptic="light" accessibilityLabel="Camera">
               <Ionicons name="camera-outline" size={24} color={colors.gray[500]} />
             </AnimatedPressable>
@@ -1324,8 +1460,8 @@ export default function ChatThreadScreen({ conversationId: openId, embedded = fa
           <AnimatedPressable onPress={handleSaveEdit} disabled={!text.trim()} style={[styles.sendBtn, !text.trim() && { opacity: 0.5 }]} haptic="light">
             <Ionicons name="checkmark" size={22} color="#fff" />
           </AnimatedPressable>
-        ) : text.trim() ? (
-          <AnimatedPressable onPress={handleSend} style={styles.sendBtn} haptic="light" accessibilityLabel="Send">
+        ) : (text.trim() || pasted.length) ? (
+          <AnimatedPressable onPress={handleSend} disabled={uploading} style={styles.sendBtn} haptic="light" accessibilityLabel="Send">
             <Ionicons name="send" size={20} color="#fff" />
           </AnimatedPressable>
         ) : (
@@ -1611,6 +1747,11 @@ const createStyles = (colors) => StyleSheet.create({
     maxWidth: '82%',
     flexShrink: 1,
   },
+  pastedStrip: { marginHorizontal: spacing.md, marginBottom: spacing.xs, padding: 8, gap: 6, borderRadius: 12, borderWidth: 1, borderColor: colors.gray[200], backgroundColor: colors.gray[50] },
+  pastedThumbWrap: { width: 72, height: 72, borderRadius: 10, overflow: 'hidden', backgroundColor: colors.gray[100] },
+  pastedThumb: { width: 72, height: 72 },
+  pastedRemove: { position: 'absolute', top: 4, right: 4, width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.6)' },
+  pastedHint: { fontSize: 12, color: colors.gray[600] },
   msgActions: { flexDirection: 'row', alignSelf: 'center', flexShrink: 0, gap: 2, marginHorizontal: 6 },
   msgActionBtn: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.gray[100] },
   bubbleReacted: { marginBottom: 20 },

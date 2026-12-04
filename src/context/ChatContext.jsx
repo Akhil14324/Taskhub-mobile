@@ -75,13 +75,67 @@ export function ChatProvider({ children }) {
   useEffect(() => { conversationsRef.current = conversations; }, [conversations]);
   useEffect(() => { activeConversationIdRef.current = activeConversationId; }, [activeConversationId]);
 
+  // The list is asked again (a few times, a moment apart) when it fails, so a dropped request never leaves
+  // the chat list empty until the next message happens to refresh it.
   const fetchConversations = useCallback(async () => {
-    try {
-      const res = await api.get('/chat/conversations');
-      setConversations(res.data.conversations);
-    } catch (err) {
-      console.error('[chat] fetchConversations error:', err.response?.status, err.message);
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        const res = await api.get('/chat/conversations', { __skipOops: attempt < 2 });
+        const list = res.data.conversations || [];
+        // Keep the open chat even when the server leaves it out (a hidden chat opened from a link).
+        setConversations((prev) => {
+          const openId = Number(activeConversationIdRef.current);
+          const open = openId && !list.some((c) => c.id === openId) ? prev.find((c) => c.id === openId) : null;
+          return open ? [open, ...list] : list;
+        });
+        return list;
+      } catch (err) {
+        const status = err.response?.status;
+        console.error('[chat] fetchConversations error:', status, err.message);
+        if (status === 401 || status === 403) return null;
+        await new Promise((r) => setTimeout(r, 1000 * (attempt + 1)));
+      }
     }
+    return null;
+  }, []);
+
+  // One conversation by id (also a hidden one), added to the list so a chat opened from a link or a
+  // notification shows its name, people and read marks.
+  const fetchConversation = useCallback(async (conversationId) => {
+    try {
+      const res = await api.get(`/chat/conversations/${conversationId}`, { __skipOops: true });
+      const conv = res.data?.conversation;
+      if (!conv) return null;
+      setConversations((prev) => (prev.some((c) => c.id === conv.id) ? prev.map((c) => (c.id === conv.id ? { ...c, ...conv } : c)) : [conv, ...prev]));
+      return conv;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  // New messages of the open chat since the last one shown (or the whole first page when nothing is shown yet).
+  const catchUpActive = useCallback(async () => {
+    const convId = activeConversationIdRef.current;
+    if (!convId) return;
+    const shown = messagesRef.current.filter((m) => m.conversationId === Number(convId));
+    try {
+      if (!shown.length) {
+        const res = await api.get(`/chat/conversations/${convId}/messages`, { params: { limit: 30 }, __skipOops: true });
+        if (Number(activeConversationIdRef.current) !== Number(convId)) return;
+        const fresh = (res.data.messages || []).map(normalizeMessage).filter((m) => !deletedMessageIdsRef.current.has(m.id));
+        setMessages((prev) => (prev.some((m) => m.conversationId === Number(convId)) ? prev : fresh));
+        return;
+      }
+      const lastId = shown[shown.length - 1].id;
+      const res = await api.get(`/chat/conversations/${convId}/messages`, { params: { after: lastId, limit: 100 }, __skipOops: true });
+      if (Number(activeConversationIdRef.current) !== Number(convId)) return;
+      setMessages((prev) => {
+        const have = new Set(prev.map((m) => m.id));
+        const add = (res.data.messages || []).map(normalizeMessage)
+          .filter((m) => m.conversationId === Number(convId) && !have.has(m.id) && !deletedMessageIdsRef.current.has(m.id));
+        return add.length ? [...prev, ...add] : prev;
+      });
+    } catch { /* the next event or focus tries again */ }
   }, []);
 
   useEffect(() => {
@@ -95,7 +149,11 @@ export function ChatProvider({ children }) {
       if (!token) return;
 
       socket = io(SOCKET_URL, {
-        auth: { token },
+        // Read the token at every (re)connect: the sign-in is renewed while the app stays open, and a
+        // reconnect with the old token would be refused and leave chat without live messages.
+        auth: (cb) => {
+          SecureStore.getItemAsync('token').then((t) => cb({ token: t || token })).catch(() => cb({ token }));
+        },
         transports: ['polling', 'websocket'],
       });
       socketRef.current = socket;
@@ -103,6 +161,12 @@ export function ChatProvider({ children }) {
       socket.on('connect', () => {
         setConnected(true);
         fetchConversations();
+        // After a reconnect the open chat rejoins its room and picks up what was missed meanwhile.
+        const openId = activeConversationIdRef.current;
+        if (openId) {
+          socket.emit('join_conversations', { conversationIds: [Number(openId)] });
+          catchUpActive();
+        }
       });
 
       RELAYED_EVENTS.forEach((event) => {
@@ -245,6 +309,11 @@ export function ChatProvider({ children }) {
       socket.on('conversation:updated', (data) => {
         const convId = Number(data.conversationId);
         const existing = conversationsRef.current.find((c) => c.id === convId);
+        // The open chat may not be in a joined room (opened from a link, or brought back from hidden), so
+        // its own messages arrive only through this personal-room event: pull them in here.
+        if (convId === Number(activeConversationIdRef.current) && data.messageId && !seenMessageIdsRef.current.has(Number(data.messageId))) {
+          catchUpActive();
+        }
         if (!existing) {
           fetchConversations();
           return;
@@ -308,7 +377,7 @@ export function ChatProvider({ children }) {
       }
       setConnected(false);
     };
-  }, [user, fetchConversations]);
+  }, [user, fetchConversations, catchUpActive]);
 
   useEffect(() => {
     if (connected && conversations.length > 0) {
@@ -323,7 +392,9 @@ export function ChatProvider({ children }) {
       if (!socketRef.current.connected) {
         socketRef.current.connect();
       }
-      if (activeConversationId && messagesRef.current.length > 0) {
+      if (activeConversationId && !messagesRef.current.some((m) => m.conversationId === Number(activeConversationId))) {
+        catchUpActive();
+      } else if (activeConversationId && messagesRef.current.length > 0) {
         const lastId = messagesRef.current[messagesRef.current.length - 1].id;
         api.get(`/chat/conversations/${activeConversationId}/messages`, {
           params: { after: lastId, limit: 100 },
@@ -339,7 +410,15 @@ export function ChatProvider({ children }) {
       }
       fetchConversations();
     }
-  }, [activeConversationId, fetchConversations]);
+  }, [activeConversationId, fetchConversations, catchUpActive]);
+
+  // Back online (Wi-Fi returns, laptop wakes): reconnect and refresh, like coming back to the app.
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.addEventListener) return undefined;
+    const onOnline = () => handleAppStateChange('active');
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, [handleAppStateChange]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', handleAppStateChange);
@@ -363,7 +442,7 @@ export function ChatProvider({ children }) {
       }
       return res.data.has_more;
     } catch {
-      return false;
+      return null; // failed: the thread offers to try again
     }
   }, []);
 
@@ -587,6 +666,10 @@ export function ChatProvider({ children }) {
   const setActiveConversation = useCallback((conversationId) => {
     activeConversationIdRef.current = conversationId; // immediately, so late responses for the old chat are ignored
     setActiveConversationId(conversationId);
+    // Join the open chat's room even when it is not in the list yet, so its messages arrive live.
+    if (conversationId && socketRef.current?.connected) {
+      socketRef.current.emit('join_conversations', { conversationIds: [Number(conversationId)] });
+    }
     setMessages([]);
     setTypingUsers({});
     setPinnedMessage(null);
@@ -618,6 +701,7 @@ export function ChatProvider({ children }) {
     sendTypingStart,
     sendTypingStop,
     createConversation,
+    fetchConversation,
     deleteMessage,
     deleteConversation,
     syncMessages,
