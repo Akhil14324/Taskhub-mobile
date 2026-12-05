@@ -28,6 +28,7 @@ export const SYSTEM_FIELDS = {
   entered: 'created_at',
   finished: 'done_at',
   assigned_by: 'assigned_by_id',
+  department: 'department_name',
 };
 
 /** Built-in columns people can edit straight in the cell (the rest show, and change in the item window). */
@@ -94,6 +95,17 @@ export function statusLabelOf(item, column, values) {
   return v ? labels.find((l) => l.id === v.label_id) || null : null;
 }
 
+/** What a task without a department is called on a board. */
+export const NO_DEPARTMENT = 'Unassigned';
+
+/** A quiet, steady colour for a department name (the same name always gets the same one): { bg, ink }. */
+export function departmentTone(name) {
+  let h = 0;
+  for (const ch of String(name || '')) h = (h * 31 + ch.charCodeAt(0)) % 360;
+  if (!name) return isDarkMode() ? { bg: 'hsl(220 8% 26%)', ink: 'hsl(220 10% 78%)' } : { bg: 'hsl(220 12% 93%)', ink: 'hsl(220 10% 38%)' };
+  return isDarkMode() ? { bg: `hsl(${h} 35% 26%)`, ink: `hsl(${h} 70% 85%)` } : { bg: `hsl(${h} 70% 92%)`, ink: `hsl(${h} 55% 28%)` };
+}
+
 const PRIORITY_NAMES = { 1: 'Critical', 2: 'High', 3: 'Medium', 4: 'Low' };
 
 const STATUS_FALLBACK = {
@@ -148,6 +160,7 @@ const personName = (id, item, people) => people.find((p) => p.id === id)?.name |
 
 /** Plain text of a cell, for search, sorting and the phone cards. */
 export function cellText(item, column, values, people = []) {
+  if (column.kind === 'department') return item.department_name || NO_DEPARTMENT;
   const v = cellValue(item, column, values);
   if (v === null || v === undefined) return '';
   switch (column.kind) {
@@ -350,6 +363,7 @@ export function valueKeysOf(item, column, values, people = []) {
     case 'date': case 'timeline': return dateKeys(item, column, values).map((k) => ({ key: `d:${k}`, label: (DATE_BUCKETS.find((b) => b[0] === k) || [k, k])[1] }));
     case 'entered_date': return enteredKeys(item);
     case 'finished_date': return finishedKeys(item);
+    case 'department': return item.department_id ? [{ key: `dp:${item.department_id}`, label: item.department_name }] : [{ key: 'none', label: NO_DEPARTMENT }];
     case 'assigned_by': return item.assigned_by_id ? [{ key: `ab:${item.assigned_by_id}`, label: item.assigned_by_name || `User ${item.assigned_by_id}` }] : blank;
     case 'priority': return v ? [{ key: `pr:${v}`, label: PRIORITY_NAMES[v] || `P${v}` }] : blank;
     case 'dependency': return (v || []).length ? v.map((d) => ({ key: `t:${d.title}`, label: d.title })) : blank;
