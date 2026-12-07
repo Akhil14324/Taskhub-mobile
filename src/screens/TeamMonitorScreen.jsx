@@ -262,7 +262,7 @@ export default function TeamMonitorScreen() {
         </View>
 
         {!data && !error && <SkeletonList count={5} type="notification" />}
-        {!!error && <EmptyHero icon="lock-closed" title="Not available" message={error} />}
+        {!!error && <EmptyHero icon="lock-closed" title="Could not load" message={error} onRetry={() => load(days)} />}
 
         {team && (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, paddingHorizontal: desktop ? 0 : spacing.lg, marginTop: desktop ? spacing.sm : 0 }}>

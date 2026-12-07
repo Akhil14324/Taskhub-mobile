@@ -219,7 +219,7 @@ export default function StandupScreen({ embedded = false }) {
         keyboardShouldPersistTaps="handled"
         refreshControl={<BrandedRefresh refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await Promise.all([loadMine(), loadFeed(feedDay)]); setRefreshing(false); }} />}
       >
-        {!!error && <EmptyHero icon="alert-circle" title="Could not load" message={error} />}
+        {!!error && <EmptyHero icon="alert-circle" title="Could not load" message={error} onRetry={() => { loadMine(); loadFeed(); }} />}
         {!today && !error && tab === 'mine' && <SkeletonList count={2} type="notification" />}
 
         {tab === 'mine' && today && (

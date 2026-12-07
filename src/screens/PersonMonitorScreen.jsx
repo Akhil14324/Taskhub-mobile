@@ -134,7 +134,7 @@ export default function PersonMonitorScreen() {
         </View>
 
         {!data && !error && <SkeletonList count={4} type="notification" />}
-        {!!error && <EmptyHero icon="lock-closed" title="Not available" message={error} />}
+        {!!error && <EmptyHero icon="lock-closed" title="Could not load" message={error} onRetry={() => load(days)} />}
 
         {stats && (
           <View {...glass('card')} style={styles.card}>

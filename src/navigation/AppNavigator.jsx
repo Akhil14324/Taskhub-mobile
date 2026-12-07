@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useRef, useCallback, startTransition } from 'react';
 import { ActivityIndicator, Text, View, StyleSheet, Platform } from 'react-native';
-import { NavigationContainer, DefaultTheme, useNavigation, useFocusEffect } from '@react-navigation/native';
+import { NavigationContainer, DefaultTheme, useNavigation, useFocusEffect, getStateFromPath, getActionFromState } from '@react-navigation/native';
 import { syncNavigationBack } from '../utils/backStack';
 import { navigationRef } from './navigationRef';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -29,7 +29,7 @@ import useIsDesktop from '../hooks/useBreakpoint';
 import { MoreMenu } from '../components/UI';
 import { featureOn } from '../utils/features';
 import { addNotificationResponseListener } from '../services/notifications';
-import { openNotificationTarget } from './navigationRef';
+import { openNotificationTarget, whenReady } from './navigationRef';
 import { todayYmd } from '../utils/dates';
 import { glass } from '../theme/glass';
 import { SPRING } from '../theme/motion';
@@ -561,6 +561,21 @@ export default function AppNavigator() {
     ...DefaultTheme,
     colors: { ...DefaultTheme.colors, background: 'transparent', card: 'transparent', border: 'transparent', text: colors.gray[900], primary: colors.brand[600] },
   }), [colors]);
+
+  // Signed out by an expired session: after the next sign-in, go back to the screen the person was on.
+  useEffect(() => {
+    if (!user || user.must_change_password) return;
+    let path = null;
+    try { path = window.sessionStorage.getItem('taskhub:returnTo'); window.sessionStorage.removeItem('taskhub:returnTo'); } catch { /* not a browser */ }
+    if (!path || path === '/') return;
+    whenReady(() => {
+      try {
+        const state = getStateFromPath(path, linking.config);
+        const action = state && getActionFromState(state, linking.config);
+        if (action) navigationRef.dispatch(action);
+      } catch { /* an address that no longer exists: stay on the start page */ }
+    });
+  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!user) return;

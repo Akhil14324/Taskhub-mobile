@@ -1,48 +1,60 @@
 import { Platform } from 'react-native';
-import { navigationRef } from '../navigation/navigationRef';
 
 /**
- * Browser/Android back button for the PWA.
+ * Browser/Android back button for pop-ups on the PWA.
  *
- * The app never pushes browser history, so the first Back press leaves the site. Instead we keep one extra
- * history entry ("sentinel") while something can be backed out of: an open pop-up/sheet, or a screen that
- * has somewhere to go back to. Back then pops the sentinel, we close the top pop-up (or go back one screen),
- * and push a fresh sentinel if more is left. With nothing left, Back behaves normally and leaves the app.
+ * Screens already have proper browser history (React Navigation's linking pushes one entry per screen), so
+ * Back between screens is left entirely to React Navigation. This file only handles pop-ups/sheets: while one
+ * is open we keep one extra history entry ("sentinel") on the SAME address and with the SAME navigation id,
+ * so Back pops the sentinel and closes the top pop-up instead of leaving the screen.
+ *
+ * Our popstate listener is registered before React Navigation's (this module loads first) and swallows every
+ * pop that belongs to the sentinel, so React Navigation never resets the screen because of it.
  */
 const enabled = Platform.OS === 'web' && typeof window !== 'undefined' && !!window.history;
 
 const overlays = [];
-let navBackable = false;
 let sentinel = false;
 let ignorePops = 0;
 
-const backable = () => overlays.length > 0 || navBackable;
+const onSentinel = () => !!window.history.state?.taskhubBack;
 
 function sync() {
   if (!enabled) return;
-  if (backable() && !sentinel) {
-    window.history.pushState({ taskhubBack: true }, '');
+  if (overlays.length > 0 && !sentinel) {
+    window.history.pushState({ ...(window.history.state || {}), taskhubBack: true }, '');
     sentinel = true;
-  } else if (!backable() && sentinel) {
-    // Closed from the UI rather than with Back: drop the now-useless entry without reacting to it.
+  } else if (overlays.length === 0 && sentinel) {
     sentinel = false;
-    ignorePops += 1;
-    window.history.back();
+    // Closed from the UI rather than with Back: drop the now-useless entry, but only while we are still on it.
+    // If a screen was opened in the meantime the entry is below it, so it must stay (Back cleans it up later).
+    if (onSentinel()) {
+      ignorePops += 1;
+      window.history.back();
+    }
   }
 }
 
 if (enabled) {
-  window.addEventListener('popstate', () => {
-    if (ignorePops > 0) { ignorePops -= 1; return; }
-    if (!sentinel) return;
-    sentinel = false;
-    if (overlays.length) {
-      overlays.pop().close();
-    } else if (navigationRef.isReady() && navigationRef.canGoBack()) {
-      navigationRef.goBack();
+  window.addEventListener('popstate', (event) => {
+    if (ignorePops > 0) {
+      ignorePops -= 1;
+      event.stopImmediatePropagation();
+      return;
     }
-    navBackable = navigationRef.isReady() && navigationRef.canGoBack();
-    sync();
+    if (sentinel && !onSentinel()) {
+      // Back popped our sentinel: close the top pop-up and keep the screen exactly where it is.
+      event.stopImmediatePropagation();
+      sentinel = false;
+      overlays.pop()?.close();
+      sync();
+      return;
+    }
+    if (!sentinel && onSentinel()) {
+      // A leftover sentinel from an earlier pop-up: step over it so Back keeps going where the user expects.
+      event.stopImmediatePropagation();
+      window.history.back();
+    }
   });
 }
 
@@ -59,9 +71,5 @@ export function pushOverlay(close) {
   };
 }
 
-/** Called whenever navigation state changes. */
-export function syncNavigationBack() {
-  if (!enabled) return;
-  navBackable = navigationRef.isReady() && navigationRef.canGoBack();
-  sync();
-}
+/** Screens use React Navigation's own browser history now; kept so existing callers keep working. */
+export function syncNavigationBack() {}

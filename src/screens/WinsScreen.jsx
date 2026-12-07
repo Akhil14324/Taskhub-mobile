@@ -245,7 +245,7 @@ export default function WinsScreen({ embedded = false }) {
         contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingBottom: 60 + insets.bottom }}
         refreshControl={<BrandedRefresh refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await Promise.all([loadWall(week), loadBadges()]); setRefreshing(false); }} />}
       >
-        {!!error && <EmptyHero icon="alert-circle" title="Could not load" message={error} />}
+        {!!error && <EmptyHero icon="alert-circle" title="Could not load" message={error} onRetry={() => { loadWall(week); loadBadges(); }} />}
         {tab === 'week' ? <WeekTab week={week} setWeek={setWeek} data={wall} onCheer={(f) => setCheer({ id: f.user_id, name: f.name, profile_picture: f.profile_picture, todo_id: f.todo_id })} /> : <BadgesTab data={badges} />}
       </ScrollView>
       <KudosSheet visible={!!cheer} onClose={() => setCheer(null)} toUser={cheer ? { id: cheer.id, name: cheer.name, profile_picture: cheer.profile_picture } : null} />

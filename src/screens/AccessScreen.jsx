@@ -92,7 +92,7 @@ export default function AccessScreen() {
         keyboardShouldPersistTaps="handled"
       >
         {!data && !error && <SkeletonList count={5} type="notification" />}
-        {!!error && <EmptyHero icon="lock-closed" title="Not available" message={error} />}
+        {!!error && <EmptyHero icon="lock-closed" title="Could not load" message={error} onRetry={load} />}
         {!!data && (
           <View {...glass('card')} style={styles.search}>
             <Ionicons name="search" size={16} color={colors.gray[400]} />
