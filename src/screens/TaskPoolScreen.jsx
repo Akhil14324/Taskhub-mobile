@@ -144,7 +144,7 @@ export default function TaskPoolScreen() {
         keyboardShouldPersistTaps="handled"
       >
         {!data && !error && <SkeletonList count={4} type="notification" />}
-        {!!error && <EmptyHero icon="lock-closed" title="Not available" message={error} />}
+        {!!error && <EmptyHero icon="lock-closed" title="Could not load" message={error} onRetry={load} />}
 
         {!!data && tab === 'backlog' && (
           <>

@@ -422,8 +422,26 @@ export function SectionHeader({ title, count, right, color, style, icon }) {
 }
 
 /** Friendly empty state with a bouncing icon. */
-export function EmptyHero({ icon = 'sparkles', title, message, color, action }) {
+export function EmptyHero({ icon = 'sparkles', title, message, color, action, onRetry }) {
   const colors = useColors();
+  // A screen that failed to load: try again by itself when the connection or the tab comes back (and twice on a
+  // timer), and always offer a button, so a slow start never leaves a module blank until the user reloads.
+  const retryRef = useRef(onRetry);
+  retryRef.current = onRetry;
+  useEffect(() => {
+    if (!onRetry || typeof window === 'undefined' || !window.addEventListener) return undefined;
+    let tries = 0;
+    const go = () => retryRef.current?.();
+    const timer = setInterval(() => { if (tries++ < 2) go(); else clearInterval(timer); }, 5000);
+    const onVisible = () => { if (document.visibilityState === 'visible') go(); };
+    window.addEventListener('online', go);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('online', go);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [!!onRetry]); // eslint-disable-line react-hooks/exhaustive-deps
   const bounce = useSharedValue(0.6);
   useEffect(() => {
     bounce.value = withSpring(1, SPRING.pop);
@@ -442,6 +460,12 @@ export function EmptyHero({ icon = 'sparkles', title, message, color, action }) 
       {!!title && <Text style={{ ...type.title, fontSize: fontSize.xl, color: colors.gray[900], textAlign: 'center' }}>{title}</Text>}
       {!!message && <Text style={{ fontSize: fontSize.base, color: colors.gray[500], textAlign: 'center', marginTop: spacing.xs, lineHeight: 20 }}>{message}</Text>}
       {action && <View style={{ marginTop: spacing.lg }}>{action}</View>}
+      {!!onRetry && (
+        <AnimatedPressable onPress={() => retryRef.current?.()} accessibilityRole="button" accessibilityLabel="Try again"
+          style={{ marginTop: spacing.lg, paddingHorizontal: spacing.xl, paddingVertical: spacing.sm + 2, borderRadius: radius.full || 999, backgroundColor: colors.brand[600] }}>
+          <Text style={{ color: '#fff', fontWeight: '700', fontSize: fontSize.base }}>Try again</Text>
+        </AnimatedPressable>
+      )}
     </View>
   );
 }

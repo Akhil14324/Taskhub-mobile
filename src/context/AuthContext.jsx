@@ -145,7 +145,14 @@ export function AuthProvider({ children }) {
         return;
       }
     } catch { /* storage not readable: sign out */ }
-    if (userRef.current) showToast('You were signed out. Please sign in again.');
+    if (userRef.current) {
+      showToast('You were signed out. Please sign in again.');
+      // Remember the screen so signing in again brings the person back to it, not to the start page.
+      try {
+        const here = window.location.pathname + window.location.search;
+        if (!/^\/(login|signup|forgot-password|legal|oops)/.test(here)) window.sessionStorage.setItem('taskhub:returnTo', here);
+      } catch { /* not a browser */ }
+    }
     userRef.current = null;
     setUser(null);
   }), []);

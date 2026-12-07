@@ -199,7 +199,7 @@ export default function EverythingScreen() {
             <TextInput value={query} onChangeText={setQuery} placeholder={tab === 'todos' ? 'Search people' : 'Search chats'} placeholderTextColor={colors.gray[400]} style={styles.searchInput} />
           </View>
         )}
-        {!!error && <EmptyHero icon="lock-closed" title="Not available" message={error} />}
+        {!!error && <EmptyHero icon="lock-closed" title="Could not load" message={error} onRetry={load} />}
         {!canTodos && !canChats && <EmptyHero icon="lock-closed" title="Not available" message="You do not have access to this page." />}
         {!error && (canTodos || canChats) && !people && !chats && <SkeletonList count={5} type="notification" />}
 

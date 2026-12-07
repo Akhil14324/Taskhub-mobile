@@ -168,7 +168,7 @@ export default function GoalsScreen({ embedded = false }) {
           {FILTERS.map((f) => <Chip key={f.key} icon={f.icon} label={f.label} active={filter === f.key} onPress={() => setFilter(f.key)} />)}
         </ScrollView>
         {!data && !error && <SkeletonList count={3} type="notification" />}
-        {!!error && <EmptyHero icon="alert-circle" title="Could not load" message={error} />}
+        {!!error && <EmptyHero icon="alert-circle" title="Could not load" message={error} onRetry={load} />}
         {goals.map((g) => (
           <GoalCard key={g.id} goal={g} onKeyResult={(kr, goal) => setEditing({ kr, goal })} onStatus={setStatus} onDelete={remove} />
         ))}

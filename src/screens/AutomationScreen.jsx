@@ -332,7 +332,7 @@ export default function AutomationScreen({ embedded = false }) {
         </ScrollView>
 
         {!data && !error && <SkeletonList count={3} type="notification" />}
-        {!!error && <EmptyHero icon="alert-circle" title="Could not load" message={error} />}
+        {!!error && <EmptyHero icon="alert-circle" title="Could not load" message={error} onRetry={() => { load(); loadRuns(); }} />}
 
         {data && tab === 'profiles' && (
           <>
