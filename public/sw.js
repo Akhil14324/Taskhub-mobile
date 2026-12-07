@@ -3,7 +3,7 @@
 // - Receives Firebase Cloud Messaging web pushes (data-only messages sent by the backend)
 //   and shows them as system notifications, or hands them to the open app.
 // API, socket, and upload traffic always goes straight to the network.
-const CACHE = 'taskhub-shell-v8';
+const CACHE = 'taskhub-shell-v9';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/'])).then(() => self.skipWaiting()));
@@ -75,8 +75,13 @@ const LOOKS = {
   todo_reminder: { vibrate: [200, 100, 200, 100, 500], stay: true, icon: '/notif-reminder.png', buttons: ['done', 'snooze'] },
   todo_deadline: { vibrate: [500, 150, 500, 150, 500, 150, 900], stay: true, icon: '/notif-deadline.png', buttons: ['done', 'open'] },
   todo_nudge: { vibrate: [120, 60, 120, 60, 120], stay: true },
-  todo_comment: { vibrate: [60, 40, 60], group: 'comments', icon: '/notif-comment.png' },
-  todo_reply: { vibrate: [60, 40, 60], group: 'comments', icon: '/notif-comment.png' },
+  // Quiet ones: shown, but with no sound or buzz, so the only things that ring are chats, assignments and the loud ones.
+  step_reviewed: { quiet: true },
+  task_approved: { quiet: true },
+  task_rejected: { quiet: true },
+  automation: { quiet: true },
+  todo_comment: { vibrate: [60, 40, 60], group: 'comments', icon: '/notif-comment.png', quiet: true },
+  todo_reply: { vibrate: [60, 40, 60], group: 'comments', icon: '/notif-comment.png', quiet: true },
   todo_mention: { vibrate: [60, 40, 60, 40, 60], group: 'comments', icon: '/notif-comment.png' },
 };
 
@@ -110,6 +115,7 @@ self.addEventListener('push', (event) => {
     // Each kind looks and feels different (see LOOKS): reminders, deadlines and the bell stay until dismissed, each with
     // its own buzz; comments are quiet and fold into one notification per task.
     const look = LOOKS[msg.data.type] || {};
+    const important = msg.data.important === '1' || msg.data.type === 'todo_reminder' || msg.data.type === 'todo_deadline';
     const taskId = msg.data.taskId || msg.data.todoId || msg.data.conversationId || '';
     const tag = look.group && taskId
       ? `${look.group}-${taskId}`
@@ -130,7 +136,11 @@ self.addEventListener('push', (event) => {
       tag,
       renotify: !!tag,
       data: Object.assign({}, msg.data, { groupCount: count }),
-      vibrate: look.vibrate || [80, 40, 80],
+      // Loud = reminders and deadlines (the server also marks them important): long buzz, stay until dismissed, ring
+      // again on every repeat. Quiet = no sound, no buzz. Android lets a web notification choose only silent or not,
+      // so "different sound" here means the important ones ring and the small ones do not.
+      silent: !!look.quiet && !important,
+      vibrate: look.quiet && !important ? undefined : (look.vibrate || [80, 40, 80]),
       requireInteraction: !!look.stay,
       // A finished step waits for a decision ("Go ahead"); a reminder or deadline can be finished or snoozed.
       actions: buttonsFor(look, msg.data),
