@@ -21,6 +21,7 @@ import KudosSheet from '../engage/KudosSheet';
 import { SaveTemplateSheet } from './TemplatesSheet';
 import SubtaskTree from './SubtaskTree';
 import TodoComments from './TodoComments';
+import TaskProperties from './TaskProperties';
 import TodoTimeline, { AssignSheet } from './TodoTimeline';
 import { PickerSheet } from './Pickers';
 import GovernancePanel from './GovernancePanel';
@@ -608,6 +609,8 @@ export function TodoDetailBody({ todoId, onClose, wide = true }) {
           </View>
         </View>
       )}
+
+      <TaskProperties key={todo.id} todo={todo} />
     </>
   );
 

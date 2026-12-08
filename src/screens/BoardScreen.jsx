@@ -564,7 +564,7 @@ export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, 
 
       {menu?.type === 'addColumn' && (
         <AddColumnMenu
-          anchor={menu.anchor} catalog={catalog} columns={columnsById} onClose={() => setMenu(null)}
+          anchor={menu.anchor} catalog={catalog} columns={columnsById} businessId={data.board.business_id} onClose={() => setMenu(null)}
           groupName={menu.groupId ? data.groups.find((g) => g.id === menu.groupId)?.name : null}
           onPick={(spec, opts) => board.addColumn({ ...spec, ...(menu.after ? { after: menu.after } : null), ...(opts?.onlyGroup && menu.groupId && !spec.system_key ? { group_id: menu.groupId } : null) })}
         />
@@ -577,7 +577,11 @@ export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, 
           onHide={() => changeVs({ hidden: [...vs.hidden, menu.column.id] })}
           onAddRight={(a) => setMenu({ type: 'addColumn', anchor: a, after: menu.column.id, groupId: menu.column.group_id || null })}
           onRename={(title) => board.updateColumn(menu.column, { title })}
-          onRemove={() => board.removeColumn(menu.column)}
+          businessId={data.board.business_id}
+          onRemove={async () => {
+            const column = menu.column;
+            if (await board.removeColumn(column)) showToast({ message: `Deleted "${column.title}"`, icon: 'trash', actionLabel: 'Undo', duration: 8000, onAction: () => board.restoreColumn(column) });
+          }}
           onToggleMobile={() => board.updateColumn(menu.column, { settings: { show_on_mobile: !menu.column.settings?.show_on_mobile } })}
           onSettings={(settings) => board.updateColumn(menu.column, { settings })}
           aiEnabled={!!data.ai_enabled}

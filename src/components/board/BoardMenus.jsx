@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { View, Text, Pressable, ScrollView, TextInput, ActivityIndicator } from 'react-native';
+import { View, Text, Pressable, ScrollView, TextInput, ActivityIndicator, useWindowDimensions } from 'react-native';
 import api from '../../api/client';
 import useBoards from '../../hooks/useBoards';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -8,6 +8,8 @@ import { TextEditor, PaletteGrid, OptionsListEditor } from './Cells';
 import { useColors } from '../../context/ThemeContext';
 import { spacing, radius } from '../../theme/theme';
 import { confirmDialog, showToast } from '../../utils/events';
+import { DefaultValueField, NumberFormat, confirmRemoveColumn } from './PropertyFields';
+import { DEFAULTABLE, NEW_STATUS_LABELS, readyDefault } from './propertyTypes';
 
 // Column types offered in "+ Add column", in the order people reach for them. Built-in ones (a to-do field)
 // are listed separately and only while the board does not show them yet.
@@ -16,7 +18,7 @@ const COMMON = ['status', 'person', 'date', 'timeline', 'text', 'numbers', 'drop
   'location', 'country', 'hour', 'week', 'world_clock'];
 const BUILT_IN = ['priority', 'deadline', 'timeline', 'estimate', 'labels', 'entered', 'finished', 'assigned_by', 'created', 'updated', 'item_id', 'dependency', 'sprint', 'points', 'item_type'];
 
-function MenuRow({ icon, label, onPress, danger, sub }) {
+export function MenuRow({ icon, label, onPress, danger, sub }) {
   const colors = useColors();
   return (
     <Pressable
@@ -35,8 +37,9 @@ const ESSENTIALS = ['status', 'dropdown', 'text', 'date', 'person', 'numbers'];
 const SUPER_USEFUL = ['files', 'long_text', 'board_relation', 'formula', 'mirror', 'timeline', 'checkbox', 'tags', 'ai'];
 const KIND_COLORS = { status: '#00c875', dropdown: '#00c875', text: '#fdab3d', date: '#a25ddc', person: '#579bfc', numbers: '#fdab3d', files: '#df2f4a', long_text: '#784bd1', board_relation: '#4eccc6', formula: '#4eccc6', mirror: '#4eccc6', timeline: '#a25ddc', checkbox: '#00c875', tags: '#ff158a', ai: '#a25ddc' };
 
-export function AddColumnMenu({ anchor, catalog, columns, onPick, onClose, groupName }) {
+export function AddColumnMenu({ anchor, catalog, columns, onPick, onClose, groupName, businessId }) {
   const colors = useColors();
+  const win = useWindowDimensions();
   const [q, setQ] = useState('');
   const [more, setMore] = useState(false);
   const [draft, setDraft] = useState(null); // a picked type waiting for its heading (and options)
@@ -78,6 +81,9 @@ export function AddColumnMenu({ anchor, catalog, columns, onPick, onClose, group
       const title = draft.title.trim() || def.label;
       const spec = { kind: draft.kind, title };
       if (draft.kind === 'dropdown') spec.settings = { multiple: draft.multiple, options: draft.options.filter((o) => o.label.trim()) };
+      if (draft.kind === 'numbers' && draft.format) spec.settings = draft.format;
+      const def = readyDefault(draft.kind, draft.def);
+      if (def !== undefined && DEFAULTABLE.has(draft.kind)) spec.settings = { ...(spec.settings || {}), default: def };
       setBusy(true);
       try { await onPick(spec, { onlyGroup: !!groupName && onlyGroup }); } finally { setBusy(false); }
       onClose();
@@ -98,14 +104,24 @@ export function AddColumnMenu({ anchor, catalog, columns, onPick, onClose, group
           placeholder="Name this column, e.g. Contractor" placeholderTextColor={colors.gray[400]}
           style={{ height: 36, borderWidth: 1, borderColor: colors.brand[400], borderRadius: radius.md, paddingHorizontal: 10, fontSize: 14, color: colors.gray[900], outlineStyle: 'none' }}
         />
+        <ScrollView style={{ maxHeight: Math.min(380, win.height * 0.4) }} keyboardShouldPersistTaps="handled">
+        {draft.kind === 'numbers' && (
+          <View style={{ marginTop: spacing.sm }}>
+            <NumberFormat settings={draft.format || {}} onChange={(p) => setDraft((d) => ({ ...d, format: { ...(d.format || {}), ...p } }))} />
+          </View>
+        )}
         {draft.kind === 'dropdown' && (
           <View style={{ marginTop: spacing.sm }}>
             <Text style={{ fontSize: 12, fontWeight: '600', color: colors.gray[500], marginBottom: 4 }}>OPTIONS PEOPLE CAN PICK</Text>
-            <ScrollView style={{ maxHeight: 220 }} keyboardShouldPersistTaps="handled">
-              <OptionsListEditor options={draft.options} onChange={(options) => setDraft({ ...draft, options })} />
-            </ScrollView>
+            <OptionsListEditor options={draft.options} onChange={(options) => setDraft({ ...draft, options })} />
             <Toggle on={draft.multiple} label="Allow more than one choice" onPress={() => setDraft({ ...draft, multiple: !draft.multiple })} />
             <Text style={{ fontSize: 11, color: colors.gray[500] }}>You can rename, recolour or add options later from the column menu or by clicking a cell.</Text>
+          </View>
+        )}
+        {DEFAULTABLE.has(draft.kind) && (
+          <View style={{ marginTop: spacing.sm }}>
+            <Text style={{ fontSize: 12, fontWeight: '600', color: colors.gray[500], marginBottom: 4 }}>DEFAULT VALUE (OPTIONAL)</Text>
+            <DefaultValueField kind={draft.kind} value={draft.def} onChange={(v) => setDraft((d) => ({ ...d, def: v }))} options={draft.options} multiple={draft.multiple} labels={NEW_STATUS_LABELS} businessId={businessId} />
           </View>
         )}
         {!!groupName && (
@@ -114,6 +130,7 @@ export function AddColumnMenu({ anchor, catalog, columns, onPick, onClose, group
             <Text style={{ fontSize: 11, color: colors.gray[500] }}>{onlyGroup ? 'The other groups do not get this column.' : 'Every group of the board gets this column.'}</Text>
           </View>
         )}
+        </ScrollView>
         <Pressable disabled={busy} onPress={create} style={{ marginTop: spacing.md, backgroundColor: colors.brand[600], opacity: busy ? 0.6 : 1, borderRadius: radius.md, paddingVertical: 9, alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 8, cursor: busy ? 'progress' : 'pointer' }}>
           {busy && <ActivityIndicator size="small" color="#fff" />}
           <Text style={{ color: '#fff', fontWeight: '600' }}>{busy ? 'Creating...' : 'Create column'}</Text>
@@ -152,14 +169,14 @@ export function AddColumnMenu({ anchor, catalog, columns, onPick, onClose, group
   );
 }
 
-export function ColumnMenu({ anchor, column, columns, onRename, onRemove, onMove, onToggleMobile, onSettings, onAiFillAll, aiEnabled, onClose, onSort, onGroupBy, onHide, onAddRight, onFilter }) {
+export function ColumnMenu({ anchor, column, columns, businessId, onRename, onRemove, onMove, onToggleMobile, onSettings, onAiFillAll, aiEnabled, onClose, onSort, onGroupBy, onHide, onAddRight, onFilter }) {
   const [renaming, setRenaming] = useState(false);
   const [settings, setSettings] = useState(false);
   const idx = columns.findIndex((c) => c.id === column.id);
   return (
     <Popover visible anchor={anchor} onClose={onClose} width={240}>
       {settings ? (
-        <ColumnSettings column={column} columns={columns} onSave={(patch) => { onSettings(patch); onClose(); }} />
+        <ColumnSettings column={column} columns={columns} businessId={businessId} onSave={(patch) => { onSettings(patch); onClose(); }} />
       ) : renaming ? (
         <TextEditor initial={column.title} placeholder="Column name" onDone={(t) => { if (t.trim()) onRename(t.trim()); onClose(); }} />
       ) : (
@@ -178,12 +195,11 @@ export function ColumnMenu({ anchor, column, columns, onRename, onRemove, onMove
           <MenuRow icon="phone-portrait-outline" label={column.settings?.show_on_mobile ? 'Hide on phone cards' : 'Show on phone cards'} onPress={() => { onToggleMobile(); onClose(); }} />
           <MenuRow
             icon="trash-outline"
-            label="Remove column"
+            label="Delete column"
             danger
             onPress={async () => {
               onClose();
-              const ok = await confirmDialog({ title: `Remove "${column.title}"?`, message: 'Its values are kept and come back if the column is restored.', confirmLabel: 'Remove', destructive: true });
-              if (ok) onRemove();
+              if (await confirmRemoveColumn(column.board_id, column)) onRemove();
             }}
           />
         </View>
@@ -208,7 +224,7 @@ function Toggle({ on, label, onPress }) {
  * A column's settings: who may see / change it, whether an item needs it before it is Done, and what the
  * self-filling kinds need (formula expression, linked board, mirrored column, AI action and sources).
  */
-function ColumnSettings({ column, columns, onSave }) {
+export function ColumnSettings({ column, columns, businessId, onSave }) {
   const colors = useColors();
   const { boards } = useBoards();
   const s0 = column.settings || {};
@@ -227,6 +243,17 @@ function ColumnSettings({ column, columns, onSave }) {
   }, [column.kind, relation]);
 
   const label = (t) => <Text style={{ fontSize: 12, fontWeight: '600', color: colors.gray[500], marginTop: 8 }}>{t}</Text>;
+  /** The settings to save: a default that was cleared is sent as null, and one naming a removed option is trimmed. */
+  const ready = () => {
+    if (s.default === undefined) return s;
+    let def = readyDefault(column.kind, s.default);
+    if (column.kind === 'dropdown' && def) {
+      const known = new Set((s.options || []).map((o) => o.id));
+      def = def.filter((id) => known.has(id)).slice(0, s.multiple ? undefined : 1);
+      if (!def.length) def = undefined;
+    }
+    return { ...s, default: def === undefined ? null : def };
+  };
   const chip = (on, text, onPress, key) => (
     <Pressable key={key || text} onPress={onPress} style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 12, backgroundColor: on ? colors.brand[100] : colors.gray[100] }}>
       <Text style={{ fontSize: 12, color: colors.gray[800] }}>{text}</Text>
@@ -321,13 +348,25 @@ function ColumnSettings({ column, columns, onSave }) {
             style={{ borderWidth: 1, borderColor: colors.gray[300], borderRadius: radius.md, padding: spacing.sm, fontSize: 14, color: colors.gray[900], outlineStyle: 'none' }} />
         </>
       )}
+      {column.kind === 'numbers' && !column.system_key && (
+        <>
+          {label('SHOWN AS')}
+          <NumberFormat settings={s} onChange={set} />
+        </>
+      )}
+      {DEFAULTABLE.has(column.kind) && !column.system_key && (
+        <>
+          {label('DEFAULT FOR NEW TASKS')}
+          <DefaultValueField kind={column.kind} value={s.default} onChange={(v) => set({ default: v })} options={s.options || []} multiple={!!s.multiple} labels={column.labels || []} businessId={businessId} />
+        </>
+      )}
       {label('WHO')}
       <Toggle on={s.view === 'managers'} label="Only the people who run this board see it" onPress={() => set({ view: s.view === 'managers' ? 'everyone' : 'managers' })} />
       <Toggle on={s.edit === 'managers'} label="Only they can change it" onPress={() => set({ edit: s.edit === 'managers' ? 'everyone' : 'managers' })} />
       {!['formula', 'mirror', 'vote', 'ai'].includes(column.kind) && (
         <Toggle on={!!s.required} label="Needed before an item can be Done" onPress={() => set({ required: !s.required })} />
       )}
-      <Pressable onPress={() => onSave(s)} style={{ marginTop: spacing.md, backgroundColor: colors.brand[600], borderRadius: radius.md, paddingVertical: 9, alignItems: 'center' }}>
+      <Pressable onPress={() => onSave(ready())} style={{ marginTop: spacing.md, backgroundColor: colors.brand[600], borderRadius: radius.md, paddingVertical: 9, alignItems: 'center' }}>
         <Text style={{ color: '#fff', fontWeight: '600' }}>Save</Text>
       </Pressable>
     </ScrollView>

@@ -362,7 +362,12 @@ export default function useBoard(boardId, { monitorPersonId = null } = {}) {
           settings: spec.settings || {}, system_key: spec.system_key || null, pending: true,
           sort_order: (d.columns[d.columns.length - 1]?.sort_order || 0) + 1,
         }] }),
-        () => api.post(`/boards/${boardId}/columns`, spec),
+        // With a default value every task's cell is filled by the server: fetch them before showing the answer.
+        async () => {
+          const res = await api.post(`/boards/${boardId}/columns`, spec);
+          if (spec.settings?.default !== undefined) setTimeout(() => loadRef.current?.(), 50);
+          return res;
+        },
         (d, body) => {
           const have = d.columns.some((c) => c.id === body.column.id);
           return {
@@ -384,6 +389,8 @@ export default function useBoard(boardId, { monitorPersonId = null } = {}) {
       (d) => ({ ...d, columns: d.columns.filter((c) => c.id !== col.id) }),
       () => api.delete(`/boards/${boardId}/columns/${col.id}`),
     ),
+    restoreColumn: (col) => shape('post', `/columns/${col.id}/restore`, undefined, { label: 'Restoring column…' }),
+    moveColumn: (col, to) => shape('post', `/columns/${col.id}/move`, { to: to.id }, { label: 'Moving column…' }),
     orderColumns: (ids) => instant(
       'Moving column…',
       (d) => ({ ...d, columns: byOrder(d.columns, ids) }),

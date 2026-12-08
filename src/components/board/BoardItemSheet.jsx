@@ -15,6 +15,8 @@ import { CellView } from './Cells';
 import { mayEdit } from './CellEditorHost';
 import { canEditColumn, itemWordOf, paletteHex } from './model';
 import Popover, { anchorOf } from './Popover';
+import AddProperty from './AddProperty';
+import PropertyMenu, { HiddenProperties } from './PropertyMenu';
 import Hint from './Hint';
 import ProgressDot from '../ProgressDot';
 import { Avatar, Chip } from '../kit';
@@ -49,16 +51,20 @@ const COLUMN_ICONS = {
   checkbox: 'checkbox-outline', link: 'link-outline', rating: 'star-outline', progress: 'speedometer-outline',
 };
 
-function Row({ icon, label, hint, children }) {
+function Row({ icon, label, hint, children, onLabelPress }) {
   const colors = useColors();
   const phone = !useIsDesktop();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: phone ? spacing.sm : spacing.md, minHeight: phone ? 40 : 44 }}>
-      <View style={{ width: phone ? 96 : 150, flexDirection: 'row', alignItems: 'center', gap: phone ? 6 : 8 }}>
+      <Pressable
+        disabled={!onLabelPress} onPress={onLabelPress} accessibilityLabel={onLabelPress ? `Property options for ${label}` : undefined}
+        style={{ width: phone ? 96 : 150, minHeight: phone ? 38 : 40, flexDirection: 'row', alignItems: 'center', gap: phone ? 6 : 8, cursor: onLabelPress ? 'pointer' : 'default' }}
+      >
         <Ionicons name={icon} size={phone ? 15 : 17} color={colors.gray[700]} />
         <Text numberOfLines={1} style={{ fontSize: phone ? 12.5 : 14, color: colors.gray[800], flexShrink: 1 }}>{label}</Text>
+        {!!onLabelPress && <Ionicons name="chevron-down" size={11} color={colors.gray[400]} />}
         {!!hint && <Hint text={hint} size={14} />}
-      </View>
+      </Pressable>
       <View style={{ flex: 1 }}>{children}</View>
     </View>
   );
@@ -139,6 +145,7 @@ export default function BoardItemSheet({ item, board, people, actions, onClose, 
   const [uploading, setUploading] = useState(false);
   const [log, setLog] = useState(null);
   const [groupAnchor, setGroupAnchor] = useState(null);
+  const [propMenu, setPropMenu] = useState(null);
   const [name, setName] = useState(item?.title || '');
   const [desc, setDesc] = useState(item?.notes || '');
   useEffect(() => { setDesc(item?.notes || ''); }, [item?.id, item?.notes]);
@@ -184,11 +191,14 @@ export default function BoardItemSheet({ item, board, people, actions, onClose, 
   const fieldList = useMemo(() => {
     const extras = EXTRA_FIELDS.filter((f) => !board.columns.some((c) => c.system_key === f.key));
     const same = (c, f) => !c.system_key && c.kind === f.kind && String(c.title || '').trim().toLowerCase() === f.title.toLowerCase();
+    // A column made for one group is a property of that group's tasks only, as in the table.
+    const mine = board.columns.filter((c) => !c.group_id || c.group_id === item?.business_section_id);
     return [
-      ...board.columns.filter((c) => !extras.some((f) => same(c, f))),
+      ...mine.filter((c) => !extras.some((f) => same(c, f))),
       ...extras.map((f) => ({ id: `x-${f.key}`, system_key: f.key, kind: f.kind, title: f.title, settings: f.settings || {}, synthetic: true })),
     ];
-  }, [board.columns]);
+  }, [board.columns, item?.business_section_id]);
+  const shownFields = fieldList.filter((c) => !c.settings?.hidden_in_task);
   const group = useMemo(() => board.groups.find((g) => g.id === item?.business_section_id) || null, [board.groups, item]);
   if (!item) return null;
 
@@ -276,12 +286,13 @@ export default function BoardItemSheet({ item, board, people, actions, onClose, 
           style={{ minHeight: 72, borderRadius: radius.sm, backgroundColor: colors.gray[100], paddingHorizontal: spacing.md, paddingVertical: 10, fontSize: 14, lineHeight: 20, color: colors.gray[900], outlineStyle: 'none', textAlignVertical: 'top' }}
         />
       </Row>
-      {fieldList.map((c) => {
+      {shownFields.map((c) => {
         const editable = canEditColumn(c) && mayEdit(item, c);
         const stretch = c.kind === 'status' || c.kind === 'progress';
         const hint = c.description || (c.kind === 'dependency' ? 'Choose the task your task will be dependent on. If its date moves, this task moves with it.' : undefined);
         return (
-          <Row key={c.id} icon={COLUMN_ICONS[c.kind] || 'ellipse-outline'} label={c.title} hint={hint}>
+          <Row key={c.id} icon={COLUMN_ICONS[c.kind] || 'ellipse-outline'} label={c.title} hint={hint}
+            onLabelPress={board.access.manage && !c.synthetic && !c.pending ? (e) => setPropMenu({ anchor: anchorOf(e), column: c }) : undefined}>
             <Field stretch={stretch} tall={c.kind === 'long_text'} onPress={editable ? (e) => onOpenCell(anchorOf(e), item, c) : undefined}>
               <CellView item={item} column={c} values={board.values} people={people} />
             </Field>
@@ -325,6 +336,12 @@ export default function BoardItemSheet({ item, board, people, actions, onClose, 
       <Row icon="paper-plane-outline" label="Share">
         <Field onPress={() => setShareOpen(true)}><Text style={{ fontSize: 14, color: colors.gray[900] }}>Send in chat</Text></Field>
       </Row>
+      {board.access.manage && (
+        <View>
+          <HiddenProperties columns={fieldList.filter((c) => c.settings?.hidden_in_task)} actions={actions} />
+          <AddProperty columns={board.columns} actions={actions} businessId={board.board.business_id} boardName={board.board.name} />
+        </View>
+      )}
     </Left>
   );
 
@@ -476,6 +493,12 @@ export default function BoardItemSheet({ item, board, people, actions, onClose, 
         visible={shareOpen} onClose={() => setShareOpen(false)} heading="Share task" subheading={item.title}
         onSend={({ conversationIds, note }) => shareTodos({ conversationIds, todoIds: [item.id], note })}
       />
+      {propMenu && (
+        <PropertyMenu
+          anchor={propMenu.anchor} column={propMenu.column} columns={board.columns} shown={shownFields.filter((c) => !c.synthetic)}
+          boardId={board.board.id} businessId={board.board.business_id} actions={actions} onClose={() => setPropMenu(null)}
+        />
+      )}
       {groupAnchor && (
         <Popover visible anchor={groupAnchor} onClose={() => setGroupAnchor(null)} width={240}>
           {board.groups.map((g) => (
