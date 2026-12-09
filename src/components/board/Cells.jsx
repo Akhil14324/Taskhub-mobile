@@ -48,7 +48,7 @@ function StatusPill({ label, compact }) {
 
 function People({ ids, item, people, size = 26 }) {
   const colors = useColors();
-  const list = (ids || []).map((id) => people.find((p) => p.id === id) || (item.members || []).find((m) => m.id === id) || (id === item.assignee_id ? { id, name: item.assignee_name, profile_picture: item.assignee_picture } : null)).filter(Boolean);
+  const list = (ids || []).map((id) => (item.owners || []).find((o) => o.id === id) || people.find((p) => p.id === id) || (item.members || []).find((m) => m.id === id) || (id === item.assignee_id ? { id, name: item.assignee_name, profile_picture: item.assignee_picture } : null)).filter(Boolean);
   if (!list.length) return <Ionicons name="person-circle-outline" size={size} color="#c3c6d4" />;
   return (
     <View style={{ flexDirection: 'row' }}>
@@ -542,16 +542,21 @@ export function OptionsListEditor({ options, onChange, autoFocusNew }) {
   );
 }
 
-export function PersonEditor({ selected, multiple, candidates, onDone }) {
+export function PersonEditor({ selected, multiple, candidates, onDone, onToggle }) {
   const colors = useColors();
   const [q, setQ] = useState('');
-  const [picked, setPicked] = useState(selected || []);
+  const [pickedLocal, setPicked] = useState(selected || []);
+  // With `onToggle` the editor is live: every tick is saved at once, the list stays open, and what is ticked is
+  // whatever the caller says is selected (the task itself, already updated), so a tick never waits for the server.
+  const live = !!onToggle;
+  const picked = live ? (selected || []) : pickedLocal;
   const load = useLoad();
   const list = useMemo(() => {
     const s = q.trim().toLowerCase();
     return candidates.filter((p) => !s || p.name?.toLowerCase().includes(s) || p.username?.toLowerCase().includes(s)).slice(0, 40);
   }, [q, candidates]);
   const choose = (id) => {
+    if (live) { onToggle(picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id]); return; }
     if (!multiple) { onDone(id === picked[0] ? null : id); return; }
     setPicked((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
   };
@@ -567,8 +572,8 @@ export function PersonEditor({ selected, multiple, candidates, onDone }) {
         ))}
         {!list.length && <Text style={{ padding: spacing.sm, color: colors.gray[500] }}>Nobody matches.</Text>}
       </ScrollView>
-      {multiple && (
-        <Pressable onPress={() => onDone(picked.length ? picked : null)} style={{ marginTop: 6, backgroundColor: BRAND, borderRadius: radius.md, paddingVertical: 8, alignItems: 'center' }}>
+      {(multiple || live) && (
+        <Pressable onPress={() => (live ? onDone() : onDone(picked.length ? picked : null))} style={{ marginTop: 6, backgroundColor: BRAND, borderRadius: radius.md, paddingVertical: 8, alignItems: 'center' }}>
           <Text style={{ color: '#fff', fontWeight: '600' }}>Done</Text>
         </Pressable>
       )}

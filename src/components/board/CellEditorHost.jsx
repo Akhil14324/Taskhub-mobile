@@ -1,4 +1,5 @@
 import { useContext, useEffect, useMemo, useState } from 'react';
+import { ownersOf, ownerIds } from '../../utils/owners';
 import { View, Text, Pressable, ScrollView, TextInput, Linking, ActivityIndicator } from 'react-native';
 import api from '../../api/client';
 import { showToast } from '../../utils/events';
@@ -271,6 +272,10 @@ export default function CellEditorHost({ editing, onClose, board, people, action
   }, [people, board]);
 
   if (!editing) return null;
+  // The editor opens on a snapshot of the task; what is shown (ticks, owners) must follow the task as it changes.
+  const liveItem = (board?.items || []).find((t) => t.id === item.id) || item;
+  const ownerOf = (id) => ownersOf(liveItem).find((o) => o.id === id)
+    || (() => { const p = (people || []).find((x) => x.id === id); return p ? { id: p.id, name: p.name, username: p.username, profile_picture: p.profile_picture } : null; })();
   const close = () => { setStage('main'); setPicker(null); onClose(); };
   const done = (fn) => (...args) => { fn(...args); close(); };
 
@@ -335,6 +340,18 @@ export default function CellEditorHost({ editing, onClose, board, people, action
         />
       );
     }
+  } else if (column.kind === 'person' && column.system_key && actions.setOwners) {
+    // The Owner column holds several people (business work, or a personal to-do shared with others). Every tick is applied to the task on screen at once
+    // (the ticks and the avatars in the table both read the task itself) and saved behind it; the list stays open.
+    body = (
+      <PersonEditor
+        selected={ownerIds(liveItem)}
+        multiple
+        candidates={candidates}
+        onToggle={(ids) => actions.setOwners(liveItem, ids.map((id) => ownerOf(id)).filter(Boolean))}
+        onDone={close}
+      />
+    );
   } else if (column.kind === 'person') {
     const selected = column.system_key ? (v ? [v] : []) : (v || []);
     body = (
