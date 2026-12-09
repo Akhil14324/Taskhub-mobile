@@ -135,6 +135,7 @@ export default function EverythingScreen() {
   const [people, setPeople] = useState(null);
   const [chats, setChats] = useState(null);
   const [error, setError] = useState(null);
+  const [denied, setDenied] = useState(false); // 401/403: the person may not see this, so retrying is pointless
   const [query, setQuery] = useState('');
   const [person, setPerson] = useState(null);
   const [personTodos, setPersonTodos] = useState(null);
@@ -148,7 +149,7 @@ export default function EverythingScreen() {
       if (canChats) setChats((await api.get('/access/chats', { __skipOops: true })).data.conversations);
       setError(null);
     } catch (err) {
-      setError(err.response?.data?.error || 'Could not load');
+      setError(err.response?.data?.error || 'Could not load'); setDenied([401, 403].includes(err.response?.status));
     }
   }, [canTodos, canChats]);
   useFocusEffect(useCallback(() => { load(); }, [load]));
@@ -199,7 +200,7 @@ export default function EverythingScreen() {
             <TextInput value={query} onChangeText={setQuery} placeholder={tab === 'todos' ? 'Search people' : 'Search chats'} placeholderTextColor={colors.gray[400]} style={styles.searchInput} />
           </View>
         )}
-        {!!error && <EmptyHero icon="lock-closed" title="Could not load" message={error} onRetry={load} />}
+        {!!error && <EmptyHero icon="lock-closed" title={denied ? "Not available" : "Could not load"} message={error} onRetry={denied ? undefined : load} />}
         {!canTodos && !canChats && <EmptyHero icon="lock-closed" title="Not available" message="You do not have access to this page." />}
         {!error && (canTodos || canChats) && !people && !chats && <SkeletonList count={5} type="notification" />}
 
