@@ -435,7 +435,7 @@ export default function BoardDashboard({ board, people, meId, view, canSave, onS
       {board.ai_enabled && canSave && (
         <View style={embedded ? { paddingTop: spacing.sm, gap: 6, alignItems: 'center' } : { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: desktop ? spacing.xl : spacing.sm, paddingBottom: spacing.sm, paddingTop: 6, gap: 6, alignItems: 'center' }} pointerEvents="box-none">
           {!request && !asking && !proposal && (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ maxWidth: 720 }} contentContainerStyle={{ gap: 6 }}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ width: '100%', maxWidth: 720, flexGrow: 0 }} contentContainerStyle={{ gap: 6, paddingHorizontal: 2 }}>
               {SUGGESTIONS.map((s) => <Pressable key={s} onPress={() => ask(s)} style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.gray[300] }}><Text style={{ fontSize: 12, color: colors.gray[700] }}>{s}</Text></Pressable>)}
             </ScrollView>
           )}
