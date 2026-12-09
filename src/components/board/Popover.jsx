@@ -18,7 +18,7 @@ export function anchorOf(e) {
  * (`anchor` = { x, y, width, height } from measureInWindow), flipping above when there is no room below;
  * on a phone it is a card at the bottom of the screen. Escape and a click outside close it.
  */
-export default function Popover({ visible, anchor, onClose, width = 280, children }) {
+export default function Popover({ visible, anchor, onClose, width = 280, bottomInset = 0, children }) {
   const desktop = useIsDesktop();
   const colors = useColors();
   const insets = useSafeAreaInsets();
@@ -43,8 +43,9 @@ export default function Popover({ visible, anchor, onClose, width = 280, childre
     place = { position: 'absolute', left, top, bottom, width: w, maxHeight: Math.max(220, (top !== undefined ? below : anchor.y) - 16) };
   } else {
     place = {
-      position: 'absolute', left: spacing.md, right: spacing.md, bottom: insets.bottom + spacing.md,
-      maxHeight: win.height * 0.7,
+      // `bottomInset` (the on-screen keyboard) lifts the card above it, for a panel with a text box.
+      position: 'absolute', left: spacing.md, right: spacing.md, bottom: Math.max(insets.bottom, bottomInset) + spacing.md,
+      maxHeight: bottomInset ? Math.min(win.height * 0.7, win.height - bottomInset - insets.top - spacing.xl) : win.height * 0.7,
     };
   }
 

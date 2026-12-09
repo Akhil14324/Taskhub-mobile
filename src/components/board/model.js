@@ -363,10 +363,10 @@ export function valueKeysOf(item, column, values, people = []) {
 }
 
 /** The list a column's filter shows: every value in use with its count, date buckets in their fixed order. */
-export function filterOptions(items, column, values, people = []) {
+export function filterOptions(items, column, values, people = [], keysOf = valueKeysOf) {
   const map = new Map();
   for (const it of items) {
-    for (const o of valueKeysOf(it, column, values, people)) {
+    for (const o of keysOf(it, column, values, people)) {
       if (o.key === 'd:today_exact') continue;
       const cur = map.get(o.key) || { ...o, count: 0 };
       cur.count += 1;

@@ -37,6 +37,7 @@ import { cellText, itemWordOf, statusLabelOf, valueKeysOf, filterOptions, passes
 import { ruleMatches } from '../components/board/BoardToolbar';
 import { formatDue } from '../utils/dates';
 import BoardTabs from '../components/board/BoardTabs';
+import { useGroupFilters } from '../components/board/groupFilterStore';
 import BoardToolbar from '../components/board/BoardToolbar';
 import TodoDetailSheet from '../components/todos/TodoDetailSheet';
 import BoardItemSheet from '../components/board/BoardItemSheet';
@@ -128,6 +129,8 @@ export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, 
   // What the person set on each tab (sort, hidden columns, group by, filters). Shown at once; saved with the
   // tab when they may change it, otherwise it lasts until they leave.
   const [localVs, setLocalVs] = useState({});
+  // Each group's own filter (the funnel beside its name), kept per person, board and group on this device.
+  const groupFilters = useGroupFilters(user?.id, monitor ? `p${monitor.personId}` : boardId);
   // The ungrouped bucket ("No group") can be renamed too; the name is kept on this device for this board.
   const [noGroupName, setNoGroupNameState] = useState(() => (monitor ? 'Personal' : getNoGroupName(boardId)));
   const renameNoGroup = useCallback((name) => { setNoGroupName(boardId, name); setNoGroupNameState(getNoGroupName(boardId)); }, [boardId]);
@@ -534,6 +537,7 @@ export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, 
             pinned={vs.pinned} headerHeight={vs.header_height} itemHeight={vs.item_height}
             colorOf={colorOf}
             editNameId={nameEditId} onEditNameDone={() => setNameEditId(null)}
+            groupFilters={groupFilters} groupScope={vs.group_by ? `by${vs.group_by}` : ''} filterBoard={data} allowDepartments={!monitor}
             onRenameItem={(item, title) => board.updateFields(item, { title })}
             onSetDone={(item) => board.setStatus(item, item.is_done ? 'todo' : 'done')}
             onResizeColumn={(column, width) => board.updateColumn(column, { width })}

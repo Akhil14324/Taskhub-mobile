@@ -1,7 +1,7 @@
 import { Tr } from '../kit';
 import { createContext, memo, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import MentionAddInput from './MentionAddInput';
-import { View, Text, TextInput, Pressable, ScrollView, ActivityIndicator } from 'react-native';
+import { View, Text, TextInput, Pressable, ScrollView, ActivityIndicator, useWindowDimensions } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useColors } from '../../context/ThemeContext';
 import { spacing, radius, BRAND } from '../../theme/theme';
@@ -17,6 +17,9 @@ import Popover, { anchorOf } from './Popover';
 import { formatDue } from '../../utils/dates';
 import { glass } from '../../theme/glass';
 import { confirmDialog, showToast } from '../../utils/events';
+import { GroupFilterButton, GroupFilterEmpty, GroupFilterPanel } from './GroupFilter';
+import { groupFilterFields, passesGroupFilter, activeCount } from './groupFilter';
+import { useTaskDepartments } from './groupFilterStore';
 
 export { anchorOf };
 
@@ -244,6 +247,7 @@ export default function BoardTable({
   board, items, people, collapsed, onToggleGroup, onOpenCell, onOpenName, onOpenItem, onToggleValue,
   onColumnMenu, onRenameColumn, onAddColumn, onGroupMenu, noGroupName, onAddItem, onAddGroup, addingGroup, focus, setFocus,
   pinned = 0, headerHeight = 'single', itemHeight = 'normal', colorOf, editNameId, onEditNameDone, onRenameItem, onSetDone, onBulkDelete, onBulkDuplicate, onBulkCopy, onBulkMove, moveGroups, onResizeColumn, expandKey = '',
+  groupFilters = null, groupScope = '', filterBoard = null, allowDepartments = true,
 }) {
   const colors = useColors();
   const UPD = compact ? 36 : UPD_W; // the chat column is narrower on a phone
@@ -362,9 +366,7 @@ export default function BoardTable({
     };
   }, []);
   const toggleSel = (ids, on) => setSel((cur) => { const n = new Set(cur); ids.forEach((id) => (on ? n.add(id) : n.delete(id))); return n; });
-  useEffect(() => { // forget ticks for rows that are gone (deleted, filtered out)
-    setSel((cur) => { const have = new Set(items.map((t) => t.id)); const n = new Set([...cur].filter((id) => have.has(id))); return n.size === cur.size ? cur : n; });
-  }, [items]);
+
   useEffect(() => { if (editNameId) { setNameEdit(editNameId); onEditNameDone?.(); } }, [editNameId]); // eslint-disable-line react-hooks/exhaustive-deps
   // The name block always stays in view when the table scrolls sideways, plus the first `pinned` columns.
   const NAME_BLOCK = nameW + UPD;
@@ -402,8 +404,36 @@ export default function BoardTable({
   const [shown, setShown] = useState(() => new Map());
   const limitOf = (gid) => shown.get(gid ?? 'none') || pageSize;
 
+  // Group filters: each group's own filter (kept per person, board and group) narrows that group only, on top of the
+  // board's filters that already shaped `items`. A group's block keeps `all` (what the board's filters leave in it)
+  // and `top` (what its own filter leaves too), so the heading can read "2 of 7".
+  const winW = useWindowDimensions().width;
+  const gfBoard = filterBoard || board;
+  const gfKey = (g) => `${groupScope ? `${groupScope}:` : ''}${g.id ?? 'none'}`;
+  const gfStored = groupFilters?.filters;
+  const [gfPanel, setGfPanel] = useState(null); // { group, anchor }
+  const gfUsesDept = !!gfStored && Object.values(gfStored).some((f) => f?.cols?.department?.length);
+  const dept = useTaskDepartments(!!groupFilters && allowDepartments && (!!gfPanel || gfUsesDept));
+  const gfCtx = useMemo(
+    () => ({ values, people, depOf: dept.depOf, linked: meta.linked, items: board.items }),
+    [values, people, dept.depOf, meta.linked, board.items]
+  );
+
   // Groups as shown: the board's groups, plus "No group" when some items have none.
-  const blocks = useMemo(() => groupBlocks(groups, items, noGroupName), [groups, items, noGroupName]);
+  const blocks = useMemo(() => {
+    const base = groupBlocks(groups, items, noGroupName);
+    if (!groupFilters) return base;
+    return base.map((b) => {
+      const stored = gfStored?.[gfKey(b.group)];
+      const fields = groupFilterFields(gfBoard, b.group.id, { departments: allowDepartments });
+      // Until the departments have arrived the Department pick cannot be judged: it is left out, not everything hidden.
+      const filter = stored && !dept.ready && stored.cols?.department ? { ...stored, cols: { ...stored.cols, department: [] } } : stored;
+      const count = stored ? activeCount(stored, fields) : 0;
+      if (!filter || !count) return { ...b, all: b.top, gf: { filter: stored || { name: '', cols: {} }, fields, count } };
+      return { ...b, all: b.top, top: b.top.filter((t) => passesGroupFilter(t, filter, fields, gfCtx)), gf: { filter: stored, fields, count } };
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [groups, items, noGroupName, gfStored, gfBoard, gfCtx, dept.ready, allowDepartments, groupScope, !!groupFilters]);
 
   // Rows in reading order, for arrow-key moves.
   const rows = useMemo(() => {
@@ -419,6 +449,9 @@ export default function BoardTable({
   }, [blocks, collapsed, openParents, shown]);
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
+  useEffect(() => { // forget ticks for rows that are gone (deleted, filtered out by the board or by their group)
+    setSel((cur) => { const have = new Set(blocks.flatMap((b) => b.top.map((t) => t.id))); const n = new Set([...cur].filter((id) => have.has(id))); return n.size === cur.size ? cur : n; });
+  }, [blocks]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
@@ -463,6 +496,15 @@ export default function BoardTable({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [focus, columns, setFocus, onOpenCell, onOpenName, onOpenItem]);
+
+  // A task added to a filtered group may not match that group's filters: say so, or it seems to vanish.
+  const addTop = async (title, b) => {
+    const made = await onAddItem(title, b.group.id);
+    if (made && b.gf?.count > 0 && !passesGroupFilter(made, b.gf.filter, b.gf.fields, gfCtx)) {
+      showToast({ message: `${word} added. This group's filters hide it: clear them to see it.`, icon: 'funnel-outline' });
+    }
+    return made;
+  };
 
   const toggleParent = (id) => setOpenParents((cur) => {
     const next = new Set(cur);
@@ -690,7 +732,7 @@ export default function BoardTable({
           return (
             <View key={b.group.id ?? 'none'} dataSet={{ dropGroup: typeof b.group.id === 'number' ? String(b.group.id) : 'none' }} style={{ marginBottom: compact ? spacing.lg : spacing.xl, width: layoutOf(b.group.id).width }}>
               {/* Sticky: scrolling the columns sideways leaves the group name where it is. */}
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6, paddingLeft: compact ? spacing.sm : 0, position: 'sticky', left: 0, alignSelf: 'flex-start', zIndex: 5 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6, paddingLeft: compact ? spacing.sm : 0, position: 'sticky', left: 0, alignSelf: 'flex-start', zIndex: 5, maxWidth: compact ? winW - 8 : undefined }}>
                 <Pressable onPress={() => onToggleGroup(b.group.id)} hitSlop={6} accessibilityLabel={isCollapsed ? 'Expand group' : 'Collapse group'}>
                   <Ionicons name={isCollapsed ? 'chevron-forward' : 'chevron-down'} size={18} color={paletteHex(b.group.color)} />
                 </Pressable>
@@ -702,10 +744,13 @@ export default function BoardTable({
                     </Pressable>
                   );
                 })()}
-                <Pressable disabled={!canAdd} onPress={(e) => onGroupMenu(anchorOf(e), b.group)}>
-                  <Text style={{ fontSize: 17, fontWeight: '600', color: b.group.color === 'grey' ? colors.gray[600] : paletteHex(b.group.color) }}>{b.group.name}</Text>
+                <Pressable disabled={!canAdd} onPress={(e) => onGroupMenu(anchorOf(e), b.group)} style={{ flexShrink: 1, minWidth: 0 }}>
+                  <Text numberOfLines={1} style={{ fontSize: 17, fontWeight: '600', color: b.group.color === 'grey' ? colors.gray[600] : paletteHex(b.group.color) }}>{b.group.name}</Text>
                 </Pressable>
-                <Text style={{ fontSize: 13, color: colors.gray[500] }}>{b.top.length} {b.top.length === 1 ? word.toLowerCase() : plural(word.toLowerCase())}</Text>
+                <Text numberOfLines={1} style={{ fontSize: 13, color: colors.gray[500], flexShrink: 0 }}>
+                  {b.gf?.count > 0 ? `${b.top.length} of ${b.all.length}` : b.top.length} {(b.gf?.count > 0 ? b.all.length : b.top.length) === 1 ? word.toLowerCase() : plural(word.toLowerCase())}
+                </Text>
+                {!!b.gf && <GroupFilterButton count={b.gf.count} groupName={b.group.name} touch={compact} onPress={(e) => setGfPanel({ group: b.group, anchor: anchorOf(e) })} />}
               </View>
               {!isCollapsed && (
                 <View style={{ borderRadius: radius.md, borderWidth: 1, borderColor: colors.gray[200], overflow: 'clip', backgroundColor: colors.white }}>
@@ -731,6 +776,7 @@ export default function BoardTable({
                       {canManage && <Ionicons name="add" size={18} color={colors.gray[600]} />}
                     </Pressable>
                   </View>
+                  {b.gf?.count > 0 && b.top.length === 0 && b.all.length > 0 && <GroupFilterEmpty word={word} onClear={() => groupFilters.set(gfKey(b.group), null)} />}
                   {b.top.slice(0, limitOf(b.group.id)).map((t) => renderRow(t, b, 0))}
                   {b.top.length > limitOf(b.group.id) && (
                     <Pressable
@@ -740,7 +786,7 @@ export default function BoardTable({
                       <Text style={{ fontSize: 13, color: BRAND, fontWeight: '600' }}>Show {Math.min(pageSize, b.top.length - limitOf(b.group.id))} more of {b.top.length - limitOf(b.group.id)}</Text>
                     </Pressable>
                   )}
-                  {canAdd && <AddItemRow color={b.group.color} word={word} width={nameW + UPD} onAdd={(title) => onAddItem(title, b.group.id)} />}
+                  {canAdd && <AddItemRow color={b.group.color} word={word} width={nameW + UPD} onAdd={(title) => addTop(title, b)} />}
                   <SummaryRow items={b.top} columns={layoutOf(b.group.id).cols} values={values} colors={colors} nameWidth={nameW + UPD} />
                 </View>
               )}
@@ -756,6 +802,17 @@ export default function BoardTable({
         )}
       </View>
     </View>
+    {gfPanel && (() => {
+      const blk = blocks.find((b) => gfKey(b.group) === gfKey(gfPanel.group));
+      if (!blk?.gf) return null;
+      return (
+        <GroupFilterPanel
+          anchor={gfPanel.anchor} onClose={() => setGfPanel(null)} group={blk.group} fields={blk.gf.fields} filter={blk.gf.filter}
+          onChange={(next) => groupFilters.set(gfKey(blk.group), next)} items={blk.all} ctx={gfCtx}
+          shown={blk.top.length} total={blk.all.length} word={word} deptState={dept}
+        />
+      );
+    })()}
     {sel.size > 0 && (
       <View {...glass('capsule')} style={[{ position: 'fixed', bottom: 28, left: 0, right: 0, alignSelf: 'center', marginHorizontal: 'auto', width: 'fit-content', zIndex: 50, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.md, paddingVertical: 8, borderRadius: 999, backgroundColor: colors.white }, compact && { bottom: 16, maxWidth: '94%', flexWrap: 'wrap', justifyContent: 'center', gap: spacing.xs, borderRadius: radius.lg }]}>
         <View style={{ minWidth: 26, height: 26, borderRadius: 13, backgroundColor: BRAND, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 }}>
