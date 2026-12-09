@@ -10,6 +10,8 @@ import {
   groupBlocks, statusBreakdown, numberSummary, formatNumber, paletteHex, canEditColumn, IN_CELL_KINDS, dateRange, itemWordOf,
 } from './model';
 import { mayEdit } from './CellEditorHost';
+import { LANE_FILTERS, laneFilterFn, laneFilterText, loadLaneFilters, saveLaneFilters } from './laneFilters';
+import { useAuth } from '../../context/AuthContext';
 import Hint from './Hint';
 import ProgressDot from '../ProgressDot';
 import { progressMapOf } from '../../utils/progress';
@@ -275,6 +277,17 @@ export default function BoardTable({
   const [nameEdit, setNameEdit] = useState(null);
   // Row selection (monday-style tick boxes) and the bulk bar that appears while anything is ticked.
   const [sel, setSel] = useState(() => new Set());
+  // Each group can have its own filter (Mine, Late ...), kept on this device; the others stay as they were.
+  const { user: me } = useAuth();
+  const filterStoreKey = `taskhub:groupFilters:${board.board?.id}`;
+  const [groupFilters, setGroupFilters] = useState(() => loadLaneFilters(filterStoreKey)); // { [group id or 'none']: filter key }
+  const [groupFilterMenu, setGroupFilterMenu] = useState(null); // { anchor, group }
+  const setGroupFilter = (gid, key) => setGroupFilters((cur) => {
+    const next = { ...cur };
+    if (key === 'all') delete next[gid ?? 'none']; else next[gid ?? 'none'] = key;
+    saveLaneFilters(filterStoreKey, next);
+    return next;
+  });
   // Ctrl+C with rows ticked (and no text selected or being typed) copies them as cells for Excel.
   useEffect(() => {
     if (typeof document === 'undefined' || !sel.size || !onBulkCopy) return undefined;
@@ -403,7 +416,11 @@ export default function BoardTable({
   const limitOf = (gid) => shown.get(gid ?? 'none') || pageSize;
 
   // Groups as shown: the board's groups, plus "No group" when some items have none.
-  const blocks = useMemo(() => groupBlocks(groups, items, noGroupName), [groups, items, noGroupName]);
+  const blocks = useMemo(() => groupBlocks(groups, items, noGroupName).map((b) => {
+    const key = groupFilters[b.group.id ?? 'none'];
+    const keep = laneFilterFn(key, me?.id);
+    return keep ? { ...b, all: b.top.length, filter: key, top: b.top.filter(keep) } : b;
+  }), [groups, items, noGroupName, groupFilters, me?.id]);
 
   // Rows in reading order, for arrow-key moves.
   const rows = useMemo(() => {
@@ -705,7 +722,15 @@ export default function BoardTable({
                 <Pressable disabled={!canAdd} onPress={(e) => onGroupMenu(anchorOf(e), b.group)}>
                   <Text style={{ fontSize: 17, fontWeight: '600', color: b.group.color === 'grey' ? colors.gray[600] : paletteHex(b.group.color) }}>{b.group.name}</Text>
                 </Pressable>
-                <Text style={{ fontSize: 13, color: colors.gray[500] }}>{b.top.length} {b.top.length === 1 ? word.toLowerCase() : plural(word.toLowerCase())}</Text>
+                <Text style={{ fontSize: 13, color: colors.gray[500] }}>{b.filter ? `${b.top.length} of ${b.all}` : b.top.length} {(b.filter ? b.all : b.top.length) === 1 ? word.toLowerCase() : plural(word.toLowerCase())}</Text>
+                <Pressable
+                  onPress={(e) => setGroupFilterMenu({ anchor: anchorOf(e), group: b.group })} hitSlop={6}
+                  accessibilityLabel={b.filter ? `Filter on ${b.group.name}: ${laneFilterText(b.filter)}` : `Filter ${b.group.name}`}
+                  style={b.filter ? { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, height: 24, borderRadius: 12, backgroundColor: colors.brand[50] } : { padding: 2 }}
+                >
+                  <Ionicons name={b.filter ? 'funnel' : 'funnel-outline'} size={15} color={b.filter ? colors.brand[700] : colors.gray[400]} />
+                  {!!b.filter && <Text style={{ fontSize: 12, color: colors.brand[700] }}>{laneFilterText(b.filter)}</Text>}
+                </Pressable>
               </View>
               {!isCollapsed && (
                 <View style={{ borderRadius: radius.md, borderWidth: 1, borderColor: colors.gray[200], overflow: 'clip', backgroundColor: colors.white }}>
@@ -810,6 +835,19 @@ export default function BoardTable({
         )}
         <Pressable onPress={() => setSel(new Set())} accessibilityLabel="Clear selection" hitSlop={6}><Ionicons name="close" size={18} color={colors.gray[500]} /></Pressable>
       </View>
+    )}
+    {groupFilterMenu && (
+      <Popover visible anchor={groupFilterMenu.anchor} onClose={() => setGroupFilterMenu(null)} width={250}>
+        {LANE_FILTERS.map(([key, text]) => {
+          const on = (groupFilters[groupFilterMenu.group.id ?? 'none'] || 'all') === key;
+          return (
+            <Pressable key={key} onPress={() => { setGroupFilter(groupFilterMenu.group.id, key); setGroupFilterMenu(null); }} style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 10, paddingVertical: 9, borderRadius: radius.md, backgroundColor: hovered ? colors.gray[100] : 'transparent' })}>
+              <Ionicons name={on ? 'checkmark' : 'ellipse-outline'} size={16} color={colors.gray[700]} />
+              <Text style={{ fontSize: 14, color: colors.gray[900] }}>{text}</Text>
+            </Pressable>
+          );
+        })}
+      </Popover>
     )}
     {ctx && (() => {
       const t = items.find((x) => x.id === ctx.id);
