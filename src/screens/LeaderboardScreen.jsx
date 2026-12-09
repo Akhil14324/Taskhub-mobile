@@ -147,7 +147,7 @@ const createStyles = (colors) => StyleSheet.create({
   subtitle: { fontSize: fontSize.sm, color: colors.gray[500], marginTop: 2 },
   chips: { paddingHorizontal: spacing.lg, gap: spacing.sm, paddingVertical: spacing.xs },
   totals: { flexDirection: 'row', justifyContent: 'space-around', marginHorizontal: spacing.lg, marginTop: spacing.md, padding: spacing.md, borderRadius: radius.xl, backgroundColor: colors.white },
-  podium: { flexDirection: 'row', gap: spacing.sm, marginHorizontal: spacing.lg, marginTop: spacing.md, alignItems: 'flex-end' },
+  podium: { flexDirection: 'row', justifyContent: 'center', gap: spacing.sm, marginHorizontal: spacing.lg, marginTop: spacing.md, alignItems: 'flex-end' },
   podiumCard: { flex: 1, maxWidth: 240, alignItems: 'center', gap: 3, paddingVertical: spacing.md, borderRadius: radius.xl, backgroundColor: colors.white },
   podiumFirst: { paddingVertical: spacing.lg },
   medal: { width: 22, height: 22, borderRadius: 11, backgroundColor: colors.brand[600], alignItems: 'center', justifyContent: 'center' },

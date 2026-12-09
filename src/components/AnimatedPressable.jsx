@@ -69,6 +69,7 @@ function AnimatedPressable({
   haptic = false,
   scale = SCALE_DOWN,
   water,
+  hitSlop = 4, // small controls get a slightly bigger touch area, so a thumb does not miss them on a phone
   ...rest
 }) {
   if (Platform.OS === 'web') {
@@ -82,6 +83,7 @@ function AnimatedPressable({
         haptic={haptic}
         scale={scale}
         water={water}
+        hitSlop={hitSlop}
         {...rest}
       >
         {children}
@@ -98,6 +100,7 @@ function AnimatedPressable({
       style={style}
       haptic={haptic}
       scale={scale}
+      hitSlop={hitSlop}
       {...rest}
     >
       {children}
