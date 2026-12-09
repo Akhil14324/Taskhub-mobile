@@ -39,9 +39,10 @@ const CLOSE_DURATION = 300; // how long the exit spring is given before the Moda
  * - origin: { x, y, width, height, radius } window rect of the control this sheet grows out of. The sheet
  *   then morphs from that rect to its resting place (and back on close) instead of sliding in: the shape,
  *   position and size are one spring, and the content fades in once there is room for it.
+ * - wideWidth: widest the desktop dialog may be (default 620); the quick-add box asks for more so it uses the free space.
  * - onOpened / onClosed: after the arrival spring settles / after the sheet has fully left.
  */
-export default function BottomSheet({ visible, onClose, children, maxHeight: requestedMaxHeight = SCREEN_HEIGHT * 0.6, avoidKeyboard = false, origin = null, getOrigin, onMorphStart, onOpened, onClosed }) {
+export default function BottomSheet({ visible, onClose, children, maxHeight: requestedMaxHeight = SCREEN_HEIGHT * 0.6, avoidKeyboard = false, origin = null, getOrigin, onMorphStart, onOpened, onClosed, wideWidth = 620 }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const styles = useMemo(() => createStyles(colors, insets), [colors, insets]);
@@ -211,7 +212,7 @@ export default function BottomSheet({ visible, onClose, children, maxHeight: req
   const restFor = (contentH) => {
     const lift = liftBy > 0 ? liftBy : predictRef.current;
     const pad = spacing.sm + (floating ? spacing.sm : 28) + (floating || lift > 0 ? spacing.md : Math.max(insets.bottom, spacing.md));
-    const width = desktop ? Math.min(620, windowWidth - 48) : centered ? Math.min(620, windowWidth - 24) : windowWidth;
+    const width = desktop ? Math.min(wideWidth, windowWidth - 48) : centered ? Math.min(wideWidth, windowWidth - 24) : windowWidth;
     const height = Math.min(contentH + pad, maxHeight);
     const x = (windowWidth - width) / 2;
     const y = centered ? windowHeight - lift - 8 - (lift > 0 ? 0 : insets.bottom) - height
@@ -418,7 +419,7 @@ export default function BottomSheet({ visible, onClose, children, maxHeight: req
         <Animated.View
           dataSet={{ glass: 'sheet', ...(origin && (phase === 'measure' || phase === 'morph') ? { morphing: '1' } : null) }}
           style={[
-            styles.sheet, floating && styles.dialog,
+            styles.sheet, floating && styles.dialog, floating && wideWidth !== 620 && { maxWidth: wideWidth },
             { maxHeight, marginBottom: centered ? 0 : liftBy }, (liftBy > 0 || centered) && { paddingBottom: spacing.md },
             phase === 'settled' && floating && { overflow: 'hidden' },
             // Under a keyboard the room can be less than the content (a tall picker): scroll instead of clipping it.
