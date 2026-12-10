@@ -12,11 +12,13 @@ import useIsDesktop from '../hooks/useBreakpoint';
 import TodoDetailSheet from '../components/todos/TodoDetailSheet';
 import DraftReviewSheet from '../components/drafts/DraftReviewSheet';
 import { TodoCheckbox } from '../components/kit';
+import BackTitle from '../components/BackTitle';
 import { formatDue } from '../utils/dates';
 import { useFreshness } from '../utils/freshness';
 import { paletteHex, paletteInk } from '../components/board/model';
 import { reworkTag } from '../utils/reviewGate';
 import { firstName } from '../utils/names';
+import DepartmentLabel from '../components/departments/DepartmentLabel';
 
 // Stage colours of the to-do statuses, the same as a board's default status labels.
 const STATUS = {
@@ -41,6 +43,7 @@ function Row({ todo, onOpen, onTick }) {
           {todo.business_name || 'Personal'}{todo.created_by_name && todo.assignee_id && todo.created_by !== todo.assignee_id ? ` · from ${todo.created_by_name}` : ''}
         </Text>
       </View>
+      {!!todo.department_name && <DepartmentLabel name={todo.department_name} small style={{ maxWidth: 130 }} />}
       {!!when && <Text style={{ fontSize: 13, color: colors.gray[700] }}>{formatDue(when)}</Text>}
       <View style={{ backgroundColor: paletteHex(color), borderRadius: radius.sm, paddingHorizontal: 8, paddingVertical: 3, minWidth: 92, alignItems: 'center' }}>
         <Text style={{ fontSize: 12, color: paletteInk(color) }}>{label}</Text>
@@ -118,7 +121,9 @@ export default function MyWorkScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.page, paddingTop: desktop ? 0 : insets.top }}>
       <View style={{ paddingHorizontal: desktop ? spacing.xl : spacing.md, paddingVertical: spacing.md }}>
-        <Text style={{ fontSize: desktop ? 26 : 22, fontWeight: '700', color: colors.gray[900] }}>My work</Text>
+        {desktop
+          ? <Text style={{ fontSize: 26, fontWeight: '700', color: colors.gray[900] }}>My work</Text>
+          : <BackTitle title="My work" style={{ fontSize: 22, fontWeight: '700', color: colors.gray[900] }} />}
         {data && <Text style={{ fontSize: 14, color: colors.gray[600] }}>{total ? `${total} thing${total === 1 ? '' : 's'} need you today` : 'Nothing needs you today'}</Text>}
       </View>
       {!data ? <ActivityIndicator color={BRAND} style={{ marginTop: spacing.xl }} /> : (

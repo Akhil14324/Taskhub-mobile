@@ -169,6 +169,16 @@
       *::-webkit-scrollbar { width: 8px; height: 8px; }
       *::-webkit-scrollbar-thumb { background: rgb(150 153 166 / 0.45); border-radius: 8px; }
     
+      /* Fingers: react-native-web ignores `hitSlop`, so a 16px icon or checkbox answered only on its own pixels.
+         On a touch screen every control gets an unseen area of at least 40 x 40 around it. It sits behind the
+         control's own content (z-index -1 inside the control's own layer), takes no room in the layout, and a
+         mouse never gets it. */
+      @media (pointer: coarse) {
+        [class*='css-view']:is(button, [tabindex='0'], [role='button'], [role='checkbox'], [role='switch'], [role='tab'], [role='radio'], [role='link'], [role='menuitem']):not(input, textarea, [aria-disabled='true'])::before {
+          content: ''; position: absolute; z-index: -1; top: 50%; left: 50%; width: 100%; height: 100%;
+          min-width: 40px; min-height: 40px; transform: translate(-50%, -50%);
+        }
+      }
       /* Chat message buttons (mouse and trackpad): shown on the hovered message or while one has focus. */
       [data-msg-actions] { opacity: 0; transition: opacity 120ms ease; }
       [data-msg-row]:hover [data-msg-actions], [data-msg-actions]:focus-within { opacity: 1; }

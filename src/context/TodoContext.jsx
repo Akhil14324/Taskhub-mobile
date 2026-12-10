@@ -4,6 +4,8 @@ import { feedback } from '../utils/feedback';
 import { useAuth } from './AuthContext';
 import { useChat } from './ChatContext';
 import { showToast, emit, confirmDialog } from '../utils/events';
+import { on as onEvent } from '../utils/events';
+import { applyDepartment, DEPARTMENT_EVENT } from '../components/departments/assign';
 import { openNotificationTarget } from '../navigation/navigationRef';
 import { formatDue } from '../utils/dates';
 import {
@@ -176,6 +178,12 @@ export function TodoProvider({ children }) {
     });
     return () => { off?.(); clearTimeout(refetchTimer.current); clearTimeout(insightsTimer.current); };
   }, [user, subscribe, fetchTodos, fetchInsights, fetchDump]);
+
+  // A department changed on any screen shows in every list at once.
+  useEffect(() => onEvent(DEPARTMENT_EVENT, (change) => {
+    if (change.saving !== 'start' && !change.latest) return;
+    for (const set of [setTodos, setWatched, setDump]) set((prev) => applyDepartment(prev, change));
+  }), [setTodos]);
 
   const upsert = useCallback((todo) => {
     if (!todo) return;

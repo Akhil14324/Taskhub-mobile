@@ -77,7 +77,7 @@ const RECURRENCE_ORDER = [null, 'daily', 'weekdays', 'weekly', 'monthly'];
  *
  * It adds either a personal to-do or, when a business is chosen, work for that business: set directly
  * by someone who manages it, otherwise sent as a proposal for review.
- * `defaults` may carry due_date, list_id, section_id, parent_id (a sub-task), business_id, assign_to.
+ * `defaults` may carry due_date, list_id, section_id, parent_id (a sub-task), business_id, department_id, assign_to.
  */
 export default function QuickAddSheet({ visible, onClose, defaults = {}, initialText = '', origin = null, getOrigin, onMorphStart, onClosed }) {
   const colors = useColors();
@@ -137,7 +137,8 @@ export default function QuickAddSheet({ visible, onClose, defaults = {}, initial
   // Business & department: { business_id (label of a personal to-do), department_id }. A step follows its task.
   const { structure } = useStructure(visible && !isSubtask);
   const [place, setPlace] = useState({ business_id: null, department_id: null });
-  useEffect(() => { setPlace({ business_id: null, department_id: null }); }, [visible, businessId]);
+  // Added from inside a department: it starts there.
+  useEffect(() => { setPlace({ business_id: null, department_id: (businessId === defaults.business_id && defaults.department_id) || null }); }, [visible, businessId]);
   const placeFields = () => (isSubtask ? {} : {
     department_id: place.department_id || undefined,
     class_business_id: !businessId && place.business_id ? place.business_id : undefined,

@@ -1,5 +1,5 @@
 import { Tr } from '../kit';
-import { createContext, memo, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import MentionAddInput from './MentionAddInput';
 import { View, Text, TextInput, Pressable, ScrollView, ActivityIndicator } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -10,13 +10,18 @@ import {
   groupBlocks, statusBreakdown, numberSummary, formatNumber, paletteHex, canEditColumn, IN_CELL_KINDS, dateRange, itemWordOf,
 } from './model';
 import { mayEdit } from './CellEditorHost';
+import { LANE_FILTERS, departmentLaneFilters, laneFilterFields, laneFilterFn, laneFilterText, loadLaneFilters, saveLaneFilters } from './laneFilters';
 import Hint from './Hint';
+import { useAuth } from '../../context/AuthContext';
 import ProgressDot from '../ProgressDot';
 import { progressMapOf } from '../../utils/progress';
 import Popover, { anchorOf } from './Popover';
 import { formatDue } from '../../utils/dates';
 import { glass } from '../../theme/glass';
 import { confirmDialog, showToast } from '../../utils/events';
+import useColumnDrag from '../../hooks/useColumnDrag';
+import useReducedMotion from '../../hooks/useReducedMotion';
+import { NAME_KEY, COMMENTS_KEY, applyOrder, defaultKeys, placeKey } from '../../utils/columnOrder';
 
 export { anchorOf };
 
@@ -131,6 +136,7 @@ function ResizeGrip({ onResize, startWidth, height }) {
     <View
       ref={attach}
       accessibilityLabel="Drag to resize the column"
+      dataSet={{ colResize: '1' }}
       style={{ position: 'absolute', right: -4, top: 0, width: 9, height, cursor: 'col-resize', zIndex: 6, alignItems: 'center', touchAction: 'none' }}
     >
       <View style={{ width: 3, height: '60%', marginTop: '10%', borderRadius: 2, backgroundColor: 'transparent' }} dataSet={{ grip: '1' }} />
@@ -138,7 +144,23 @@ function ResizeGrip({ onResize, startWidth, height }) {
   );
 }
 
-function HeaderCell({ column, canManage, onMenu, width, sticky, onResize, onRename }) {
+/** Beside a heading the group is sorted by: which way, and its place when there are several. Opens the sort options. */
+function SortMark({ mark, title, onPress }) {
+  const colors = useColors();
+  return (
+    <Pressable
+      onPress={onPress} hitSlop={8}
+      accessibilityRole="button" accessibilityLabel={`${title} sorted: ${mark.label}${mark.level ? `, level ${mark.level}` : ''}`}
+      dataSet={{ tip: mark.label, sortMark: '1' }}
+      style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 1, paddingHorizontal: 3, paddingVertical: 2, marginRight: 4, borderRadius: radius.sm, backgroundColor: hovered ? colors.brand[100] : colors.brand[50] })}
+    >
+      <Ionicons name={mark.up ? 'arrow-up' : mark.down ? 'arrow-down' : 'swap-vertical'} size={12} color={BRAND} />
+      {!!mark.level && <Text style={{ fontSize: 10, fontWeight: '700', color: BRAND }}>{mark.level}</Text>}
+    </Pressable>
+  );
+}
+
+function HeaderCell({ column, canManage, onMenu, width, sticky, onResize, onRename, mark }) {
   const colors = useColors();
   const { headH } = useContext(Metrics);
   const hint = column.description || COLUMN_HINTS[column.kind];
@@ -148,7 +170,10 @@ function HeaderCell({ column, canManage, onMenu, width, sticky, onResize, onRena
   const [text, setText] = useState(column.title);
   const finish = (save) => { setEditing(false); const t = text.trim(); if (save && t && t !== column.title) onRename?.(column, t); else setText(column.title); };
   return (
-    <View style={[{ width, height: headH, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', borderRightWidth: 1, borderColor: colors.gray[200] }, sticky && { backgroundColor: colors.white }, sticky]}>
+    <View
+      dataSet={{ colKey: String(column.id), colSlot: String(column.id), colTitle: column.title }}
+      style={[{ width, height: headH, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', borderRightWidth: 1, borderColor: colors.gray[200], userSelect: 'none', WebkitTouchCallout: 'none', cursor: 'grab' }, sticky && { backgroundColor: colors.white }, sticky]}
+    >
       {editing ? (
         <TextInput
           autoFocus selectTextOnFocus value={text} onChangeText={setText} onBlur={() => finish(true)}
@@ -157,22 +182,21 @@ function HeaderCell({ column, canManage, onMenu, width, sticky, onResize, onRena
         />
       ) : (
       <Pressable
-        disabled={!canManage || column.pending}
+        disabled={column.pending}
         onPress={(e) => {
           // Double-click renames in place; a single click opens the menu a moment later (unless a second click comes).
           clearTimeout(clickTimer.current);
-          if ((e?.detail || e?.nativeEvent?.detail || 1) >= 2) { setText(column.title); setEditing(true); return; }
+          if (canManage && (e?.detail || e?.nativeEvent?.detail || 1) >= 2) { setText(column.title); setEditing(true); return; }
           const r = e?.currentTarget?.getBoundingClientRect?.();
           clickTimer.current = setTimeout(() => onMenu(r ? { currentTarget: { getBoundingClientRect: () => r } } : e, column), 230);
         }}
-        onLongPress={() => { clearTimeout(clickTimer.current); setText(column.title); setEditing(true); }}
-        delayLongPress={350}
         accessibilityLabel={`${column.title} column`}
-        style={({ hovered }) => ({ flexShrink: 1, height: headH, justifyContent: 'center', paddingHorizontal: spacing.sm, backgroundColor: hovered && canManage ? colors.gray[100] : 'transparent' })}
+        style={({ hovered }) => ({ flexShrink: 1, height: headH, justifyContent: 'center', paddingHorizontal: spacing.sm, backgroundColor: hovered ? colors.gray[100] : 'transparent', cursor: 'grab' })}
       >
         <Text numberOfLines={Math.round(headH / 20)} style={{ fontSize: 13, color: colors.gray[600], fontWeight: '500', textAlign: 'center' }}>{column.title}</Text>
       </Pressable>
       )}
+      {!!mark && <SortMark mark={mark} title={column.title} onPress={(e) => onMenu(e, column, true)} />}
       {!!hint && <Hint text={hint} size={14} style={{ marginRight: 6 }} />}
       {!!onResize && <ResizeGrip onResize={(w, final) => onResize(column, w, final)} startWidth={width} height={headH} />}
     </View>
@@ -197,11 +221,12 @@ function AddItemRow({ color, onAdd, word, width, indent = 0 }) {
   );
 }
 
-function SummaryRow({ items, columns, values, colors, nameWidth }) {
+function SummaryRow({ items, slots, values, colors }) {
   return (
     <View style={{ flexDirection: 'row', height: 30, alignItems: 'center' }}>
-      <View style={{ width: nameWidth, height: 30, position: 'sticky', left: 0, zIndex: 4, backgroundColor: colors.white }} />
-      {columns.map((c) => {
+      {slots.map(({ key, c, width, sticky }) => {
+        if (key === NAME_KEY) return <View key={key} dataSet={{ colSlot: key }} style={[{ width, height: 30, backgroundColor: colors.white }, sticky]} />;
+        if (!c) return <View key={key} dataSet={{ colSlot: key }} style={{ width }} />;
         let inner = null;
         if (c.kind === 'date' || c.kind === 'timeline') {
           const r = dateRange(items, c, values);
@@ -227,7 +252,7 @@ function SummaryRow({ items, columns, values, colors, nameWidth }) {
           const n = numberSummary(items, c, values);
           inner = n !== null ? <Text style={{ fontSize: 12, color: colors.gray[700], fontWeight: '600' }}>{formatNumber(n, c.settings || {})}</Text> : null;
         }
-        return <View key={c.id} style={{ width: c.width, paddingHorizontal: spacing.sm, alignItems: 'center' }}>{inner}</View>;
+        return <View key={key} dataSet={{ colSlot: key }} style={{ width: c.width, paddingHorizontal: spacing.sm, alignItems: 'center' }}>{inner}</View>;
       })}
     </View>
   );
@@ -243,7 +268,8 @@ export default function BoardTable({
   compact = false,
   board, items, people, collapsed, onToggleGroup, onOpenCell, onOpenName, onOpenItem, onToggleValue,
   onColumnMenu, onRenameColumn, onAddColumn, onGroupMenu, noGroupName, onAddItem, onAddGroup, addingGroup, focus, setFocus,
-  pinned = 0, headerHeight = 'single', itemHeight = 'normal', colorOf, editNameId, onEditNameDone, onRenameItem, onSetDone, onBulkDelete, onBulkDuplicate, onBulkCopy, onBulkMove, moveGroups, onResizeColumn, expandKey = '',
+  pinned = 0, headerHeight = 'single', itemHeight = 'normal', colorOf, editNameId, onEditNameDone, onRenameItem, onSetDone, onBulkDelete, onBulkDuplicate, onBulkCopy, onBulkMove, moveGroups, onResizeColumn, expandKey = '', order, onOrderChange,
+  sortMarks, ownSortGroups, onResetGroupSort,
 }) {
   const colors = useColors();
   const UPD = compact ? 36 : UPD_W; // the chat column is narrower on a phone
@@ -252,7 +278,13 @@ export default function BoardTable({
   const { columns: savedColumns, groups, values, access } = board;
   // Column widths: dragged live here, saved on the board's column for people who manage it (everyone's table follows).
   const [liveW, setLiveW] = useState({});
-  const columns = useMemo(() => (Object.keys(liveW).length ? savedColumns.map((c) => (liveW[c.id] ? { ...c, width: liveW[c.id] } : c)) : savedColumns), [savedColumns, liveW]);
+  // The columns left to right as this person arranged them ('name' and 'comments' are columns too).
+  const keys = useMemo(() => applyOrder(order, defaultKeys(savedColumns)), [order, savedColumns]);
+  const columns = useMemo(() => {
+    const at = new Map(keys.map((k, i) => [k, i]));
+    const sized = Object.keys(liveW).length ? savedColumns.map((c) => (liveW[c.id] ? { ...c, width: liveW[c.id] } : c)) : savedColumns;
+    return [...sized].sort((a, b) => at.get(String(a.id)) - at.get(String(b.id)));
+  }, [savedColumns, liveW, keys]);
   useEffect(() => { // once the saved width has arrived, stop overriding it
     setLiveW((cur) => { const keys = Object.keys(cur); if (!keys.length) return cur; const n = { ...cur }; let changed = false; savedColumns.forEach((c) => { if (n[c.id] === c.width) { delete n[c.id]; changed = true; } }); return changed ? n : cur; });
   }, [savedColumns]);
@@ -275,6 +307,17 @@ export default function BoardTable({
   const [nameEdit, setNameEdit] = useState(null);
   // Row selection (monday-style tick boxes) and the bulk bar that appears while anything is ticked.
   const [sel, setSel] = useState(() => new Set());
+  // Each group can have its own filter (Mine, Late, a department ...), kept on this device; the others stay as they were.
+  const { user: me } = useAuth();
+  const filterStoreKey = `taskhub:groupFilters:${board.board?.id}`;
+  const [groupFilters, setGroupFilters] = useState(() => loadLaneFilters(filterStoreKey)); // { [group id or 'none']: filter key }
+  const [groupFilterMenu, setGroupFilterMenu] = useState(null); // { anchor, group }
+  const setGroupFilter = (gid, key) => setGroupFilters((cur) => {
+    const next = { ...cur };
+    if (key === 'all') delete next[gid ?? 'none']; else next[gid ?? 'none'] = key;
+    saveLaneFilters(filterStoreKey, next);
+    return next;
+  });
   // Ctrl+C with rows ticked (and no text selected or being typed) copies them as cells for Excel.
   useEffect(() => {
     if (typeof document === 'undefined' || !sel.size || !onBulkCopy) return undefined;
@@ -310,7 +353,8 @@ export default function BoardTable({
     const down = (e) => {
       const row = e.target.closest?.('[data-drag-row]');
       // Typing in a name keeps the text cursor; anything else on the name block can start a drag.
-      if (row) row.draggable = !!dragMove.current && !e.target.closest('input, textarea');
+      // Under a finger a draggable row would turn a swipe into a move: touch uses the row menu's "Move to".
+      if (row) row.draggable = e.pointerType !== 'touch' && !!dragMove.current && !e.target.closest('input, textarea');
     };
     const start = (e) => {
       const row = e.target.closest?.('[data-drag-row]');
@@ -361,6 +405,10 @@ export default function BoardTable({
       root.removeEventListener('dragend', end);
     };
   }, []);
+  const rowMenu = (e, t) => {
+    if (typeof t.id !== 'number' || t.id < 0) return;
+    setCtx({ x: e?.nativeEvent?.pageX || 0, y: e?.nativeEvent?.pageY || 0, id: t.id, stage: 'menu' });
+  };
   const toggleSel = (ids, on) => setSel((cur) => { const n = new Set(cur); ids.forEach((id) => (on ? n.add(id) : n.delete(id))); return n; });
   useEffect(() => { // forget ticks for rows that are gone (deleted, filtered out)
     setSel((cur) => { const have = new Set(items.map((t) => t.id)); const n = new Set([...cur].filter((id) => have.has(id))); return n.size === cur.size ? cur : n; });
@@ -374,25 +422,66 @@ export default function BoardTable({
   const word = itemWordOf(board);
   const progressMap = useMemo(() => progressMapOf(board.items), [board.items]);
   // A column with a group_id belongs to that group only; the others are shown in every group.
-  // Each group lays out its own columns: { c, ci (index in the board's list, for keyboard moves), sticky }.
+  // Each group lays out its own slots left to right: { key, c, ci (index in `columns`, -1 = name), width, sticky, x }.
   const layoutOf = useMemo(() => {
     const cache = new Map();
+    const index = new Map(columns.map((c, ci) => [String(c.id), ci]));
     return (gid) => {
       const key = gid ?? 'none';
       if (cache.has(key)) return cache.get(key);
-      let x = NAME_BLOCK; let vi = 0;
+      // The task column and the first `pinned` columns stay put when scrolling sideways, stacked in their order.
+      let x = 0; let stuck = 0; let vi = 0;
       const list = [];
-      columns.forEach((c, ci) => {
-        if (c.group_id && c.group_id !== gid) return;
-        list.push({ c, ci, sticky: vi < pinned ? { position: 'sticky', left: x, zIndex: 3 } : null });
-        x += c.width; vi += 1;
+      keys.forEach((k) => {
+        let slot;
+        if (k === NAME_KEY) slot = { key: k, ci: -1, width: NAME_BLOCK, sticky: { position: 'sticky', left: stuck, zIndex: 4 } };
+        else if (k === COMMENTS_KEY) slot = { key: k, width: COMMENTS_W, sticky: null };
+        else {
+          const ci = index.get(k);
+          const c = columns[ci];
+          if (!c || (c.group_id && c.group_id !== gid)) return;
+          slot = { key: k, c, ci, width: c.width, sticky: vi < pinned ? { position: 'sticky', left: stuck, zIndex: 3 } : null };
+          vi += 1;
+        }
+        slot.x = x;
+        x += slot.width;
+        if (slot.sticky) stuck += slot.width;
+        list.push(slot);
       });
-      const out = { list, cols: list.map((e) => e.c), width: x + COMMENTS_W + ADD_W };
+      const out = { list, keys: list.map((e) => e.key), width: x + ADD_W };
       cache.set(key, out);
       return out;
     };
-  }, [columns, NAME_BLOCK, pinned]);
+  }, [columns, keys, NAME_BLOCK, pinned]);
   const tableWidth = nameW + UPD + columns.reduce((s, c) => s + c.width, 0) + COMMENTS_W + ADD_W;
+  useColumnDrag(tableRef, { onDrop: (key, target, after) => onOrderChange?.(placeKey(order || keys, key, target, after)), colors, accent: BRAND });
+  // When the order changes (a drag or the column menu), every cell slides from where it was to where it is now.
+  const reducedMotion = useReducedMotion();
+  const lastPlaces = useRef(null);
+  useLayoutEffect(() => {
+    const places = new Map([...(tableRef.current?.querySelectorAll?.('[data-col-group]') || [])].map((el) => {
+      const raw = el.dataset.colGroup;
+      const gid = groups.find((g) => String(g.id) === raw)?.id ?? (raw === 'none' ? null : raw);
+      return [raw, new Map(layoutOf(gid).list.map((e) => [e.key, e.x]))];
+    }));
+    const before = lastPlaces.current;
+    const signature = keys.join();
+    lastPlaces.current = { signature, places };
+    if (!before || before.signature === signature) return;
+    setFocus(null);
+    if (reducedMotion) return;
+    tableRef.current.querySelectorAll('[data-col-group]').forEach((box) => {
+      if (box.dataset.noSlide) { delete box.dataset.noSlide; return; } // a drag already slid this one into place
+      const was = before.places.get(box.dataset.colGroup);
+      const now = places.get(box.dataset.colGroup);
+      if (!was || !now) return;
+      box.querySelectorAll('[data-col-slot]').forEach((el) => {
+        const key = el.dataset.colSlot;
+        const dx = (was.get(key) ?? now.get(key)) - now.get(key);
+        if (dx) el.animate?.([{ transform: `translateX(${dx}px)` }, { transform: 'translateX(0)' }], { duration: 220, easing: 'cubic-bezier(0.2, 0, 0, 1)' });
+      });
+    });
+  });
   const [openParents, setOpenParents] = useState(() => new Set());
   // A "Finished" filter is about the sub-tasks, so they open by themselves each time it changes (and can be folded after).
   useEffect(() => {
@@ -403,7 +492,11 @@ export default function BoardTable({
   const limitOf = (gid) => shown.get(gid ?? 'none') || pageSize;
 
   // Groups as shown: the board's groups, plus "No group" when some items have none.
-  const blocks = useMemo(() => groupBlocks(groups, items, noGroupName), [groups, items, noGroupName]);
+  const blocks = useMemo(() => groupBlocks(groups, items, noGroupName).map((b) => {
+    const key = groupFilters[b.group.id ?? 'none'];
+    const keep = laneFilterFn(key, me?.id);
+    return keep ? { ...b, all: b.top.length, filter: key, every: b.top, top: b.top.filter(keep) } : b;
+  }), [groups, items, noGroupName, groupFilters, me?.id]);
 
   // Rows in reading order, for arrow-key moves.
   const rows = useMemo(() => {
@@ -431,13 +524,10 @@ export default function BoardTable({
       const colIdx = focus.col; // -1 = name
       const move = (dr, dc) => {
         const nr = Math.min(Math.max(rowIdx + dr, 0), r.length - 1);
-        // Skip columns that belong to another group than the row's.
-        const gid = r[nr]?.business_section_id ?? null;
-        const shows = (ci) => ci === -1 || (columns[ci] && (!columns[ci].group_id || columns[ci].group_id === gid));
-        let nc = Math.min(Math.max(colIdx + dc, -1), columns.length - 1);
-        const step = dc || 1;
-        while (!shows(nc) && nc > -1 && nc < columns.length - 1) nc += step;
-        if (!shows(nc)) nc = -1;
+        // Left and right follow the order on screen, among the columns the row's group shows.
+        const across = layoutOf(r[nr]?.business_section_id ?? null).list.filter((e) => e.key !== COMMENTS_KEY).map((e) => e.ci);
+        const at = across.indexOf(colIdx);
+        const nc = at < 0 ? -1 : across[Math.min(Math.max(at + dc, 0), across.length - 1)];
         if (r[nr]) setFocus({ itemId: r[nr].id, col: nc });
         e.preventDefault();
       };
@@ -462,7 +552,7 @@ export default function BoardTable({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [focus, columns, setFocus, onOpenCell, onOpenName, onOpenItem]);
+  }, [focus, columns, layoutOf, setFocus, onOpenCell, onOpenName, onOpenItem]);
 
   const toggleParent = (id) => setOpenParents((cur) => {
     const next = new Set(cur);
@@ -472,9 +562,9 @@ export default function BoardTable({
 
   // The sub-tasks of a task: their own small table under it (name, owner, status, date), with an add line.
   const subColumns = useMemo(() => {
-    const first = (pred) => columns.find(pred);
+    const first = (pred) => savedColumns.find(pred);
     return [first((c) => c.kind === 'person'), first((c) => c.kind === 'status'), first((c) => c.kind === 'date' || c.kind === 'timeline'), first((c) => c.kind === 'finished_date')].filter(Boolean);
-  }, [columns]);
+  }, [savedColumns]);
   // A task's steps are rows of the same table, indented inside the task: the name starts further right than the
   // task's own, and Owner / Status / Date sit under the same columns, so columns line up from top to bottom.
   const SUB_INDENT = compact ? 30 : 52;
@@ -491,7 +581,9 @@ export default function BoardTable({
     return (
       <View key={k.id}>
         <View style={{ flexDirection: 'row', height: subH, borderBottomWidth: 1, borderColor: colors.gray[200], backgroundColor: subBg }}>
-          <View style={[{ flexDirection: 'row', backgroundColor: subBg, height: subH }, stickyName]}>
+          {layoutOf(block.group.id).list.map(({ key, c, width, sticky }, at, all) => {
+            if (key === NAME_KEY) return (
+          <View key={key} dataSet={{ colSlot: key }} style={[{ flexDirection: 'row', backgroundColor: subBg, height: subH }, sticky]}>
             <View style={{ width: 6, backgroundColor: paletteHex(block.group.color), opacity: 0.55 }} />
             <View style={{ width: nameW - 6, height: subH, flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: left, paddingRight: spacing.sm, borderRightWidth: 1, borderColor: colors.gray[200] }}>
               <View pointerEvents="none" style={{ position: 'absolute', left: left - 18, top: 0, bottom: 0, width: 2, backgroundColor: colors.gray[300] }} />
@@ -513,7 +605,7 @@ export default function BoardTable({
                   style={{ flex: 1, height: subH - 8, paddingHorizontal: 6, fontSize: 13, color: colors.gray[900], backgroundColor: colors.white, borderWidth: 2, borderColor: BRAND, borderRadius: 2, outlineStyle: 'none' }}
                 />
               ) : (
-                <Pressable onPress={() => onOpenItem(k.id)} accessibilityLabel={`Open ${k.title}`} style={{ flex: 1, height: subH, justifyContent: 'center', cursor: 'pointer' }}>
+                <Pressable onPress={() => onOpenItem(k.id)} onLongPress={compact ? (e) => rowMenu(e, k) : undefined} delayLongPress={400} accessibilityLabel={`Open ${k.title}`} style={{ flex: 1, height: subH, justifyContent: 'center', cursor: 'pointer' }}>
                   <Text numberOfLines={1} style={{ fontSize: 12, color: k.is_done ? colors.gray[400] : colors.gray[800], textDecorationLine: k.is_done ? 'line-through' : 'none' }}><Tr>{k.title}</Tr></Text>
                 </Pressable>
               )}
@@ -540,14 +632,17 @@ export default function BoardTable({
               )}
             </Pressable>
           </View>
-          {layoutOf(block.group.id).list.map(({ c, sticky }) => (
-            <View key={c.id} style={[{ width: c.width, height: subH, overflow: 'hidden', borderRightWidth: 1, borderColor: colors.gray[200] }, sticky ? [sticky, { backgroundColor: subBg }] : null]}>
-              {subIds.has(c.id) ? (
-                <Cell item={k} column={c} values={values} people={people} width={c.width} focused={false}
-                  onOpen={(e, item, column) => onOpenCell(anchorOf(e), item, column)} onToggle={onToggleValue} />
-              ) : null}
-            </View>
-          ))}
+            );
+            if (!c) return <View key={key} dataSet={{ colSlot: key }} style={{ width, borderRightWidth: at < all.length - 1 ? 1 : 0, borderColor: colors.gray[200] }} />;
+            return (
+              <View key={key} dataSet={{ colSlot: key }} style={[{ width: c.width, height: subH, overflow: 'hidden', borderRightWidth: 1, borderColor: colors.gray[200] }, sticky ? [sticky, { backgroundColor: subBg }] : null]}>
+                {subIds.has(c.id) ? (
+                  <Cell item={k} column={c} values={values} people={people} width={c.width} focused={false}
+                    onOpen={(e, item, column) => onOpenCell(anchorOf(e), item, column)} onToggle={onToggleValue} />
+                ) : null}
+              </View>
+            );
+          })}
         </View>
         {open && own.length > 0 && renderSubRows(own, block, depth + 1)}
       </View>
@@ -587,7 +682,9 @@ export default function BoardTable({
     return (
       <View key={t.id}>
         <View style={{ flexDirection: 'row', height: rowH, borderBottomWidth: 1, borderColor: colors.gray[200], backgroundColor: colors.white, opacity: t.pending ? 0.55 : 1 }}>
-          <View style={[{ flexDirection: 'row', backgroundColor: colors.white, height: rowH }, stickyName]}>
+          {layoutOf(block.group.id).list.map(({ key, c, ci, sticky }) => {
+            if (key === NAME_KEY) return (
+          <View key={key} dataSet={{ colSlot: key }} style={[{ flexDirection: 'row', backgroundColor: colors.white, height: rowH }, sticky]}>
           <View style={{ width: 6, backgroundColor: paletteHex(rule || block.group.color) }} />
           <View
             dataSet={depth === 0 && typeof t.id === 'number' ? { cell: `${t.id}:-1`, dragRow: String(t.id) } : { cell: `${t.id}:-1` }}
@@ -615,6 +712,9 @@ export default function BoardTable({
             ) : (
               <Pressable
                 onPress={() => { setFocus({ itemId: t.id, col: -1 }); onOpenItem(t.id); }}
+                // Phones have no right click (and iPhone Safari sends none for a long press): hold a task for its menu.
+                onLongPress={compact ? (e) => rowMenu(e, t) : undefined}
+                delayLongPress={400}
                 accessibilityLabel={`Open ${t.title}`}
                 style={{ flex: 1, height: rowH, justifyContent: 'center', cursor: 'pointer' }}
               >
@@ -659,17 +759,19 @@ export default function BoardTable({
             )}
           </Pressable>
           </View>
-          {layoutOf(block.group.id).list.map(({ c, ci, sticky }) => (
-            <View key={c.id} dataSet={{ cell: `${t.id}:${ci}` }} style={sticky ? [sticky, { backgroundColor: colors.white, height: rowH }] : undefined}>
-              <Cell
-                item={t} column={c} values={values} people={people} width={c.width}
-                focused={focusedHere && focus.col === ci}
-                onOpen={(e, item, column) => { setFocus({ itemId: item.id, col: ci }); onOpenCell(anchorOf(e), item, column); }}
-                onToggle={onToggleValue}
-              />
-            </View>
-          ))}
-          <CommentsCell item={t} height={rowH} />
+            );
+            if (!c) return <View key={key} dataSet={{ colSlot: key }}><CommentsCell item={t} height={rowH} /></View>;
+            return (
+              <View key={key} dataSet={{ cell: `${t.id}:${ci}`, colSlot: key }} style={sticky ? [sticky, { backgroundColor: colors.white, height: rowH }] : undefined}>
+                <Cell
+                  item={t} column={c} values={values} people={people} width={c.width}
+                  focused={focusedHere && focus.col === ci}
+                  onOpen={(e, item, column) => { setFocus({ itemId: item.id, col: ci }); onOpenCell(anchorOf(e), item, column); }}
+                  onToggle={onToggleValue}
+                />
+              </View>
+            );
+          })}
           <View style={{ width: ADD_W }} />
         </View>
         {open && renderSubTasks(t, kids, block)}
@@ -687,8 +789,9 @@ export default function BoardTable({
       <View style={{ width: Math.max(tableWidth, 600), paddingBottom: 120, paddingTop: compact ? spacing.sm : 0 }}>
         {blocks.map((b) => {
           const isCollapsed = collapsed.has(b.group.id);
+          const marks = sortMarks ? sortMarks(b.group.id) : {};
           return (
-            <View key={b.group.id ?? 'none'} dataSet={{ dropGroup: typeof b.group.id === 'number' ? String(b.group.id) : 'none' }} style={{ marginBottom: compact ? spacing.lg : spacing.xl, width: layoutOf(b.group.id).width }}>
+            <View key={b.group.id ?? 'none'} dataSet={{ dropGroup: typeof b.group.id === 'number' ? String(b.group.id) : 'none', colGroup: String(b.group.id ?? 'none') }} style={{ marginBottom: compact ? spacing.lg : spacing.xl, width: layoutOf(b.group.id).width }}>
               {/* Sticky: scrolling the columns sideways leaves the group name where it is. */}
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6, paddingLeft: compact ? spacing.sm : 0, position: 'sticky', left: 0, alignSelf: 'flex-start', zIndex: 5 }}>
                 <Pressable onPress={() => onToggleGroup(b.group.id)} hitSlop={6} accessibilityLabel={isCollapsed ? 'Expand group' : 'Collapse group'}>
@@ -705,23 +808,63 @@ export default function BoardTable({
                 <Pressable disabled={!canAdd} onPress={(e) => onGroupMenu(anchorOf(e), b.group)}>
                   <Text style={{ fontSize: 17, fontWeight: '600', color: b.group.color === 'grey' ? colors.gray[600] : paletteHex(b.group.color) }}>{b.group.name}</Text>
                 </Pressable>
-                <Text style={{ fontSize: 13, color: colors.gray[500] }}>{b.top.length} {b.top.length === 1 ? word.toLowerCase() : plural(word.toLowerCase())}</Text>
+                <Text style={{ fontSize: 13, color: colors.gray[500] }}>{b.filter ? `${b.top.length} of ${b.all}` : b.top.length} {(b.filter ? b.all : b.top.length) === 1 ? word.toLowerCase() : plural(word.toLowerCase())}</Text>
+                <Pressable
+                  onPress={(e) => setGroupFilterMenu({ anchor: anchorOf(e), group: b.group, tasks: b.every || b.top })} hitSlop={6}
+                  accessibilityLabel={b.filter ? `Filter on ${b.group.name}: ${laneFilterText(b.filter)}` : `Filter ${b.group.name}`}
+                  style={b.filter ? { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, height: 24, borderRadius: 12, backgroundColor: colors.brand[50] } : { padding: 2 }}
+                >
+                  <Ionicons name={b.filter ? 'funnel' : 'funnel-outline'} size={15} color={b.filter ? colors.brand[700] : colors.gray[400]} />
+                  {!!b.filter && <Text style={{ fontSize: 12, color: colors.brand[700] }}>{laneFilterText(b.filter)}</Text>}
+                </Pressable>
+                {ownSortGroups?.has(String(b.group.id ?? 'none')) && (
+                  <Pressable onPress={() => onResetGroupSort(b.group.id)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Reset sorting of ${b.group.name}`} dataSet={{ tip: 'This group has its own sorting. Click to follow the board again.' }}
+                    style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 12, backgroundColor: hovered ? colors.brand[100] : colors.brand[50] })}>
+                    <Ionicons name="swap-vertical" size={12} color={BRAND} />
+                    <Text style={{ fontSize: 12, color: BRAND, fontWeight: '600' }}>Reset sorting</Text>
+                  </Pressable>
+                )}
               </View>
               {!isCollapsed && (
                 <View style={{ borderRadius: radius.md, borderWidth: 1, borderColor: colors.gray[200], overflow: 'clip', backgroundColor: colors.white }}>
                   {/* The header row stays at the top of the table while its group scrolls under it (every width). */}
-                  <View style={{ flexDirection: 'row', borderBottomWidth: 1, borderColor: colors.gray[200], position: 'sticky', top: 0, zIndex: 6, backgroundColor: colors.white }}>
-                    <View style={[{ flexDirection: 'row', backgroundColor: colors.white }, stickyName]}>
-                      <View style={{ width: 6, backgroundColor: paletteHex(b.group.color) }} />
-                      <View style={{ width: nameW - 6 + UPD, height: headH, alignItems: 'center', justifyContent: 'center', borderRightWidth: 1, borderColor: colors.gray[200] }}>
-                        <Text style={{ fontSize: 13, color: colors.gray[600], fontWeight: '500' }}>{word}</Text>
-                        <ResizeGrip onResize={(w, final) => resizeColumn('name', w, final)} startWidth={nameW} height={headH} />
-                      </View>
-                    </View>
-                    {layoutOf(b.group.id).list.map(({ c, sticky }) => <HeaderCell key={c.id} column={c} width={c.width} canManage={canManage} sticky={sticky} onResize={resizeColumn} onMenu={(e, col) => onColumnMenu(anchorOf(e), col)} onRename={onRenameColumn} />)}
-                    <View style={{ width: COMMENTS_W, height: headH, justifyContent: 'center', alignItems: 'center', borderRightWidth: 1, borderColor: colors.gray[200] }}>
-                      <Text style={{ fontSize: 13, color: colors.gray[600], fontWeight: '500' }}>Comments</Text>
-                    </View>
+                  <View dataSet={{ colRow: '1' }} style={{ flexDirection: 'row', borderBottomWidth: 1, borderColor: colors.gray[200], position: 'sticky', top: 0, zIndex: 6, backgroundColor: colors.white }}>
+                    {layoutOf(b.group.id).list.map(({ key, c, width, sticky }) => {
+                      const openMenu = (e, col, sortFirst) => onColumnMenu(anchorOf(e), col, layoutOf(b.group.id).keys, b.group.id, sortFirst);
+                      const mark = marks[c ? String(c.id) : key];
+                      if (c) return <HeaderCell key={key} column={c} width={c.width} canManage={canManage} sticky={sticky} onResize={resizeColumn} onMenu={openMenu} onRename={onRenameColumn} mark={mark} />;
+                      // The task and comments headings have no settings of their own: their menu only moves them.
+                      const title = key === NAME_KEY ? word : 'Comments';
+                      const fixed = { id: key, title, fixed: true };
+                      const label = (
+                        <View style={{ alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center' }}>
+                          <Pressable
+                            onPress={(e) => openMenu(e, fixed)}
+                            accessibilityLabel={`${title} column`}
+                            style={({ hovered }) => ({ flex: 1, minWidth: 0, height: headH - 1, justifyContent: 'center', alignItems: 'center', backgroundColor: hovered ? colors.gray[100] : 'transparent', cursor: 'grab' })}
+                          >
+                            <Text numberOfLines={1} style={{ fontSize: 13, color: colors.gray[600], fontWeight: '500' }}>{title}</Text>
+                          </Pressable>
+                          {!!mark && <SortMark mark={mark} title={title} onPress={(e) => openMenu(e, fixed, true)} />}
+                        </View>
+                      );
+                      if (key === NAME_KEY) {
+                        return (
+                          <View key={key} dataSet={{ colKey: key, colSlot: key, colTitle: title }} style={[{ flexDirection: 'row', backgroundColor: colors.white, userSelect: 'none', WebkitTouchCallout: 'none' }, sticky]}>
+                            <View style={{ width: 6, backgroundColor: paletteHex(b.group.color) }} />
+                            <View style={{ width: width - 6, height: headH, alignItems: 'center', justifyContent: 'center', borderRightWidth: 1, borderColor: colors.gray[200] }}>
+                              {label}
+                              <ResizeGrip onResize={(w, final) => resizeColumn('name', w, final)} startWidth={nameW} height={headH} />
+                            </View>
+                          </View>
+                        );
+                      }
+                      return (
+                        <View key={key} dataSet={{ colKey: key, colSlot: key, colTitle: title }} style={{ width, height: headH, justifyContent: 'center', alignItems: 'center', borderRightWidth: 1, borderColor: colors.gray[200], userSelect: 'none', WebkitTouchCallout: 'none' }}>
+                          {label}
+                        </View>
+                      );
+                    })}
                     <Pressable
                       disabled={!canManage}
                       onPress={(e) => onAddColumn(anchorOf(e), typeof b.group.id === 'number' ? b.group.id : null)}
@@ -740,8 +883,8 @@ export default function BoardTable({
                       <Text style={{ fontSize: 13, color: BRAND, fontWeight: '600' }}>Show {Math.min(pageSize, b.top.length - limitOf(b.group.id))} more of {b.top.length - limitOf(b.group.id)}</Text>
                     </Pressable>
                   )}
-                  {canAdd && <AddItemRow color={b.group.color} word={word} width={nameW + UPD} onAdd={(title) => onAddItem(title, b.group.id)} />}
-                  <SummaryRow items={b.top} columns={layoutOf(b.group.id).cols} values={values} colors={colors} nameWidth={nameW + UPD} />
+                  {canAdd && <AddItemRow color={b.group.color} word={word} width={nameW + UPD} onAdd={(title) => onAddItem(title, b.group.id, laneFilterFields(b.filter))} />}
+                  <SummaryRow items={b.top} slots={layoutOf(b.group.id).list} values={values} colors={colors} />
                 </View>
               )}
             </View>
@@ -757,7 +900,7 @@ export default function BoardTable({
       </View>
     </View>
     {sel.size > 0 && (
-      <View {...glass('capsule')} style={[{ position: 'fixed', bottom: 28, left: 0, right: 0, alignSelf: 'center', marginHorizontal: 'auto', width: 'fit-content', zIndex: 50, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.md, paddingVertical: 8, borderRadius: 999, backgroundColor: colors.white }, compact && { bottom: 16, maxWidth: '94%', flexWrap: 'wrap', justifyContent: 'center', gap: spacing.xs, borderRadius: radius.lg }]}>
+      <View {...glass('capsule')} style={[{ position: 'fixed', bottom: 28, left: 0, right: 0, alignSelf: 'center', marginHorizontal: 'auto', width: 'fit-content', zIndex: 50, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.md, paddingVertical: 8, borderRadius: 999, backgroundColor: colors.white }, compact && { position: 'absolute', bottom: 8, maxWidth: '94%', flexWrap: 'wrap', justifyContent: 'center', gap: spacing.xs, borderRadius: radius.lg }]}>
         <View style={{ minWidth: 26, height: 26, borderRadius: 13, backgroundColor: BRAND, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 }}>
           <Text style={{ color: '#fff', fontWeight: '700', fontSize: 13 }}>{sel.size}</Text>
         </View>
@@ -811,6 +954,21 @@ export default function BoardTable({
         <Pressable onPress={() => setSel(new Set())} accessibilityLabel="Clear selection" hitSlop={6}><Ionicons name="close" size={18} color={colors.gray[500]} /></Pressable>
       </View>
     )}
+    {groupFilterMenu && (
+      <Popover visible anchor={groupFilterMenu.anchor} onClose={() => setGroupFilterMenu(null)} width={250}>
+        <ScrollView style={{ maxHeight: 300 }}>
+          {[...LANE_FILTERS, ...departmentLaneFilters(groupFilterMenu.tasks)].map(([key, text]) => {
+            const on = (groupFilters[groupFilterMenu.group.id ?? 'none'] || 'all') === key;
+            return (
+              <Pressable key={key} onPress={() => { setGroupFilter(groupFilterMenu.group.id, key); setGroupFilterMenu(null); }} style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 10, paddingVertical: 9, borderRadius: radius.md, backgroundColor: hovered ? colors.gray[100] : 'transparent' })}>
+                <Ionicons name={on ? 'checkmark' : 'ellipse-outline'} size={16} color={colors.gray[700]} />
+                <Text style={{ fontSize: 14, color: colors.gray[900] }}>{text}</Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      </Popover>
+    )}
     {ctx && (() => {
       const t = items.find((x) => x.id === ctx.id);
       if (!t) return null;
@@ -837,6 +995,7 @@ export default function BoardTable({
               <Row icon="expand-outline" label={`Open ${word.toLowerCase()}`} onPress={() => { close(); onOpenItem(t.id); }} />
               <Row icon="chatbubble-ellipses-outline" label="Updates" onPress={() => { close(); onOpenItem(t.id, 'updates'); }} />
               {canAdd && <Row icon="git-network-outline" label="Add a sub-task" onPress={() => { close(); onOpenItem(t.id, 'subtasks'); }} />}
+              {compact && !t.parent_id && <Row icon="checkbox-outline" label="Select" onPress={() => { close(); toggleSel([t.id], !sel.has(t.id)); }} />}
               {mayEdit(t) && <Row icon={t.is_done ? 'ellipse-outline' : 'checkmark-circle-outline'} label={t.is_done ? 'Mark not done' : t.needs_review ? 'Submit for review' : 'Mark done'} onPress={() => { close(); onSetDone?.(t); }} />}
               {canAdd && !!onBulkDuplicate && !t.parent_id && <Row icon="copy-outline" label="Duplicate" onPress={() => { close(); onBulkDuplicate([t]); }} />}
               {!!onBulkMove && !t.parent_id && (moveGroups || []).length > 0 && <Row icon="arrow-forward-circle-outline" label="Move to" onPress={() => setCtx({ ...ctx, stage: 'move' })} />}
