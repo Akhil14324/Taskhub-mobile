@@ -74,6 +74,7 @@ export default function TeamMonitorScreen() {
   const [days, setDays] = useState(30);
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
+  const [denied, setDenied] = useState(false); // 401/403: the person may not see this, so retrying is pointless
   const [refreshing, setRefreshing] = useState(false);
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState({ cols: {} });
@@ -91,7 +92,7 @@ export default function TeamMonitorScreen() {
       setTasks(null);
       setError(null);
     } catch (err) {
-      setError(err.response?.data?.error || 'Could not load the team');
+      setError(err.response?.data?.error || 'Could not load the team'); setDenied([401, 403].includes(err.response?.status));
     }
   }, [days]);
   useFocusEffect(useCallback(() => { load(days); }, [load, days]));
@@ -263,7 +264,7 @@ export default function TeamMonitorScreen() {
         </View>
 
         {!data && !error && <SkeletonList count={5} type="notification" />}
-        {!!error && <EmptyHero icon="lock-closed" title="Could not load" message={error} onRetry={() => load(days)} />}
+        {!!error && <EmptyHero icon="lock-closed" title={denied ? "Not available" : "Could not load"} message={error} onRetry={denied ? undefined : () => load(days)} />}
 
         {team && (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, paddingHorizontal: desktop ? 0 : spacing.lg, marginTop: desktop ? spacing.sm : 0 }}>

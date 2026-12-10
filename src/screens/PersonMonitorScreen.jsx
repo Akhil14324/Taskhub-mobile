@@ -43,6 +43,7 @@ export default function PersonMonitorScreen() {
   const [days, setDays] = useState(route.params?.days || 30);
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
+  const [denied, setDenied] = useState(false); // 401/403: the person may not see this, so retrying is pointless
   const [refreshing, setRefreshing] = useState(false);
   const [tab, setTab] = useState('todos'); // todos | activity
   const [filters, setFilters] = useState(OPEN_ONLY);
@@ -55,7 +56,7 @@ export default function PersonMonitorScreen() {
       setData(res.data);
       setError(null);
     } catch (err) {
-      setError(err.response?.data?.error || 'Could not load this person');
+      setError(err.response?.data?.error || 'Could not load this person'); setDenied([401, 403].includes(err.response?.status));
     }
   }, [personId, days]);
 
@@ -135,7 +136,7 @@ export default function PersonMonitorScreen() {
         </View>
 
         {!data && !error && <SkeletonList count={4} type="notification" />}
-        {!!error && <EmptyHero icon="lock-closed" title="Could not load" message={error} onRetry={() => load(days)} />}
+        {!!error && <EmptyHero icon="lock-closed" title={denied ? "Not available" : "Could not load"} message={error} onRetry={denied ? undefined : () => load(days)} />}
 
         {stats && (
           <View {...glass('card')} style={styles.card}>

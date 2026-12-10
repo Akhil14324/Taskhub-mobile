@@ -42,7 +42,7 @@ function Tool({ icon, label, active, count, onPress, hint, caret }) {
 function Item({ icon, label, active, onPress, right, danger, disabled }) {
   const colors = useColors();
   return (
-    <Pressable disabled={disabled} onPress={onPress} style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 8, borderRadius: radius.md, opacity: disabled ? 0.5 : 1, backgroundColor: hovered ? colors.gray[100] : 'transparent' })}>
+    <Pressable hitSlop={4} disabled={disabled} onPress={onPress} style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 8, borderRadius: radius.md, opacity: disabled ? 0.5 : 1, backgroundColor: hovered ? colors.gray[100] : 'transparent' })}>
       {!!icon && <Ionicons name={icon} size={16} color={danger ? colors.red[600] : active ? BRAND : colors.gray[600]} />}
       <Text numberOfLines={1} style={{ flex: 1, fontSize: 14, color: danger ? colors.red[600] : colors.gray[900] }}>{label}</Text>
       {active ? <Ionicons name="checkmark" size={16} color={BRAND} /> : right}
@@ -53,7 +53,7 @@ function Item({ icon, label, active, onPress, right, danger, disabled }) {
 function Check({ on, onPress, label, sub, count, color, icon, indent = 0 }) {
   const colors = useColors();
   return (
-    <Pressable onPress={onPress} style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 5, paddingHorizontal: 6, marginLeft: indent, borderRadius: radius.sm, backgroundColor: hovered ? colors.gray[100] : 'transparent' })}>
+    <Pressable hitSlop={4} onPress={onPress} style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 5, paddingHorizontal: 6, marginLeft: indent, borderRadius: radius.sm, backgroundColor: hovered ? colors.gray[100] : 'transparent' })}>
       <View style={{ width: 16, height: 16, borderRadius: 3, borderWidth: 1.5, borderColor: on ? BRAND : colors.gray[400], backgroundColor: on ? BRAND : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
         {on && <Ionicons name="checkmark" size={12} color="#fff" />}
       </View>
@@ -73,7 +73,7 @@ export function Select({ value, options, onChange, placeholder = 'Choose', width
   const cur = options.find((o) => o.value === value);
   return (
     <View style={{ width, flex, zIndex: open ? 20 : 1 }}>
-      <Pressable onPress={() => setOpen((o) => !o)} style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderColor: open ? BRAND : colors.gray[300], borderRadius: radius.sm, paddingHorizontal: 8, height: 32, backgroundColor: hovered ? colors.gray[100] : 'transparent' })}>
+      <Pressable hitSlop={4} onPress={() => setOpen((o) => !o)} style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderColor: open ? BRAND : colors.gray[300], borderRadius: radius.sm, paddingHorizontal: 8, height: 32, backgroundColor: hovered ? colors.gray[100] : 'transparent' })}>
         <Text numberOfLines={1} style={{ flex: 1, fontSize: 13, color: cur ? colors.gray[900] : colors.gray[500] }}>{cur ? cur.label : placeholder}</Text>
         <Ionicons name="chevron-down" size={13} color={colors.gray[500]} />
       </Pressable>
@@ -81,7 +81,7 @@ export function Select({ value, options, onChange, placeholder = 'Choose', width
         <View style={{ position: 'absolute', top: 34, left: 0, right: 0, maxHeight: 220, borderWidth: 1, borderColor: colors.gray[300], borderRadius: radius.sm, backgroundColor: colors.white, zIndex: 30, elevation: 6, shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 8 }}>
           <ScrollView>
             {options.map((o) => (
-              <Pressable key={String(o.value)} onPress={() => { onChange(o.value); setOpen(false); }} style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 8, paddingVertical: 7, backgroundColor: o.value === value ? colors.brand[50] : hovered ? colors.gray[100] : 'transparent' })}>
+              <Pressable hitSlop={4} key={String(o.value)} onPress={() => { onChange(o.value); setOpen(false); }} style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 8, paddingVertical: 7, backgroundColor: o.value === value ? colors.brand[50] : hovered ? colors.gray[100] : 'transparent' })}>
                 {!!o.color && <View style={{ width: 10, height: 10, borderRadius: 2, backgroundColor: paletteHex(o.color) }} />}
                 <Text numberOfLines={1} style={{ flex: 1, fontSize: 13, color: colors.gray[900] }}>{o.label}</Text>
               </Pressable>
@@ -108,7 +108,7 @@ export function PanelHead({ title, hint, right }) {
 export function SmallBtn({ label, onPress, primary, disabled }) {
   const colors = useColors();
   return (
-    <Pressable disabled={disabled} onPress={onPress} style={({ hovered }) => ({ paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.sm, borderWidth: primary ? 0 : 1, borderColor: colors.gray[300], opacity: disabled ? 0.45 : 1, backgroundColor: primary ? BRAND : hovered ? colors.gray[100] : 'transparent' })}>
+    <Pressable hitSlop={4} disabled={disabled} onPress={onPress} style={({ hovered }) => ({ paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.sm, borderWidth: primary ? 0 : 1, borderColor: colors.gray[300], opacity: disabled ? 0.45 : 1, backgroundColor: primary ? BRAND : hovered ? colors.gray[100] : 'transparent' })}>
       <Text style={{ fontSize: 12, color: primary ? '#fff' : colors.gray[700] }}>{label}</Text>
     </Pressable>
   );
@@ -264,7 +264,7 @@ export default function BoardToolbar({
             {owners.filter((p) => p.name.toLowerCase().includes(personQ.trim().toLowerCase())).map((p) => {
               const on = (vs.people || []).includes(p.id);
               return (
-                <Pressable key={p.id} onPress={() => onChange({ people: on ? vs.people.filter((x) => x !== p.id) : [...(vs.people || []), p.id] })}
+                <Pressable hitSlop={4} key={p.id} onPress={() => onChange({ people: on ? vs.people.filter((x) => x !== p.id) : [...(vs.people || []), p.id] })}
                   style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 7, borderRadius: radius.md, backgroundColor: on ? colors.brand[50] : hovered ? colors.gray[100] : 'transparent' })}>
                   <Avatar name={p.name} uri={p.profile_picture} size={24} />
                   <Text numberOfLines={1} style={{ flex: 1, fontSize: 14, color: colors.gray[900] }}>{p.name}</Text>
@@ -287,7 +287,7 @@ export default function BoardToolbar({
             {[['to_me', 'Assigned to me', 'arrow-down-circle-outline'], ['by_me', 'Assigned by me', 'arrow-up-circle-outline'], ['declined', 'Declined', 'arrow-undo-outline']].map(([k, l, icon]) => {
               const on = filters.assign === k;
               return (
-                <Pressable key={k} onPress={() => { onChange({ filters: { ...filters, assign: on ? undefined : k } }); close(); }} accessibilityLabel={l}
+                <Pressable hitSlop={4} key={k} onPress={() => { onChange({ filters: { ...filters, assign: on ? undefined : k } }); close(); }} accessibilityLabel={l}
                   style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 42, paddingHorizontal: 10, borderRadius: radius.md, backgroundColor: on ? colors.brand[50] : hovered ? colors.gray[100] : 'transparent' })}>
                   <Ionicons name={icon} size={18} color={on ? BRAND : colors.gray[700]} />
                   <Text style={{ flex: 1, fontSize: 14, color: on ? BRAND : colors.gray[900], fontWeight: on ? '600' : '400' }}>{l}</Text>
@@ -308,7 +308,7 @@ export default function BoardToolbar({
             {FINISHED_RANGES.map(([k, l]) => {
               const on = filters.done === k;
               return (
-                <Pressable key={k} onPress={() => { onChange({ filters: { ...filters, done: on ? undefined : k } }); close(); }} accessibilityLabel={`Finished ${l}`}
+                <Pressable hitSlop={4} key={k} onPress={() => { onChange({ filters: { ...filters, done: on ? undefined : k } }); close(); }} accessibilityLabel={`Finished ${l}`}
                   style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 38, paddingHorizontal: 10, borderRadius: radius.md, backgroundColor: on ? colors.brand[50] : hovered ? colors.gray[100] : 'transparent' })}>
                   <Text style={{ flex: 1, fontSize: 14, color: on ? BRAND : colors.gray[900], fontWeight: on ? '600' : '400' }}>{l}</Text>
                   {on && <Ionicons name="checkmark" size={16} color={BRAND} />}
@@ -317,7 +317,7 @@ export default function BoardToolbar({
             })}
             <View style={{ height: 1, backgroundColor: colors.gray[200], marginVertical: 4 }} />
             {[['day', 'Pick a day'], ['from', 'Pick a range of days']].map(([step, l]) => (
-              <Pressable key={step} onPress={() => { setPop(null); setPickDay({ step }); }}
+              <Pressable hitSlop={4} key={step} onPress={() => { setPop(null); setPickDay({ step }); }}
                 style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 38, paddingHorizontal: 10, borderRadius: radius.md, backgroundColor: hovered ? colors.gray[100] : 'transparent' })}>
                 <Ionicons name="calendar-outline" size={16} color={colors.gray[700]} />
                 <Text style={{ flex: 1, fontSize: 14, color: colors.gray[900] }}>{l}</Text>
@@ -352,7 +352,7 @@ export default function BoardToolbar({
           />
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingHorizontal: 8, paddingBottom: 8 }}>
             {QUICK_FILTERS.map(([k, l]) => (
-              <Pressable key={k} onPress={() => onChange({ filters: { ...filters, [k]: !filters[k] } })} style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 14, borderWidth: 1, borderColor: filters[k] ? BRAND : colors.gray[300], backgroundColor: filters[k] ? colors.brand[50] : 'transparent' }}>
+              <Pressable hitSlop={4} key={k} onPress={() => onChange({ filters: { ...filters, [k]: !filters[k] } })} style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 14, borderWidth: 1, borderColor: filters[k] ? BRAND : colors.gray[300], backgroundColor: filters[k] ? colors.brand[50] : 'transparent' }}>
                 <Text style={{ fontSize: 12, color: filters[k] ? BRAND : colors.gray[700] }}>{l}</Text>
               </Pressable>
             ))}
@@ -456,7 +456,7 @@ export default function BoardToolbar({
               const opts = col ? filterOptions(top, col, data.values, people) : [];
               return (
                 <View key={r.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, zIndex: 50 - i }}>
-                  <Pressable onPress={() => setRules(rules.map((x) => (x.id === r.id ? { ...x, color: RULE_COLORS[(RULE_COLORS.indexOf(x.color) + 1) % RULE_COLORS.length] } : x)))} accessibilityLabel="Change colour" style={{ width: 26, height: 26, borderRadius: 6, backgroundColor: paletteHex(r.color), borderWidth: 1, borderColor: colors.gray[300] }} />
+                  <Pressable hitSlop={4} onPress={() => setRules(rules.map((x) => (x.id === r.id ? { ...x, color: RULE_COLORS[(RULE_COLORS.indexOf(x.color) + 1) % RULE_COLORS.length] } : x)))} accessibilityLabel="Change colour" style={{ width: 26, height: 26, borderRadius: 6, backgroundColor: paletteHex(r.color), borderWidth: 1, borderColor: colors.gray[300] }} />
                   <Text style={{ fontSize: 13, color: colors.gray[600] }}>Set when</Text>
                   <Select flex={1.2} placeholder="Column" value={r.column_id} options={data.columns.map((c) => ({ value: c.id, label: c.title }))} onChange={(v) => setRules(rules.map((x) => (x.id === r.id ? { ...x, column_id: v, value: null } : x)))} />
                   <Select flex={1} value={r.op} options={COLOR_OPS.map(([v, l]) => ({ value: v, label: l }))} onChange={(v) => setRules(rules.map((x) => (x.id === r.id ? { ...x, op: v } : x)))} />
@@ -465,7 +465,7 @@ export default function BoardToolbar({
                 </View>
               );
             })}
-            <Pressable onPress={() => setRules([...rules, { id: Math.random().toString(36).slice(2, 8), color: RULE_COLORS[rules.length % RULE_COLORS.length], column_id: data.columns.find((c) => c.kind === 'status')?.id || data.columns[0]?.id, op: 'is', value: null }])} style={{ alignSelf: 'flex-start', paddingVertical: 4 }}>
+            <Pressable hitSlop={4} onPress={() => setRules([...rules, { id: Math.random().toString(36).slice(2, 8), color: RULE_COLORS[rules.length % RULE_COLORS.length], column_id: data.columns.find((c) => c.kind === 'status')?.id || data.columns[0]?.id, op: 'is', value: null }])} style={{ alignSelf: 'flex-start', paddingVertical: 4 }}>
               <Text style={{ fontSize: 13, color: BRAND }}>+ New condition</Text>
             </Pressable>
           </View>

@@ -131,6 +131,7 @@ export default function StandupScreen({ embedded = false }) {
   const [feed, setFeed] = useState(null);
   const [feedDay, setFeedDay] = useState(null);
   const [error, setError] = useState(null);
+  const [denied, setDenied] = useState(false); // 401/403: the person may not see this, so retrying is pointless
   const [saving, setSaving] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -144,7 +145,7 @@ export default function StandupScreen({ embedded = false }) {
       setDirty(false);
       setError(null);
     } catch (err) {
-      setError(err.response?.data?.error || 'Could not load your stand-up');
+      setError(err.response?.data?.error || 'Could not load your stand-up'); setDenied([401, 403].includes(err.response?.status));
     }
   }, []);
 
@@ -154,7 +155,7 @@ export default function StandupScreen({ embedded = false }) {
       setFeed(res.data);
       setFeedDay(res.data.day);
     } catch (err) {
-      setError(err.response?.data?.error || 'Could not load the team stand-ups');
+      setError(err.response?.data?.error || 'Could not load the team stand-ups'); setDenied([401, 403].includes(err.response?.status));
     }
   }, []);
 
@@ -219,7 +220,7 @@ export default function StandupScreen({ embedded = false }) {
         keyboardShouldPersistTaps="handled"
         refreshControl={<BrandedRefresh refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await Promise.all([loadMine(), loadFeed(feedDay)]); setRefreshing(false); }} />}
       >
-        {!!error && <EmptyHero icon="alert-circle" title="Could not load" message={error} onRetry={() => { loadMine(); loadFeed(); }} />}
+        {!!error && <EmptyHero icon="alert-circle" title={denied ? "Not available" : "Could not load"} message={error} onRetry={denied ? undefined : () => { loadMine(); loadFeed(); }} />}
         {!today && !error && tab === 'mine' && <SkeletonList count={2} type="notification" />}
 
         {tab === 'mine' && today && (
