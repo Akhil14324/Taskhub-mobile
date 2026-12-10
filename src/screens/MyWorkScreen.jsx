@@ -1,3 +1,4 @@
+import BackTitle from '../components/BackTitle';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, Pressable, ScrollView, ActivityIndicator } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -118,7 +119,7 @@ export default function MyWorkScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.page, paddingTop: desktop ? 0 : insets.top }}>
       <View style={{ paddingHorizontal: desktop ? spacing.xl : spacing.md, paddingVertical: spacing.md }}>
-        <Text style={{ fontSize: desktop ? 26 : 22, fontWeight: '700', color: colors.gray[900] }}>My work</Text>
+        <BackTitle title="My work" style={{ fontSize: desktop ? 26 : 22, fontWeight: '700', color: colors.gray[900] }} />
         {data && <Text style={{ fontSize: 14, color: colors.gray[600] }}>{total ? `${total} thing${total === 1 ? '' : 's'} need you today` : 'Nothing needs you today'}</Text>}
       </View>
       {!data ? <ActivityIndicator color={BRAND} style={{ marginTop: spacing.xl }} /> : (

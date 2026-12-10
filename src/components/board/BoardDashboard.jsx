@@ -288,6 +288,8 @@ function KpiTile({ w, data, desktop, editing, controls, total, embedded }) {
 const SUGGESTIONS = ['Add a pie chart of tasks by person', 'Show what is overdue this week', 'Make it a weekly review dashboard'];
 
 export default function BoardDashboard({ board, people, meId, view, canSave, onSave, onOpenItem, desktop, charts = false, embedded = false, aiPath, initial }) {
+  // Phone: the suggestions float over the numbers, so they wait until the box is tapped.
+  const [askFocused, setAskFocused] = useState(false);
   const colors = useColors();
   const saved = view?.settings?.widgets;
   const [widgets, setWidgets] = useState(() => (saved ? cleanWidgets(saved, board) : initial || (charts ? generateCharts(board) : generateWidgets(board))));
@@ -434,14 +436,14 @@ export default function BoardDashboard({ board, people, meId, view, canSave, onS
 
       {board.ai_enabled && canSave && (
         <View style={embedded ? { paddingTop: spacing.sm, gap: 6, alignItems: 'center' } : { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: desktop ? spacing.xl : spacing.sm, paddingBottom: spacing.sm, paddingTop: 6, gap: 6, alignItems: 'center' }} pointerEvents="box-none">
-          {!request && !asking && !proposal && (
+          {(desktop || embedded || askFocused) && !request && !asking && !proposal && (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ width: '100%', maxWidth: 720, flexGrow: 0 }} contentContainerStyle={{ gap: 6, paddingHorizontal: 2 }}>
               {SUGGESTIONS.map((s) => <Pressable key={s} onPress={() => ask(s)} style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.gray[300] }}><Text style={{ fontSize: 12, color: colors.gray[700] }}>{s}</Text></Pressable>)}
             </ScrollView>
           )}
           <View style={{ width: '100%', maxWidth: 720, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.white, borderRadius: 24, borderWidth: 1, borderColor: colors.gray[300], paddingLeft: 14, paddingRight: 6, paddingVertical: 6, shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 3 } }}>
             <Ionicons name="sparkles" size={18} color={BRAND} />
-            <TextInput value={request} onChangeText={setRequest} onSubmitEditing={() => ask()} editable={!asking} placeholder="Ask AI to change this dashboard..." placeholderTextColor={colors.gray[400]} returnKeyType="send"
+            <TextInput value={request} onChangeText={setRequest} onSubmitEditing={() => ask()} editable={!asking} onFocus={() => setAskFocused(true)} onBlur={() => setTimeout(() => setAskFocused(false), 250)} placeholder="Ask AI to change this dashboard..." placeholderTextColor={colors.gray[400]} returnKeyType="send"
               style={{ flex: 1, fontSize: 15, color: colors.gray[900], paddingVertical: 8, outlineStyle: 'none' }} />
             <Pressable onPress={() => ask()} disabled={asking || !request.trim()} accessibilityLabel="Send" style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: request.trim() ? BRAND : colors.gray[200], alignItems: 'center', justifyContent: 'center' }}>
               {asking ? <ActivityIndicator size="small" color="#fff" /> : <Ionicons name="arrow-up" size={18} color={request.trim() ? '#fff' : colors.gray[500]} />}

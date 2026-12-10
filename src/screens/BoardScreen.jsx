@@ -521,7 +521,7 @@ export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, 
         ) : (
           // Every width gets the same table; phones and tablets scroll it sideways (compact).
           <BoardTable
-            compact={!desktop} expandKey={filters.done || filters.assign ? JSON.stringify([filters.done || null, filters.assign || null]) : ''}
+            compact={!desktop} foldDone={!desktop && !search && !filters.done} expandKey={filters.done || filters.assign ? JSON.stringify([filters.done || null, filters.assign || null]) : ''}
             board={shown.data} items={shown.items} people={people} collapsed={collapsed} onToggleGroup={toggleGroup}
             onOpenCell={openCell} onOpenName={openName} onOpenItem={openItem} onToggleValue={toggleValue}
             onColumnMenu={(anchor, column) => setMenu({ type: 'column', anchor, column })}

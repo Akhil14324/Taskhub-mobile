@@ -35,6 +35,7 @@ export default function DepartmentsScreen() {
   const [error, setError] = useState('');
   const [tab, setTab] = useState('overview');
   const [filters, setFilters] = useState(EMPTY_FILTERS);
+  const [showFilters, setShowFilters] = useState(false); // phones: the filter boxes wait behind a button
   const [selected, setSelected] = useState(new Set());
   const [moving, setMoving] = useState(null); // { task } or { many: true }
   const [busy, setBusy] = useState(false);
@@ -143,7 +144,12 @@ export default function DepartmentsScreen() {
               {businesses.map((b) => <Chip key={b.id} label={b.name} active={filters.business === String(b.id)} onPress={() => set('business')(String(b.id))} />)}
               {tasks.some((t) => !t.business_id) && <Chip label="No business" active={filters.business === 'none'} onPress={() => set('business')('none')} />}
             </View>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, alignItems: 'center' }}>
+            {!desktop && (
+              <View style={{ flexDirection: 'row' }}>
+                <Chip label={filtering ? `Filters (${plural(filtered.length, 'task')})` : 'Filters'} icon="options-outline" active={showFilters || filtering} onPress={() => setShowFilters((v) => !v)} />
+              </View>
+            )}
+            {(desktop || showFilters) && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, alignItems: 'center' }}>
               <Select grow={!desktop} label="Department" value={filters.department} options={departmentOptions(structure, filters.business)} onChange={set('department')} />
               <Select grow={!desktop} label="Assigned employee" value={filters.employee} options={employeeOptions(tasks)} onChange={set('employee')} />
               <Select grow={!desktop} label="Task status" value={filters.status} options={STATUS_OPTIONS} onChange={set('status')} />
@@ -151,7 +157,7 @@ export default function DepartmentsScreen() {
               <Select grow={!desktop} label="Due date" value={filters.due} options={DUE_OPTIONS} onChange={set('due')} />
               {filtering && <Button small label="Clear filters" icon="close" onPress={() => setFilters(EMPTY_FILTERS)} />}
               {filtering && <Text style={{ fontSize: 12, color: colors.gray[500] }}>{plural(filtered.length, 'task')} match</Text>}
-            </View>
+            </View>}
           </Card>
         )}
 
