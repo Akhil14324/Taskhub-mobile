@@ -13,6 +13,7 @@ import StepReview, { StepTag } from './StepReview';
 import AiTasksSheet from './AiTasksSheet';
 import useAi from '../../hooks/useAi';
 import api from '../../api/client';
+import { firstName } from '../../utils/names';
 
 const LEVEL = 20;
 
@@ -124,13 +125,13 @@ export default function SubtaskTree({ parent, onOpen }) {
             size={19}
           />
           <AnimatedPressable style={styles.rowBody} onPress={() => onOpen?.(t.id)}>
-            <Text style={[styles.title, t.is_done && styles.titleDone]} numberOfLines={2}>{t.title}</Text>
+            <Text style={[styles.title, t.is_done && styles.titleDone]}>{t.title}</Text>
             <View style={styles.meta}>
               {!!t.due_date && <DueChip date={t.due_date} time={t.due_time} done={t.is_done} compact />}
               {t.business_id && !!t.assignee_name && t.assignee_id !== parent.assignee_id && (
                 <View style={styles.assignee}>
                   <Avatar name={t.assignee_name} uri={t.assignee_picture} size={14} />
-                  <Text style={styles.metaText}>{t.assignee_name.split(' ')[0]}</Text>
+                  <Text style={styles.metaText}>{firstName(t.assignee_name)}</Text>
                 </View>
               )}
               {t.comment_count > 0 && (

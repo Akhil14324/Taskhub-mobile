@@ -1,4 +1,4 @@
-import { createNavigationContainerRef } from '@react-navigation/native';
+import { createNavigationContainerRef, StackActions } from '@react-navigation/native';
 import { emit } from '../utils/events';
 
 export const navigationRef = createNavigationContainerRef();
@@ -15,6 +15,34 @@ export function getCurrentRouteName() {
 
 export function getCurrentRoute() {
   return navigationRef.getCurrentRoute();
+}
+
+/**
+ * Go to one of the main tabs (Dashboard, BoardsTab, Todos, ChatList). From a pushed screen (Notes, Team monitor ...)
+ * a single navigate('Main', { screen }) pops back to the tab shell but resets it to the person's start tab, which
+ * is why clicking a module in the sidebar landed on the start page. So pop first, then pick the tab.
+ */
+export function openTab(name, params) {
+  if (!navigationRef.isReady()) return;
+  if (name === 'Dashboard') name = 'BoardsTab'; // Home is gone: old links and notifications land on Boards
+  const go = () => navigationRef.navigate('Main', { initial: false, screen: name, params });
+  if (navigationRef.getCurrentRoute() && navigationRef.getRootState()?.routes?.length > 1) {
+    // Pop to the tab shell and pick the tab in the same tick: container actions apply synchronously, so there is no
+    // timer for a quick second tap or a Back press to race against.
+    navigationRef.dispatch(StackActions.popToTop());
+    go();
+  } else go();
+}
+
+/** The Timebox: the tab of the person's board (last opened, else My to-dos), on `date` when given. */
+export function openTimebox(date) {
+  whenReady(() => openTab('BoardsTab', { view: 'timebox', date: date || undefined, ts: Date.now() }));
+}
+
+/** Run `fn` once the container is mounted. */
+export function whenReady(fn, attempts = 40) {
+  if (navigationRef.isReady()) { fn(); return; }
+  if (attempts > 0) setTimeout(() => whenReady(fn, attempts - 1), 150);
 }
 
 /** Navigate once the container is mounted (e.g. from a notification tap on cold start). */
@@ -43,13 +71,18 @@ export function openNotificationTarget(data = {}) {
     setTimeout(() => emit('alert:show', { todoId, title: data.title, message: data.body, alarm: true }), 1200);
   }
   // A batch of tasks from a meeting ("Akhil gave you 34 tasks") opens My work, not one task.
+  // A review notification opens that review's window on the Review page, or (inList) points it out in the list.
+  // `openTask` goes to the task itself instead, where its description and files can be changed.
+  if (data.screen === 'Review' && !(data.openTask && todoId)) {
+    const id = Number(data.reviewId);
+    return navigateWhenReady('Review', id ? (data.inList ? { focusId: id } : { reviewId: id }) : undefined);
+  }
   if (data.screen === 'MyWork') return navigateWhenReady('MyWork');
-  if (data.screen === 'Timebox' || data.type === 'timebox') return navigateWhenReady('Timebox', data.date ? { date: data.date } : undefined);
-  if (data.type === 'kudos' || data.type === 'daily_digest') return navigateWhenReady('Progress', { tab: 'today' });
-  if (data.type === 'goal_new') return navigateWhenReady('Progress', { tab: 'goals' });
-  if (data.standup || data.type === 'standup_posted' || data.type === 'standup_nudge') return navigateWhenReady('Progress', { tab: 'standup' });
+  if (data.screen === 'TaskPool') return navigateWhenReady('TaskPool');
+  if (data.screen === 'Meetings') return navigateWhenReady('Meetings');
+  if (data.screen === 'Timebox' || data.type === 'timebox') return openTimebox(data.date);
   if (data.type === 'weekly_recap') return navigateWhenReady('Recap');
-  if (todoId) return navigateWhenReady('Main', { screen: 'Todos', params: { highlightId: todoId } });
+  if (todoId) return whenReady(() => openTab('Todos', { highlightId: todoId }));
   if (data.type === 'user_joined') return navigateWhenReady('Organization');
   return navigateWhenReady('Notifications');
 }

@@ -10,6 +10,7 @@ import { spacing, radius, fontSize } from '../theme/theme';
 import AnimatedPressable from '../components/AnimatedPressable';
 import { showToast } from '../utils/events';
 import { glass } from '../theme/glass';
+import { firstName } from '../utils/names';
 
 const RULES = [
   { test: (p) => p.length >= 8, label: 'At least 8 characters' },
@@ -52,7 +53,7 @@ export default function ChangePasswordScreen() {
         <Animated.View entering={FadeInDown.duration(400)} style={styles.iconWrap}>
           <Ionicons name="key" size={34} color={colors.brand[600]} />
         </Animated.View>
-        <Text style={styles.title}>Welcome, {user?.name?.split(' ')[0]}!</Text>
+        <Text style={styles.title}>Welcome, {firstName(user?.name)}!</Text>
         <Text style={styles.subtitle}>
           You signed in with a temporary password. Choose your own to continue{user?.display_title ? ` as ${user.display_title}` : ''}.
         </Text>

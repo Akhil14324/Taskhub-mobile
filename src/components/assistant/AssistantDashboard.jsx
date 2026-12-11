@@ -10,6 +10,7 @@ import { PriorityFlag, ProgressRing } from '../kit';
 import { STATUS } from '../../utils/timeline';
 import { formatDue } from '../../utils/dates';
 import { showToast, confirmDialog } from '../../utils/events';
+import { firstName } from '../../utils/names';
 import api from '../../api/client';
 
 const greeting = () => {
@@ -171,7 +172,7 @@ export default function AssistantDashboard({ name, onOpen, onAsk, refreshKey = 0
   }
 
   const c = ov.counts;
-  const first = (name || ov.name || '').split(' ')[0];
+  const first = firstName(name || ov.name || '');
   const lineProps = { onOpen, styles, colors };
   const s = sug.data;
   const rep = report[period];

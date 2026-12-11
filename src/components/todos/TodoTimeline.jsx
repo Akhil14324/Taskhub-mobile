@@ -16,6 +16,7 @@ import { STATUS, BLOCKER_KINDS, formatSeconds, healthColor } from '../../utils/t
 import { timeAgo } from '../../utils/dates';
 import { showToast, confirmDialog } from '../../utils/events';
 import { glass } from '../../theme/glass';
+import { firstName } from '../../utils/names';
 
 const PROGRESS_STEPS = [0, 25, 50, 75, 100];
 
@@ -234,7 +235,7 @@ export function AssignSheet({ visible, todo, onClose }) {
     onClose();
     try {
       await assignTodoTo(todo.id, person.id);
-      showToast({ message: `${person.name.split(' ')[0]} is now accountable`, tone: 'success', icon: 'person-add' });
+      showToast({ message: `${firstName(person.name)} is now accountable`, tone: 'success', icon: 'person-add' });
     } catch (err) {
       showToast({ message: err.response?.data?.error || 'Could not assign', tone: 'error' });
     }

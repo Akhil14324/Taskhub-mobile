@@ -9,6 +9,7 @@ import AnimatedPressable from '../AnimatedPressable';
 import BottomSheet from '../BottomSheet';
 import { formatDue } from '../../utils/dates';
 import { showToast } from '../../utils/events';
+import { firstName } from '../../utils/names';
 
 /**
  * A list the AI proposed (tasks from a spoken message, action items from a meeting, steps for a to-do) that
@@ -109,7 +110,7 @@ export default function AiTasksSheet({ visible, onClose, title, load, parent = n
                   <TextInput value={t.title} onChangeText={(v) => edit(idx, { title: v })} style={[styles.input, !t.on && { opacity: 0.45 }]} multiline />
                   {!stepsOnly && (
                     <View style={styles.meta}>
-                      <View style={styles.tag}><Ionicons name="person-outline" size={11} color={colors.gray[600]} /><Text style={styles.tagText}>{t.assignee ? t.assignee.name.split(' ')[0] : 'Me'}</Text></View>
+                      <View style={styles.tag}><Ionicons name="person-outline" size={11} color={colors.gray[600]} /><Text style={styles.tagText}>{t.assignee ? firstName(t.assignee.name) : 'Me'}</Text></View>
                       {!!t.due_date && <View style={styles.tag}><Ionicons name="calendar-outline" size={11} color={colors.gray[600]} /><Text style={styles.tagText}>{formatDue(t.due_date)}{t.due_time ? ` ${t.due_time}` : ''}</Text></View>}
                     </View>
                   )}

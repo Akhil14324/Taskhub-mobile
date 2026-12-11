@@ -5,15 +5,22 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useColors } from '../../context/ThemeContext';
 import { spacing, radius, BRAND } from '../../theme/theme';
 import { statusLabelOf, paletteHex, paletteInk } from './model';
+import { LANE_FILTERS, laneFilterFn, laneFilterText, loadLaneFilters, saveLaneFilters } from './laneFilters';
+import { useAuth } from '../../context/AuthContext';
 import { makeDraggable } from '../../hooks/useWebReorder';
 import { mayEdit } from './CellEditorHost';
 import Popover, { anchorOf } from './Popover';
 import { PaletteGrid, CellView } from './Cells';
 import { showToast, confirmDialog } from '../../utils/events';
 import api from '../../api/client';
-import { Avatar } from '../kit';
+import { Avatar, Tr } from '../kit';
 
 const DROP_OUTLINE = '2px dashed #D4621A';
+
+// Only the filters that mean something for the column: a Done column has no late or open tasks, and the others have
+// no finished ones, so "Not done" in Not started (or "Late" in Done) would only ever show everything or nothing.
+const laneFilterKeys = (label) => (label.maps_to === 'done' ? ['all', 'mine', 'recent'] : ['all', 'mine', 'late', 'week']);
+const storeKey = (boardId) => `taskhub:kanbanLaneFilters:${boardId}`;
 
 function IconBtn({ icon, label, onPress, active, count }) {
   const colors = useColors();
@@ -71,7 +78,7 @@ function KanbanCard({ item, board, people, statusCol, lanes, actions, onOpenItem
             />
           ) : (
             <Pressable onPress={() => (editable ? setEditing(true) : onOpenItem(item.id))} style={{ flex: 1, cursor: editable ? 'text' : 'pointer' }}>
-              <Text style={{ fontSize: 14, color: item.is_done ? colors.gray[400] : colors.gray[900], textDecorationLine: item.is_done ? 'line-through' : 'none' }}>{item.title}</Text>
+              <Text style={{ fontSize: 14, color: item.is_done ? colors.gray[400] : colors.gray[900], textDecorationLine: item.is_done ? 'line-through' : 'none' }}><Tr>{item.title}</Tr></Text>
             </Pressable>
           )}
           <IconBtn icon="expand-outline" label={`Open ${item.title}`} onPress={() => onOpenItem(item.id)} />
@@ -93,7 +100,7 @@ function KanbanCard({ item, board, people, statusCol, lanes, actions, onOpenItem
                 <Ionicons name={s.is_done ? 'checkmark-circle' : 'ellipse-outline'} size={16} color={s.is_done ? colors.green[600] : colors.gray[400]} />
               </Pressable>
               <Pressable onPress={() => onOpenItem(s.id)} style={{ flex: 1 }}>
-                <Text numberOfLines={1} style={{ fontSize: 13, color: s.is_done ? colors.gray[400] : colors.gray[800], textDecorationLine: s.is_done ? 'line-through' : 'none' }}>{s.title}</Text>
+                <Text numberOfLines={1} style={{ fontSize: 13, color: s.is_done ? colors.gray[400] : colors.gray[800], textDecorationLine: s.is_done ? 'line-through' : 'none' }}><Tr>{s.title}</Tr></Text>
               </Pressable>
             </View>
           ))}
@@ -154,12 +161,25 @@ export default function BoardKanban({ board, items, people, onOpenItem, onMove, 
   const [renaming, setRenaming] = useState(null); // label id
   const [laneMenu, setLaneMenu] = useState(null); // { anchor, label, stage }
   const [adding, setAdding] = useState(null); // label id whose add line is focused
+  const { user } = useAuth();
+  const [laneFilters, setLaneFilters] = useState(() => loadLaneFilters(storeKey(board.id))); // { [label id]: filter key }
+  const [filterMenu, setFilterMenu] = useState(null); // { anchor, label }
+  const setLaneFilter = (labelId, key) => setLaneFilters((cur) => {
+    const next = { ...cur };
+    if (key === 'all') delete next[labelId]; else next[labelId] = key;
+    saveLaneFilters(storeKey(board.id), next);
+    return next;
+  });
   const statusCol = board.columns.find((c) => c.system_key === 'status') || board.columns.find((c) => c.kind === 'status');
   const lanes = useMemo(() => {
     if (!statusCol) return [];
     const top = items.filter((t) => !t.parent_id);
-    return (statusCol.labels || []).map((l) => ({ label: l, items: top.filter((t) => statusLabelOf(t, statusCol, board.values)?.id === l.id) }));
-  }, [items, statusCol, board.values]);
+    return (statusCol.labels || []).map((l) => {
+      const inColumn = top.filter((t) => statusLabelOf(t, statusCol, board.values)?.id === l.id);
+      const keep = laneFilterFn(laneFilters[l.id], user?.id);
+      return { label: l, items: keep ? inColumn.filter(keep) : inColumn, all: inColumn.length, filter: keep ? laneFilters[l.id] : null };
+    });
+  }, [items, statusCol, board.values, laneFilters, user?.id]);
   const subsOf = useMemo(() => {
     const m = new Map();
     for (const t of board.items) if (t.parent_id) { if (!m.has(t.parent_id)) m.set(t.parent_id, []); m.get(t.parent_id).push(t); }
@@ -287,12 +307,12 @@ export default function BoardKanban({ board, items, people, onOpenItem, onMove, 
           </View>
         </View>
       )}
-      <ScrollView horizontal contentContainerStyle={{ padding: phone ? spacing.sm : spacing.md, gap: phone ? spacing.sm : spacing.md, alignItems: 'flex-start' }} style={{ flex: 1 }} snapToInterval={phone ? laneW + spacing.sm : undefined} decelerationRate={phone ? 'fast' : undefined}>
-        {lanes.map(({ label, items: laneItems }) => (
+      <ScrollView horizontal contentContainerStyle={{ padding: phone ? spacing.sm : spacing.md, gap: phone ? spacing.sm : spacing.md, alignItems: 'stretch', minHeight: '100%' }} style={{ flex: 1 }} snapToInterval={phone ? laneW + spacing.sm : undefined} decelerationRate={phone ? 'fast' : undefined}>
+        {lanes.map(({ label, items: laneItems, all, filter }) => (
           <View
             key={label.id}
             dataSet={{ boardCol: String(label.id) }}
-            style={{ width: laneW, backgroundColor: colors.gray[100], borderRadius: radius.md, overflow: 'hidden', maxHeight: '100%' }}
+            style={{ width: laneW, backgroundColor: colors.gray[100], borderRadius: radius.md, overflow: 'hidden' }}
           >
             <View
               ref={canManage ? makeDraggable : undefined} dataSet={{ laneHandle: String(label.id) }}
@@ -310,14 +330,22 @@ export default function BoardKanban({ board, items, people, onOpenItem, onMove, 
                   <Text numberOfLines={1} style={{ color: paletteInk(label.color), fontWeight: '600', fontSize: 14 }}>{label.label}</Text>
                 </Pressable>
               )}
-              <Text style={{ color: paletteInk(label.color), fontSize: 13 }}>{laneItems.length}</Text>
+              <Text style={{ color: paletteInk(label.color), fontSize: 13 }}>{filter ? `${laneItems.length} of ${all}` : laneItems.length}</Text>
               <View style={{ flex: 1 }} />
+              <Pressable
+                onPress={(e) => setFilterMenu({ anchor: anchorOf(e), label })} hitSlop={6}
+                accessibilityLabel={filter ? `Filter on ${label.label}: ${laneFilterText(filter)}` : `Filter ${label.label}`}
+                style={filter ? { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 7, height: 22, borderRadius: 11, backgroundColor: 'rgba(255,255,255,0.85)' } : undefined}
+              >
+                <Ionicons name={filter ? 'funnel' : 'funnel-outline'} size={15} color={filter ? '#1f1f1f' : paletteInk(label.color)} />
+                {!!filter && <Text numberOfLines={1} style={{ fontSize: 12, color: '#1f1f1f', maxWidth: 90 }}>{laneFilterText(filter)}</Text>}
+              </Pressable>
               {canManage && (
                 <Pressable onPress={(e) => setLaneMenu({ anchor: anchorOf(e), label, stage: 'main' })} hitSlop={6} accessibilityLabel="Column menu"><Ionicons name="ellipsis-horizontal" size={16} color={paletteInk(label.color)} /></Pressable>
               )}
               {canAdd && <Pressable onPress={() => setAdding(label.id)} hitSlop={6} accessibilityLabel={`Add a task to ${label.label}`}><Ionicons name="add" size={18} color={paletteInk(label.color)} /></Pressable>}
             </View>
-            <ScrollView style={{ maxHeight: phone ? 520 : 640 }} nestedScrollEnabled contentContainerStyle={{ gap: spacing.sm, padding: spacing.sm, minHeight: 80 }}>
+            <ScrollView style={{ flex: 1, minHeight: 0 }} nestedScrollEnabled contentContainerStyle={{ gap: spacing.sm, padding: spacing.sm, minHeight: 80 }}>
               {laneItems.map((t) => (
                 <View key={t.id} ref={mayEdit(t, statusCol) ? makeDraggable : undefined} dataSet={{ boardCard: String(t.id) }}>
                   <KanbanCard
@@ -332,6 +360,14 @@ export default function BoardKanban({ board, items, people, onOpenItem, onMove, 
           </View>
         ))}
       </ScrollView>
+      {filterMenu && (
+        <Popover visible anchor={filterMenu.anchor} onClose={() => setFilterMenu(null)} width={250}>
+          {LANE_FILTERS.filter(([key]) => laneFilterKeys(filterMenu.label).includes(key)).map(([key, text]) => (
+            <MenuItem key={key} icon={(laneFilters[filterMenu.label.id] || 'all') === key ? 'checkmark' : 'ellipse-outline'} label={text}
+              onPress={() => { setLaneFilter(filterMenu.label.id, key); setFilterMenu(null); }} />
+          ))}
+        </Popover>
+      )}
       {laneMenu && (
         <Popover visible anchor={laneMenu.anchor} onClose={() => setLaneMenu(null)} width={240}>
           {laneMenu.stage === 'color' ? (

@@ -14,7 +14,7 @@ import { confirmDialog, showToast } from '../../utils/events';
 const COMMON = ['status', 'person', 'date', 'timeline', 'text', 'numbers', 'dropdown', 'tags', 'checkbox', 'long_text',
   'formula', 'board_relation', 'mirror', 'files', 'vote', 'ai', 'link', 'email', 'phone', 'rating', 'progress', 'color',
   'location', 'country', 'hour', 'week', 'world_clock'];
-const BUILT_IN = ['priority', 'deadline', 'timeline', 'estimate', 'labels', 'created', 'updated', 'item_id', 'dependency', 'sprint', 'points', 'item_type'];
+const BUILT_IN = ['priority', 'deadline', 'timeline', 'estimate', 'labels', 'entered', 'finished', 'assigned_by', 'created', 'updated', 'item_id', 'dependency', 'sprint', 'points', 'item_type'];
 
 function MenuRow({ icon, label, onPress, danger, sub }) {
   const colors = useColors();
@@ -343,7 +343,7 @@ export function GroupMenu({ anchor, group, canManage, onRename, onColor, onArchi
       {stage === 'menu' && (
         <View>
           <MenuRow icon="create-outline" label="Rename group" onPress={() => setStage('rename')} />
-          <MenuRow icon="color-palette-outline" label="Change colour" onPress={() => setStage('color')} />
+          {onColor && <MenuRow icon="color-palette-outline" label="Change colour" onPress={() => setStage('color')} />}
           {onDuplicate && <MenuRow icon="copy-outline" label="Duplicate group" sub="with its open items" onPress={() => { onClose(); onDuplicate(); }} />}
           {canManage && (
             <MenuRow
@@ -380,7 +380,7 @@ const COPY_ITEMS = [['none', 'Only the structure'], ['open', 'With open items'],
  * The board's own menu (F-BRD-05, F-TPL-02, F-IMP-01, F-EXP-01): automate, duplicate, save as a template,
  * import, export, archive. Duplicating and saving a template never change the board itself.
  */
-export function BoardMoreMenu({ anchor, data, onClose, onAutomate, onImport, onExport, onDuplicated, onArchive }) {
+export function BoardMoreMenu({ anchor, data, onClose, onMeetings, onAutomate, onImport, onExport, onDuplicated, onArchive, onDelete, onClassic }) {
   const colors = useColors();
   const [stage, setStage] = useState('menu');
   const [withItems, setWithItems] = useState('none');
@@ -440,6 +440,8 @@ export function BoardMoreMenu({ anchor, data, onClose, onAutomate, onImport, onE
       {stage === 'menu' && (
         <View>
           <MenuRow icon="flash-outline" label="Automate" onPress={() => { onClose(); onAutomate(); }} />
+          {!!onMeetings && <MenuRow icon="videocam-outline" label="Meetings" onPress={() => { onClose(); onMeetings(); }} />}
+          {!!onClassic && <MenuRow icon="checkbox-outline" label={b.business_id ? 'Sprints, time and reports' : 'Today, Upcoming and lists'} onPress={() => { onClose(); onClassic(); }} />}
           <MenuRow icon="copy-outline" label="Duplicate board" onPress={() => setStage('duplicate')} />
           <MenuRow icon="albums-outline" label="Save as a template" onPress={() => setStage('template')} />
           {data.access.add && <MenuRow icon="cloud-upload-outline" label="Import from Excel (paste or file)" onPress={() => { onClose(); onImport(); }} />}
@@ -452,6 +454,17 @@ export function BoardMoreMenu({ anchor, data, onClose, onAutomate, onImport, onE
                 onClose();
                 const ok = await confirmDialog({ title: `Archive "${b.name}"?`, message: 'The board is hidden from the list. Its items stay, nothing is deleted, and it can be brought back.', confirmLabel: 'Archive' });
                 if (ok) onArchive();
+              }}
+            />
+          )}
+          {!!onDelete && b.kind !== 'my_todos' && (
+            <MenuRow
+              icon="trash-outline"
+              label="Delete board for good"
+              onPress={async () => {
+                onClose();
+                const ok = await confirmDialog({ title: `Delete "${b.name}"?`, message: 'The board and every task on it are deleted. This is for the super admin only. The rows are kept in the deleted-rows archive, but the board is gone from the app.', confirmLabel: 'Delete board', destructive: true });
+                if (ok) onDelete();
               }}
             />
           )}

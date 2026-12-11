@@ -55,7 +55,7 @@ export default function ForgotPassword() {
           <Text style={styles.sub}>Enter your username and choose a new password. You do not need the old one.</Text>
           {!!error && <ErrorBanner message={error} />}
           <Input label="Username" value={username} onChangeText={setUsername} placeholder="Your username" autoCapitalize="none" />
-          <Input label="New password" value={password} onChangeText={setPassword} placeholder="At least 8 characters, upper, lower and a number" secureTextEntry />
+          <Input label="New password" value={password} onChangeText={setPassword} placeholder="8+ characters: A-Z, a-z, 0-9" secureTextEntry />
           <Input label="Confirm new password" value={confirm} onChangeText={setConfirm} placeholder="Repeat the new password" secureTextEntry />
           <PrimaryButton onPress={submit} loading={loading}>{loading ? 'Saving...' : 'Reset password'}</PrimaryButton>
         </View>

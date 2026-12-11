@@ -7,7 +7,7 @@ import { useAuth } from '../context/AuthContext';
 import { useTodos } from '../context/TodoContext';
 import { spacing, radius, fontSize } from '../theme/theme';
 import { glass } from '../theme/glass';
-import { navigationRef, openNotificationTarget } from '../navigation/navigationRef';
+import { navigationRef, openNotificationTarget, openTab, openTimebox } from '../navigation/navigationRef';
 import { openQuickAdd, openTemplates, openShortcuts } from '../utils/events';
 import { formatDue } from '../utils/dates';
 import useBackClose from '../hooks/useBackClose';
@@ -15,7 +15,7 @@ import api from '../api/client';
 
 const go = (name, params) => {
   if (!navigationRef.isReady()) return;
-  if (['Dashboard', 'Todos', 'ChatList'].includes(name)) navigationRef.navigate('Main', { screen: name, params });
+  if (['Dashboard', 'Todos', 'ChatList', 'BoardsTab'].includes(name)) openTab(name, params);
   else navigationRef.navigate(name, params);
 };
 
@@ -67,16 +67,15 @@ export default function CommandPalette({ visible, onClose }) {
     { id: 'theme', group: 'Actions', icon: theme === 'dark' ? 'sunny-outline' : 'moon-outline', label: theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode', run: toggleTheme },
     { id: 'mywork', group: 'Go to', icon: 'briefcase-outline', label: 'My work: overdue, today and waiting on you', run: () => go('MyWork') },
     { id: 'assistant', group: 'Go to', icon: 'sparkles-outline', label: 'AI Assistant: your overview, suggestions, reports and chat', run: () => go('Assistant') },
-    { id: 'timebox', group: 'Go to', icon: 'hourglass-outline', label: 'Timebox: plan the day in half hours, send it at night', hint: hint('nav.timebox'), run: () => go('Timebox') },
-    { id: 'boards', group: 'Go to', icon: 'grid-outline', label: 'Boards: every board you can open', run: () => go('Boards') },
+    { id: 'timebox', group: 'Go to', icon: 'hourglass-outline', label: 'Timebox: plan the day in half hours, send it at night', hint: hint('nav.timebox'), run: () => openTimebox() },
+    { id: 'boards', group: 'Go to', icon: 'grid-outline', label: 'Boards: every board you can open', run: () => go('BoardsTab') },
+    { id: 'departments', group: 'Go to', icon: 'git-branch-outline', label: 'Departments: business and department overview', run: () => go('Departments') },
+    { id: 'googlemeet', group: 'Go to', icon: 'videocam-outline', label: 'Meetings: Google Meet', run: () => go('Meetings') },
     { id: 'dump', group: 'Go to', icon: 'archive-outline', label: 'Dump: everything you sent out of your lists', run: () => go('Dump') },
     { id: 'dump-all', group: 'Actions', icon: 'archive', label: 'Dump everything', run: () => dumpEverything() },
     { id: 'recycle', group: 'Go to', icon: 'trash-outline', label: 'Recycle bin: bring back a deleted to-do', run: () => go('RecycleBin') },
     { id: 'meetings', group: 'Go to', icon: 'document-text-outline', label: 'Notes: notepad and meetings', run: () => go('MeetingNotes') },
-    { id: 'progress', group: 'Go to', icon: 'sunny-outline', label: 'Progress: today, stand-up, wins, goals', hint: hint('nav.progress'), run: () => go('Progress') },
     { id: 'recap', group: 'Go to', icon: 'stats-chart-outline', label: 'Week in review', run: () => go('Recap') },
-    { id: 'home', group: 'Go to', icon: 'home-outline', label: 'Home', hint: hint('nav.home'), run: () => go('Dashboard') },
-    { id: 'todos', group: 'Go to', icon: 'checkbox-outline', label: 'To-do and business tasks', hint: hint('nav.todos'), run: () => go('Todos') },
     { id: 'chat', group: 'Go to', icon: 'chatbubble-outline', label: 'Chat', hint: hint('nav.chat'), run: () => go('ChatList') },
     ...(user?.can_monitor ? [{ id: 'monitor', group: 'Go to', icon: 'speedometer-outline', label: 'Team monitor', hint: hint('nav.monitor'), run: () => go('TeamMonitor') }] : []),
     { id: 'notifications', group: 'Go to', icon: 'notifications-outline', label: 'Notifications', hint: hint('nav.notifications'), run: () => go('Notifications') },
@@ -106,13 +105,13 @@ export default function CommandPalette({ visible, onClose }) {
     const fresh = found.q === query.trim();
     const boards = fresh ? found.boards.map((b) => ({
       id: `board-${b.id}`, group: 'Boards', icon: 'grid-outline', label: b.name, detail: b.business_name || (b.scope === 'personal' ? 'Mine' : ''),
-      run: () => go('Board', { id: b.id }),
+      run: () => go('BoardsTab', { id: b.id }),
     })) : [];
     const shown = new Set(tasks.map((x) => x.id));
     const more = fresh ? found.items.filter((t) => !shown.has(`todo-${t.id}`)).slice(0, 8).map((t) => ({
       id: `todo-${t.id}`, group: 'Found in notes and comments', icon: t.is_done ? 'checkmark-circle' : 'search-outline', label: t.title,
       detail: [t.business_name, t.assignee_name, t.due_date ? `due ${formatDue(t.due_date)}` : null].filter(Boolean).join(' · '),
-      run: () => (t.board_id ? go('Board', { id: t.board_id }) : openNotificationTarget({ todoId: t.id })),
+      run: () => (t.board_id ? go('BoardsTab', { id: t.board_id }) : openNotificationTarget({ todoId: t.id })),
     })) : [];
     const add = [{ id: 'add-typed', group: 'Actions', icon: 'add', label: `Add "${query.trim()}" as a to-do`, run: () => openQuickAdd({ text: query.trim() }) }];
     return [...cmds, ...boards, ...tasks, ...more, ...add];

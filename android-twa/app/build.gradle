@@ -1,0 +1,58 @@
+plugins {
+    id 'com.android.application'
+}
+
+// The website the app opens, and the address inside it to start on.
+def appHost = 'vgrand-task-hub.vercel.app'
+def startPath = '/'
+
+// Set by the GitHub workflow when the signing secrets exist. Without them only a debug build is made.
+def keystorePath = System.getenv('ANDROID_KEYSTORE_FILE')
+def buildNumber = (System.getenv('VERSION_CODE') ?: '1') as Integer
+
+android {
+    namespace 'com.vgrand.taskhub'
+    compileSdk 36
+
+    defaultConfig {
+        // The Play Store name of the app; it cannot change once uploaded. (The namespace above is only the code's package.)
+        applicationId 'com.vgrand.taskhubapp'
+        minSdk 24 // Android 7: the least androidbrowserhelper supports
+        targetSdk 36
+        versionCode buildNumber
+        versionName "1.0.${buildNumber}"
+
+        resValue 'string', 'launch_url', "https://${appHost}${startPath}"
+        resValue 'string', 'host_name', appHost
+        // "This app belongs to this website." The website answers in /.well-known/assetlinks.json.
+        resValue 'string', 'asset_statements',
+                "[{\\\"relation\\\":[\\\"delegate_permission/common.handle_all_urls\\\"],\\\"target\\\":{\\\"namespace\\\":\\\"web\\\",\\\"site\\\":\\\"https://${appHost}\\\"}}]"
+    }
+
+    signingConfigs {
+        if (keystorePath) {
+            release {
+                storeFile file(keystorePath)
+                storeType 'PKCS12'
+                storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+                keyAlias 'taskhub'
+                keyPassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (keystorePath) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.7.4'
+    // Reminders at a place: Android watches the spot while the app is closed.
+    implementation 'com.google.android.gms:play-services-location:21.3.0'
+}

@@ -1,6 +1,6 @@
 import axios from 'axios';
 import * as SecureStore from '../utils/secureStorage';
-import { showToast } from '../utils/events';
+import { showToast, emit } from '../utils/events';
 import { API_URL } from '../config';
 import { busyStart, busyEnd } from '../utils/busy';
 
@@ -12,6 +12,22 @@ const api = axios.create({
   baseURL: API_URL,
   timeout: 20000,
 });
+
+
+/**
+ * One 401 is not proof that the sign-in is over (a request that raced a token renewal, a hiccup behind the
+ * proxy). Ask the server about the session itself before signing the person out and wiping their screen.
+ * Only a clear "401 for the session" counts; a network failure or any other answer keeps them signed in.
+ */
+async function sessionIsDead(token) {
+  if (!token) return true;
+  try {
+    await axios.get(`${API_URL}/auth/me`, { headers: { Authorization: `Bearer ${token}` }, timeout: 10000 });
+    return false;
+  } catch (e) {
+    return e.response?.status === 401;
+  }
+}
 
 /** A request counts as "busy" for the loading bar until it finally settles (retries do not count twice). */
 function settle(config) {
@@ -30,6 +46,7 @@ api.interceptors.request.use(async (config) => {
     const token = await SecureStore.getItemAsync('token');
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
+      config.__token = token;
     }
   } catch (e) {
     // ignore
@@ -43,10 +60,18 @@ api.interceptors.response.use(
     return response;
   },
   async (error) => {
-    if (error.response?.status === 401) {
+    // A 401 about a password (a wrong current password, a failed sign-in) says nothing about the session.
+    if (error.response?.status === 401 && !/password/i.test(error.response.data?.error || '')) {
       try {
-        await SecureStore.deleteItemAsync('token');
-        await SecureStore.deleteItemAsync('user');
+        // Only drop the session if the rejected request used the token that is still stored. A slow request
+        // sent with the OLD token (or with none) must not wipe the one saved by a login that happened meanwhile.
+        const current = await SecureStore.getItemAsync('token');
+        if ((current || null) === (error.config?.__token || null) && (await sessionIsDead(current))) {
+          await SecureStore.deleteItemAsync('token');
+          await SecureStore.deleteItemAsync('user');
+          // Tell the app at once, or it stays on its screens with nothing able to load (blank pages).
+          emit('auth:expired');
+        }
       } catch (e) {
         // ignore
       }

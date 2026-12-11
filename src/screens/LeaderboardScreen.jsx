@@ -13,6 +13,7 @@ import { BrandedRefresh } from '../components/BrandedRefreshControl';
 import { SkeletonList } from '../components/Skeleton';
 import { Avatar, Chip, EmptyHero } from '../components/kit';
 import { formatSeconds } from '../utils/timeline';
+import { firstName } from '../utils/names';
 
 const PERIODS = [
   { key: 'week', label: 'This week' },
@@ -44,6 +45,7 @@ export default function LeaderboardScreen() {
   const [businessId, setBusinessId] = useState(null);
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
+  const [denied, setDenied] = useState(false); // 401/403: the person may not see this, so retrying is pointless
   const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async (p = period, b = businessId) => {
@@ -52,7 +54,7 @@ export default function LeaderboardScreen() {
       setData(res.data);
       setError(null);
     } catch (err) {
-      setError(err.response?.data?.error || 'Could not load the leaderboard');
+      setError(err.response?.data?.error || 'Could not load the leaderboard'); setDenied([401, 403].includes(err.response?.status));
     }
   }, [period, businessId]);
 
@@ -87,7 +89,7 @@ export default function LeaderboardScreen() {
         )}
 
         {!data && !error && <SkeletonList count={5} type="notification" />}
-        {!!error && <EmptyHero icon="lock-closed" title="Not available" message={error} />}
+        {!!error && <EmptyHero icon="lock-closed" title={denied ? "Not available" : "Could not load"} message={error} onRetry={denied ? undefined : () => load()} />}
 
         {!!data && (
           <View {...glass('card')} style={styles.totals}>
@@ -104,7 +106,7 @@ export default function LeaderboardScreen() {
               <View key={p.id} {...glass('card')} style={[styles.podiumCard, p.rank === 1 && styles.podiumFirst]}>
                 <View style={styles.medal}><Text style={styles.medalText}>{p.rank}</Text></View>
                 <Avatar name={p.name} uri={p.profile_picture} size={p.rank === 1 ? 54 : 44} />
-                <Text style={styles.podiumName} numberOfLines={1}>{p.is_me ? 'You' : p.name.split(' ')[0]}</Text>
+                <Text style={styles.podiumName} numberOfLines={1}>{p.is_me ? 'You' : firstName(p.name)}</Text>
                 <Text style={styles.podiumCount}>{p.completed}</Text>
                 <Text style={styles.podiumLabel}>finished</Text>
               </View>
@@ -116,7 +118,7 @@ export default function LeaderboardScreen() {
           <View key={p.id} {...glass('card')} style={[styles.row, p.is_me && styles.rowMe]}>
             <Text style={styles.rank}>{p.completed > 0 ? p.rank : '-'}</Text>
             <Avatar name={p.name} uri={p.profile_picture} size={38} />
-            <View style={{ flex: 1, gap: 5 }}>
+            <View style={styles.who}>
               <Text style={styles.name} numberOfLines={1}>{p.name}{p.is_me ? ' (you)' : ''}</Text>
               <View style={styles.barTrack}><View style={[styles.barFill, { width: `${Math.max(p.completed ? 4 : 0, Math.round((p.completed / best) * 100))}%` }]} /></View>
             </View>
@@ -146,7 +148,7 @@ const createStyles = (colors) => StyleSheet.create({
   subtitle: { fontSize: fontSize.sm, color: colors.gray[500], marginTop: 2 },
   chips: { paddingHorizontal: spacing.lg, gap: spacing.sm, paddingVertical: spacing.xs },
   totals: { flexDirection: 'row', justifyContent: 'space-around', marginHorizontal: spacing.lg, marginTop: spacing.md, padding: spacing.md, borderRadius: radius.xl, backgroundColor: colors.white },
-  podium: { flexDirection: 'row', gap: spacing.sm, marginHorizontal: spacing.lg, marginTop: spacing.md, alignItems: 'flex-end' },
+  podium: { flexDirection: 'row', justifyContent: 'center', gap: spacing.sm, marginHorizontal: spacing.lg, marginTop: spacing.md, alignItems: 'flex-end' },
   podiumCard: { flex: 1, maxWidth: 240, alignItems: 'center', gap: 3, paddingVertical: spacing.md, borderRadius: radius.xl, backgroundColor: colors.white },
   podiumFirst: { paddingVertical: spacing.lg },
   medal: { width: 22, height: 22, borderRadius: 11, backgroundColor: colors.brand[600], alignItems: 'center', justifyContent: 'center' },
@@ -154,12 +156,13 @@ const createStyles = (colors) => StyleSheet.create({
   podiumName: { fontSize: fontSize.sm, fontWeight: '700', color: colors.gray[900], maxWidth: 100 },
   podiumCount: { fontSize: fontSize.xl, fontWeight: '800', color: colors.brand[700] },
   podiumLabel: { fontSize: 10, color: colors.gray[500] },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginHorizontal: spacing.lg, marginTop: spacing.sm, padding: spacing.md, borderRadius: radius.xl, backgroundColor: colors.white },
+  who: { flexGrow: 1, flexShrink: 1, flexBasis: 160, gap: 5 }, // on a phone the numbers drop under the name
+  row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.md, marginHorizontal: spacing.lg, marginTop: spacing.sm, padding: spacing.md, borderRadius: radius.xl, backgroundColor: colors.white },
   rowMe: { borderWidth: 1.5, borderColor: colors.brand[400] },
   rank: { width: 22, textAlign: 'center', fontSize: fontSize.md, fontWeight: '800', color: colors.gray[500] },
   name: { fontSize: fontSize.base, fontWeight: '700', color: colors.gray[900] },
   barTrack: { height: 6, borderRadius: 3, backgroundColor: colors.gray[200], overflow: 'hidden' },
   barFill: { height: 6, borderRadius: 3, backgroundColor: colors.brand[600] },
-  metrics: { flexDirection: 'row', gap: spacing.xs },
+  metrics: { flexDirection: 'row', gap: spacing.xs, marginLeft: 'auto' },
   foot: { fontSize: 12, color: colors.gray[500], marginHorizontal: spacing.lg, marginTop: spacing.lg, lineHeight: 18 },
 });

@@ -11,6 +11,7 @@ import { Chip, accent } from '../kit';
 import { showToast, showDialog } from '../../utils/events';
 import { invalidateDirectory } from '../../hooks/useDirectory';
 import { glass } from '../../theme/glass';
+import { firstName } from '../../utils/names';
 
 /**
  * Portal editor for one person (Chairman / Chief of Staff only).
@@ -82,7 +83,7 @@ export default function PersonEditorSheet({ visible, onClose, person, businesses
         onClose();
         const pw = res.data.temp_password;
         showDialog({
-          title: `${res.data.person.name.split(' ')[0]} is in`,
+          title: `${firstName(res.data.person.name)} is in`,
           message: `Share these sign-in details:\n\nUsername: ${res.data.person.username}\nTemporary password: ${pw}\n\nThey'll be asked to set their own password on first login.`,
           buttons: [
             { text: 'Copy details', onPress: () => Clipboard.setStringAsync(`TaskHub login\nUsername: ${res.data.person.username}\nPassword: ${pw}`).then(() => showToast({ message: 'Copied', tone: 'success' })) },
@@ -106,7 +107,7 @@ export default function PersonEditorSheet({ visible, onClose, person, businesses
   return (
     <BottomSheet visible={visible} onClose={onClose} maxHeight={800} avoidKeyboard>
       <ScrollView style={{ flexShrink: 1 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-        <Text style={styles.heading}>{creating ? 'Add a person' : `Edit ${person.name.split(' ')[0]}`}</Text>
+        <Text style={styles.heading}>{creating ? 'Add a person' : `Edit ${firstName(person.name)}`}</Text>
         <Text style={styles.sub}>{creating ? 'Creates their account and places them in the organisation.' : `@${person.username}`}</Text>
 
         <Field label="Full name">

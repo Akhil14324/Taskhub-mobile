@@ -10,6 +10,7 @@ import AnimatedPressable from '../AnimatedPressable';
 import VoiceLive from '../VoiceLive';
 import useVoiceInput from '../../hooks/useVoiceInput';
 import { showToast, confirmDialog } from '../../utils/events';
+import { firstName } from '../../utils/names';
 import api from '../../api/client';
 
 /** Suggested questions: each one maps to a tool the assistant has, so they all answer from real data. */
@@ -168,7 +169,7 @@ const AssistantChat = forwardRef(function AssistantChat({ enabled, bottomInset =
     if (!v) window.speechSynthesis?.cancel?.();
   };
 
-  const first = (user?.name || '').split(' ')[0];
+  const first = firstName(user?.name || '');
   return (
     <View style={styles.wrap}>
       <View style={styles.head}>

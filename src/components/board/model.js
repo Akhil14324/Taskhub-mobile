@@ -3,7 +3,9 @@
 
 import { PALETTE } from '../../theme/theme';
 import { isDarkMode } from '../kit';
-import { todayYmd, addDays, parseYmd } from '../../utils/dates';
+import { todayYmd, addDays, parseYmd, toYmd } from '../../utils/dates';
+import { isSharedTodo } from '../../utils/todoMeta';
+import { ownerIds } from '../../utils/owners';
 
 export const STATUS_KEYS = ['todo', 'in_progress', 'blocked', 'in_review', 'on_hold', 'done'];
 
@@ -24,6 +26,9 @@ export const SYSTEM_FIELDS = {
   item_id: 'id',
   created: 'created_at',
   updated: 'updated_at',
+  entered: 'created_at',
+  finished: 'done_at',
+  assigned_by: 'assigned_by_id',
 };
 
 /** Built-in columns people can edit straight in the cell (the rest show, and change in the item window). */
@@ -79,18 +84,30 @@ export function dateRange(items, column, values) {
 export function statusLabelOf(item, column, values) {
   const labels = column.labels || [];
   if (column.system_key === 'status') {
-    return labels.find((l) => l.maps_to === item.status) || { label: STATUS_FALLBACK[item.status] || item.status, color: 'grey', maps_to: item.status };
+    const found = labels.find((l) => l.maps_to === item.status) || { label: STATUS_FALLBACK[item.status] || item.status, color: 'grey', maps_to: item.status };
+    // Work a reviewer sent back says so until it is picked up.
+    if (!item.is_done && item.rework_state === 'required') return { ...found, label: 'Rework required' };
+    if (!item.is_done && item.rework_state === 'rescheduled') return { ...found, label: 'Rescheduled' };
+    // Submitted work that must be approved reads "Pending review", whatever the board calls its review stage.
+    return item.needs_review && item.status === 'in_review' ? { ...found, label: 'Pending review' } : found;
   }
   const v = values?.[item.id]?.[column.id];
   return v ? labels.find((l) => l.id === v.label_id) || null : null;
 }
 
+const PRIORITY_NAMES = { 1: 'Critical', 2: 'High', 3: 'Medium', 4: 'Low' };
+
 const STATUS_FALLBACK = {
-  todo: 'Not started', in_progress: 'Working on it', blocked: 'Stuck', in_review: 'In review', on_hold: 'On hold', done: 'Done',
+  todo: 'Not started', in_progress: 'Working on it', blocked: 'Stuck', in_review: 'Pending review', on_hold: 'On hold', done: 'Done',
 };
 
 /** The stored value behind a cell: a to-do field for built-in columns, item_values for custom ones. */
 export function cellValue(item, column, values) {
+  if (column.system_key === 'dependency') {
+    // Tasks it waits for, then the people it waits for (a person has no task id; `person` marks them).
+    const list = [...(item.depends_on || []), ...(item.waiting_on || []).map((w) => ({ id: `w${w.id}`, title: w.name || 'Someone', person: true }))];
+    return list.length ? list : null;
+  }
   if (column.system_key) {
     const field = SYSTEM_FIELDS[column.system_key];
     if (Array.isArray(field)) return field.map((f) => item[f] ?? null);
@@ -99,6 +116,37 @@ export function cellValue(item, column, values) {
   return values?.[item.id]?.[column.id] ?? null;
 }
 
+/** The day (YYYY-MM-DD, the viewer's own calendar) a task was entered, from its created_at. It never changes. */
+export const enteredAt = (item) => item?.created_at || item?.updated_at || null; // no creation stamp: the next one we have
+export const enteredDay = (item) => (enteredAt(item) ? toYmd(new Date(enteredAt(item))) : null);
+
+/** The day (viewer's own calendar) a finished task was finished, from done_at; null while it is open. */
+export const finishedDay = (item) => (item?.is_done && item.done_at ? toYmd(new Date(item.done_at)) : null);
+export function finishedTime(item) {
+  return item?.done_at ? new Date(item.done_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).toLowerCase() : '';
+}
+
+/** "3:42 pm" in the viewer's own time. */
+export function enteredTime(item) {
+  const at = enteredAt(item);
+  return at ? new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).toLowerCase() : '';
+}
+
+/** "Mon 24 Nov" (with the year when it is not this year): an absolute day, so a record never reads "Yesterday". */
+export function enteredLabel(ymd) {
+  const d = parseYmd(ymd);
+  if (!d) return '';
+  const sameYear = d.getFullYear() === new Date().getFullYear();
+  return d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }) });
+}
+
+/** Who the Owner column shows: everyone on a shared to-do (several people, nobody singled out), else the one accountable. */
+export function ownerIdsOf(item) {
+  if (isSharedTodo(item)) return (item.members || []).map((m) => m.id);
+  return ownerIds(item);
+}
+const personName = (id, item, people) => people.find((p) => p.id === id)?.name || (item.members || []).find((m) => m.id === id)?.name || (id === item.assignee_id ? item.assignee_name : '');
+
 /** Plain text of a cell, for search, sorting and the phone cards. */
 export function cellText(item, column, values, people = []) {
   const v = cellValue(item, column, values);
@@ -106,8 +154,8 @@ export function cellText(item, column, values, people = []) {
   switch (column.kind) {
     case 'status': return statusLabelOf(item, column, values)?.label || '';
     case 'person': {
-      const ids = column.system_key ? [v] : v;
-      return (ids || []).map((id) => people.find((p) => p.id === id)?.name || (id === item.assignee_id ? item.assignee_name : '')).filter(Boolean).join(', ');
+      const ids = column.system_key ? ownerIdsOf(item) : v;
+      return (ids || []).map((id) => personName(id, item, people)).filter(Boolean).join(', ');
     }
     case 'date': return column.system_key ? v : v.date + (v.time ? ` ${v.time}` : '');
     case 'timeline': return column.system_key ? (v[0] || v[1] ? `${v[0] || '?'} – ${v[1] || '?'}` : '') : `${v.start} – ${v.end}`;
@@ -117,6 +165,9 @@ export function cellText(item, column, values, people = []) {
     case 'location': return v.address || '';
     case 'checkbox': return v ? 'Yes' : '';
     case 'priority': return v ? `P${v}` : '';
+    case 'assigned_by': return item.assigned_by_name || '';
+    case 'finished_date': { const d = finishedDay(item); return d ? `${d} ${new Date(item.done_at).toTimeString().slice(0, 5)}` : ''; }
+    case 'entered_date': { const d = enteredDay(item); return d ? `${d} ${new Date(enteredAt(item)).toTimeString().slice(0, 5)}` : ''; }
     case 'dependency': return (v || []).map((d) => d.title).join(', ');
     default: return typeof v === 'object' ? JSON.stringify(v) : String(v);
   }
@@ -137,13 +188,13 @@ export function itemsInGroup(items, groupId) {
  * The blocks a board shows: one per group, plus "No group" first for items with no group or whose group was
  * archived (an archived group hides itself, never its items).
  */
-export function groupBlocks(groups, items) {
+export function groupBlocks(groups, items, looseName = 'No group') {
   const ids = new Set(groups.map((g) => g.id));
   const homeless = items.map((t) => (!t.parent_id && t.business_section_id && !ids.has(t.business_section_id)
     ? { ...t, business_section_id: null } : t));
   const out = groups.map((g) => ({ group: g, ...itemsInGroup(homeless, g.id) }));
   const loose = itemsInGroup(homeless, null);
-  if (loose.top.length) out.unshift({ group: { id: null, name: 'No group', color: 'grey' }, ...loose });
+  if (loose.top.length) out.unshift({ group: { id: null, name: looseName, color: 'grey' }, ...loose });
   return out;
 }
 
@@ -226,6 +277,62 @@ function dateKeys(item, column, values) {
   return keys;
 }
 
+/** Quick buckets for the day a task was entered, then the day itself (the Entered date filter list). */
+export const ENTERED_BUCKETS = [['today', 'Today'], ['yesterday', 'Yesterday'], ['this_week', 'This week'], ['last_week', 'Last week'], ['this_month', 'This month']];
+
+function enteredKeys(item) {
+  const d = enteredDay(item);
+  if (!d) return [{ key: 'none', label: 'Blank' }];
+  const today = todayYmd();
+  const weekStart = addDays(today, -((parseYmd(today).getDay() + 6) % 7)); // Monday
+  const hit = {
+    today: d === today,
+    yesterday: d === addDays(today, -1),
+    this_week: d >= weekStart && d <= today,
+    last_week: d >= addDays(weekStart, -7) && d < weekStart,
+    this_month: d.slice(0, 7) === today.slice(0, 7),
+  };
+  return [
+    ...ENTERED_BUCKETS.filter(([k]) => hit[k]).map(([k, label]) => ({ key: `e:${k}`, label })),
+    { key: `e:${d}`, label: enteredLabel(d) },
+  ];
+}
+
+/** One-click ranges for "what was finished when": [key, label]. The range itself comes from finishedRange(). */
+export const FINISHED_RANGES = [['today', 'Today'], ['yesterday', 'Yesterday'], ['7d', 'Last 7 days'], ['week', 'This week'], ['lastweek', 'Last week'], ['30d', 'Last 30 days']];
+
+/** { from, to } (inclusive YYYY-MM-DD) for a finished filter: a key above, or { from, to } already. */
+export function finishedRange(f) {
+  if (!f) return null;
+  if (typeof f === 'object') return f.from ? { from: f.from, to: f.to || f.from } : null;
+  const today = todayYmd();
+  const monday = addDays(today, -((parseYmd(today).getDay() + 6) % 7));
+  switch (f) {
+    case 'today': return { from: today, to: today };
+    case 'yesterday': { const y = addDays(today, -1); return { from: y, to: y }; }
+    case '7d': return { from: addDays(today, -6), to: today };
+    case 'week': return { from: monday, to: today };
+    case 'lastweek': return { from: addDays(monday, -7), to: addDays(monday, -1) };
+    case '30d': return { from: addDays(today, -29), to: today };
+    default: return null;
+  }
+}
+
+/** The label of a finished filter, for the chip and the filter count. */
+export function finishedLabel(f) {
+  if (!f) return '';
+  if (typeof f === 'string') return (FINISHED_RANGES.find(([k]) => k === f) || [f, f])[1];
+  return f.to && f.to !== f.from ? `${enteredLabel(f.from)} to ${enteredLabel(f.to)}` : enteredLabel(f.from);
+}
+
+function finishedKeys(item) {
+  const d = finishedDay(item);
+  if (!d) return [{ key: 'none', label: 'Not finished' }];
+  const today = todayYmd();
+  const out = FINISHED_RANGES.filter(([k]) => { const r = finishedRange(k); return d >= r.from && d <= r.to; }).map(([k, label]) => ({ key: `f:${k}`, label }));
+  return [...out, { key: `f:${d}`, label: enteredLabel(d) }];
+}
+
 /** [{ key, label }] an item has on a column (the name column is `name`). */
 export function valueKeysOf(item, column, values, people = []) {
   if (column === NAME_COL) return [{ key: `t:${item.title}`, label: item.title }];
@@ -237,11 +344,15 @@ export function valueKeysOf(item, column, values, people = []) {
       return l ? [{ key: `l:${l.id || l.maps_to}`, label: l.label, color: l.color }] : blank;
     }
     case 'person': {
-      const ids = column.system_key ? (v ? [v] : []) : (v || []);
+      const ids = column.system_key ? ownerIdsOf(item) : (v || []);
       if (!ids.length) return [{ key: 'none', label: 'Unassigned' }];
-      return ids.map((id) => ({ key: `p:${id}`, label: people.find((p) => p.id === id)?.name || (id === item.assignee_id ? item.assignee_name : '') || `User ${id}`, person: id }));
+      return ids.map((id) => ({ key: `p:${id}`, label: personName(id, item, people) || `User ${id}`, person: id }));
     }
     case 'date': case 'timeline': return dateKeys(item, column, values).map((k) => ({ key: `d:${k}`, label: (DATE_BUCKETS.find((b) => b[0] === k) || [k, k])[1] }));
+    case 'entered_date': return enteredKeys(item);
+    case 'finished_date': return finishedKeys(item);
+    case 'assigned_by': return item.assigned_by_id ? [{ key: `ab:${item.assigned_by_id}`, label: item.assigned_by_name || `User ${item.assigned_by_id}` }] : blank;
+    case 'priority': return v ? [{ key: `pr:${v}`, label: PRIORITY_NAMES[v] || `P${v}` }] : blank;
     case 'dependency': return (v || []).length ? v.map((d) => ({ key: `t:${d.title}`, label: d.title })) : blank;
     case 'files': return values?.[item.id]?.[column.id]?.length || (v && v.length) ? [{ key: 'has', label: 'Has files' }] : [{ key: 'none', label: 'No files' }];
     case 'checkbox': return [{ key: v ? 'yes' : 'no', label: v ? 'Checked' : 'Unchecked' }];
@@ -267,6 +378,16 @@ export function filterOptions(items, column, values, people = []) {
   if (column !== NAME_COL && (column.kind === 'date' || column.kind === 'timeline')) {
     const order = DATE_BUCKETS.map((b) => `d:${b[0]}`);
     out.sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
+  } else if (column !== NAME_COL && column.kind === 'entered_date') {
+    const buckets = ENTERED_BUCKETS.map((b) => `e:${b[0]}`);
+    const rank = (k) => (buckets.includes(k) ? buckets.indexOf(k) : k === 'none' ? 1e6 : 1000);
+    out.sort((a, b) => rank(a.key) - rank(b.key) || (rank(a.key) === 1000 ? b.key.localeCompare(a.key) : 0));
+  } else if (column !== NAME_COL && column.kind === 'finished_date') {
+    const buckets = FINISHED_RANGES.map((b) => `f:${b[0]}`);
+    const rank = (k) => (buckets.includes(k) ? buckets.indexOf(k) : k === 'none' ? 1e6 : 1000);
+    out.sort((a, b) => rank(a.key) - rank(b.key) || (rank(a.key) === 1000 ? b.key.localeCompare(a.key) : 0));
+  } else if (column !== NAME_COL && column.kind === 'priority') {
+    out.sort((a, b) => (a.key === 'none') - (b.key === 'none') || a.key.localeCompare(b.key));
   } else if (column !== NAME_COL && column.kind === 'status') {
     const order = (column.labels || []).map((l) => `l:${l.id || l.maps_to}`);
     out.sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));

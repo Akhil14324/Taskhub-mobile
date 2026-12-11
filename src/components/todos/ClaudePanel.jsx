@@ -9,6 +9,7 @@ import AnimatedPressable from '../AnimatedPressable';
 import { timeAgo } from '../../utils/dates';
 import { showToast, confirmDialog } from '../../utils/events';
 import { glass } from '../../theme/glass';
+import { firstName } from '../../utils/names';
 
 const WORKING = ['queued', 'running'];
 
@@ -99,7 +100,7 @@ export default function ClaudePanel({ todo }) {
     if (run?.pr_url && typeof window !== 'undefined') window.open(run.pr_url, '_blank', 'noopener');
   };
 
-  const first = (name) => (name || 'Someone').split(' ')[0];
+  const first = (name) => firstName(name || 'Someone');
   const repoName = run ? (info.repos.find((r) => r.key === run.repo_key)?.label || run.repo_key) : '';
 
   // What is shown for the latest run.

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, TextInput, Pressable, ActivityIndicator } from 'react-native';
+import { isOwner, ownerIds } from '../utils/owners';
+import { openTab } from '../navigation/navigationRef';
+import { View, Text, TextInput, Pressable, ActivityIndicator, ScrollView, useWindowDimensions } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
@@ -8,13 +10,19 @@ import { spacing, radius, BRAND } from '../theme/theme';
 import { glass } from '../theme/glass';
 import useIsDesktop from '../hooks/useBreakpoint';
 import useBoard from '../hooks/useBoard';
-import { useCatalog } from '../hooks/useBoards';
+import useBoards from '../hooks/useBoards';
+import BoardsSidebar from '../components/board/BoardsSidebar';
+import { getNoGroupName, setNoGroupName } from '../utils/noGroupName';
+import { useCatalog, refreshBoards } from '../hooks/useBoards';
 import useDirectory from '../hooks/useDirectory';
 import { useTodos } from '../context/TodoContext';
 import BoardTable, { anchorOf } from '../components/board/BoardTable';
 import BoardKanban from '../components/board/BoardKanban';
 import { BoardCalendar, BoardTimeline, BoardWorkload, BoardSummary } from '../components/board/BoardViews';
 import BoardProcess from '../components/board/BoardProcess';
+import TimeboxPanel from '../components/timebox/TimeboxPanel';
+import DayReportLauncher from '../components/timebox/DayReportLauncher';
+import Modal from '../components/Modal';
 import { todayYmd, addDays } from '../utils/dates';
 import CellEditorHost from '../components/board/CellEditorHost';
 import Popover from '../components/board/Popover';
@@ -23,17 +31,18 @@ import { useAuth } from '../context/AuthContext';
 import { AddColumnMenu, ColumnMenu, GroupMenu, BoardMoreMenu } from '../components/board/BoardMenus';
 import BoardDashboard from '../components/board/BoardDashboard';
 import BoardAutomate from '../components/board/BoardAutomate';
+import MeetingSection from '../components/googleMeet/MeetingSection';
 import BoardImport from '../components/board/BoardImport';
-import { cellText, itemWordOf, statusLabelOf, valueKeysOf, filterOptions, passesColumnFilters, cellValue } from '../components/board/model';
-import BoardsSidebar from '../components/board/BoardsSidebar';
+import { cellText, itemWordOf, statusLabelOf, valueKeysOf, filterOptions, passesColumnFilters, cellValue, finishedRange, finishedDay } from '../components/board/model';
 import { ruleMatches } from '../components/board/BoardToolbar';
 import { formatDue } from '../utils/dates';
 import BoardTabs from '../components/board/BoardTabs';
 import BoardToolbar from '../components/board/BoardToolbar';
 import TodoDetailSheet from '../components/todos/TodoDetailSheet';
 import BoardItemSheet from '../components/board/BoardItemSheet';
+import MonitorTodoSheet from '../components/todos/MonitorTodoSheet';
 import useShortcuts from '../hooks/useShortcuts';
-import { showToast, confirmDialog } from '../utils/events';
+import { showToast, confirmDialog, openQuickAdd } from '../utils/events';
 import api from '../api/client';
 import { toCsv, downloadText } from '../utils/csv';
 import { looksLikeCells, toTsv } from '../utils/sheet';
@@ -46,19 +55,35 @@ const VIEW_KINDS = [
   ['dashboard', 'Dashboard', 'speedometer-outline'],
 ];
 const DRAWN_VIEWS = new Set(VIEW_KINDS.map((v) => v[0]));
-const VIEW_ICONS = Object.fromEntries(VIEW_KINDS.map(([k, , i]) => [k, i]));
+const VIEW_ICONS = { ...Object.fromEntries(VIEW_KINDS.map(([k, , i]) => [k, i])), timebox: 'hourglass-outline' };
 
 // Quick filters, saved with the view (F-FLT-04).
 function applyQuick(items, f, meId) {
   if (!f) return items;
+  const range = finishedRange(f.done);
   const today = todayYmd();
   const week = addDays(today, 7);
   const due = (t) => t.due_date || t.deadline_date;
-  const keep = (t) => (!f.mine || t.assignee_id === meId || (t.members || []).some((m) => m.id === meId))
-    && (!f.people?.length || f.people.includes(t.assignee_id) || (t.members || []).some((m) => f.people.includes(m.id)))
+  const others = (t) => (t.members || []).some((m) => m.id !== meId);
+  // Assigned to me: someone else gave it to me. Assigned by me: I gave it to someone else (or to several people).
+  const assignOk = (t) => !f.assign
+    || (f.assign === 'declined' ? !!t.declined_at && t.declined_giver === meId
+      : f.assign === 'to_me' ? isOwner(t, meId) && t.assigned_by_id !== meId
+      : t.assigned_by_id === meId && (ownerIds(t).some((id) => id !== meId) || (t.assignee_id ? t.assignee_id !== meId : others(t))));
+  const keep = (t) => (!f.mine || isOwner(t, meId) || (t.members || []).some((m) => m.id === meId))
+    && (!f.people?.length || f.people.includes(t.assignee_id) || ownerIds(t).some((id) => f.people.includes(id)) || (t.members || []).some((m) => f.people.includes(m.id)))
     && (!f.overdue || (!t.is_done && due(t) && due(t) < today))
     && (!f.week || (due(t) && due(t) >= today && due(t) <= week))
-    && (!f.hide_done || !t.is_done);
+    && (range || !f.hide_done || !t.is_done);
+  if (range || f.assign) {
+    // Finished between two days and / or assigned to or by me, at any depth: a sub-task that matches shows even when
+    // its task does not, under that task (and the tasks above it), without the steps that do not match.
+    const hit = new Set(items.filter((t) => keep(t) && assignOk(t) && (!range || (finishedDay(t) && finishedDay(t) >= range.from && finishedDay(t) <= range.to))).map((t) => t.id));
+    const byId = new Map(items.map((t) => [t.id, t]));
+    const show = new Set(hit);
+    for (const id of hit) for (let p = byId.get(id)?.parent_id; p && byId.has(p) && !show.has(p); p = byId.get(p).parent_id) show.add(p);
+    return items.filter((t) => show.has(t.id));
+  }
   const ok = new Set(items.filter(keep).map((t) => t.id));
   // Sub-items stay with a parent that is shown.
   return items.filter((t) => ok.has(t.id) || (t.parent_id && ok.has(t.parent_id)));
@@ -68,20 +93,25 @@ function applyQuick(items, f, meId) {
  * One board (MONDAY_FEATURE_SPEC.md F-BRD-02, F-VIW-01, F-VIW-02). Desktop draws the main table (or Kanban);
  * a phone draws its own card layout. Cells edit in place; the item window is the existing TodoDetailSheet.
  */
-export default function BoardScreen({ route }) {
-  const boardId = route?.params?.id;
+export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, ask, monitor = null }) {
   const colors = useColors();
   const desktop = useIsDesktop();
+  // Header buttons keep their words only where the board name still has room; below that they are icons.
+  const roomy = useWindowDimensions().width >= 1360 && desktop;
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
   const catalog = useCatalog();
   const { people } = useDirectory();
   const { todos } = useTodos();
-  const board = useBoard(boardId);
+  // `monitor` = { personId, name }: a manager looking at one person's whole list. Read-only: no adding, importing,
+  // automating or deleting; a click on a task opens the manager's window (comment, change dates / reminder / priority).
+  const board = useBoard(boardId, { monitorPersonId: monitor?.personId || null });
   const { data } = board;
   const { user } = useAuth();
 
-  const [viewId, setViewId] = useState(null);
+  const [viewId, setViewId] = useState(ask?.view === 'timebox' ? '__timebox' : null);
+  // Asked to show the Timebox tab (a notification, "Plan my day", the shortcut).
+  useEffect(() => { if (ask?.view === 'timebox') setViewId('__timebox'); }, [ask?.view, ask?.ts]);
   const [search, setSearch] = useState('');
   const [searchCols, setSearchCols] = useState(null); // null = every column
   const [nameEditId, setNameEditId] = useState(null); // the task whose name is open for typing
@@ -91,10 +121,15 @@ export default function BoardScreen({ route }) {
   const [menu, setMenu] = useState(null); // { type: 'addColumn' | 'column' | 'group' | 'rename' | 'newItem' | 'newGroup', anchor, ... }
   const [openTodoId, setOpenTodoId] = useState(null);
   const [automate, setAutomate] = useState(false);
+  const [meetings, setMeetings] = useState(false); // the project's Google Meet meetings
+  useShortcuts({ 'todo.quickAdd': () => openQuickAdd() }, !monitor);
   const [importing, setImporting] = useState(false); // true, or { text, groupId } when cells were pasted on the board
   // What the person set on each tab (sort, hidden columns, group by, filters). Shown at once; saved with the
   // tab when they may change it, otherwise it lasts until they leave.
   const [localVs, setLocalVs] = useState({});
+  // The ungrouped bucket ("No group") can be renamed too; the name is kept on this device for this board.
+  const [noGroupName, setNoGroupNameState] = useState(() => (monitor ? 'Personal' : getNoGroupName(boardId)));
+  const renameNoGroup = useCallback((name) => { setNoGroupName(boardId, name); setNoGroupNameState(getNoGroupName(boardId)); }, [boardId]);
 
   // Ctrl+Z puts back the last cell change; inside a text box the box keeps its own undo.
   useShortcuts({
@@ -148,8 +183,9 @@ export default function BoardScreen({ route }) {
     return () => document.removeEventListener('paste', onPaste);
   }, [data, importing, openTodoId, editing, focus]);
 
-  const views = useMemo(() => (data?.views || []).filter((v) => DRAWN_VIEWS.has(v.kind)), [data]);
-  const view = views.find((v) => v.id === viewId) || views[0] || { kind: 'table' };
+  // Timebox is the same tasks as one day, hour by hour. It needs no stored view, so every board has it, after the others.
+  const views = useMemo(() => [...(data?.views || []).filter((v) => DRAWN_VIEWS.has(v.kind)), ...(monitor ? [] : [{ id: '__timebox', kind: 'timebox', name: 'Timebox', synthetic: true }])], [data, monitor]);
+  const view = views.find((v) => v.id === viewId) || views.find((v) => !v.synthetic) || views[0] || { id: 0, kind: 'table', name: 'Main table', settings: {}, synthetic: true }; // a person's board has no Timebox tab, so before it loads there may be none
   const word = itemWordOf(data);
   const canSaveView = !!view.id && !!(view.owner_id || data?.access?.manage);
 
@@ -185,7 +221,8 @@ export default function BoardScreen({ route }) {
   const filters = vs.filters;
   const items = useMemo(() => {
     if (!data) return [];
-    let base = applyQuick(data.items, filters, user?.id);
+    // The work I handed to someone else (kept apart by the server) only joins in under "Assigned by me".
+    let base = applyQuick((filters.assign === 'by_me' || filters.assign === 'declined') && data.handed?.length ? [...data.items, ...data.handed] : data.items, filters, user?.id);
     if (Object.values(filters.cols || {}).some((a) => a?.length)) {
       const ok = new Set(base.filter((t) => !t.parent_id && passesColumnFilters(t, data.columns, data.values, people, filters.cols)).map((t) => t.id));
       base = base.filter((t) => ok.has(t.id) || (t.parent_id && ok.has(t.parent_id)));
@@ -261,8 +298,8 @@ export default function BoardScreen({ route }) {
   const openName = useCallback((anchor, item) => setEditing({ item, column: null, anchor }), []);
   // A task opens in the board's own task window; "More options" there opens the full to-do window.
   const [sheetId, setSheetId] = useState(null);
-  const [sheetTab, setSheetTab] = useState('updates');
-  const openItem = useCallback((id, tab) => { setSheetTab(tab || 'updates'); setSheetId(id); }, []);
+  const [sheetTab, setSheetTab] = useState('details');
+  const openItem = useCallback((id, tab) => { setSheetTab(tab || 'details'); setSheetId(id); }, []);
   const openFull = useCallback((id) => {
     if (todos.some((t) => t.id === id)) { setSheetId(null); setOpenTodoId(id); }
     else showToast({ message: 'Open it from To-do: it is not in your lists yet', icon: 'information-circle' });
@@ -287,18 +324,17 @@ export default function BoardScreen({ route }) {
       } else if (col.kind === 'long_text' || col.kind === 'text') board.setValue(item, col, String(val));
     }
   }, [vs.defaults, data, board]);
-  // New task: made at once in the first group (or the one that has the focus) and its name is open for typing.
-  const taskLock = useRef(false);
+  // New task: the floating quick-add bar opens (nothing is added to the table until it is sent). It is made in
+  // the first group, or the one asked for, and lands on this board through its business or list.
+  const newTask = useCallback((anchor, groupId, fields) => {
+    if (!data) return;
+    const gid = typeof groupId === 'number' ? groupId : (data.groups[0]?.id ?? null);
+    const defaults = { due_date: fields?.due_date || undefined };
+    if (data.board.kind === 'my_todos') defaults.list_id = typeof gid === 'number' ? gid : null;
+    else { defaults.business_id = data.board.business_id || undefined; defaults.business_section_id = typeof gid === 'number' ? gid : undefined; }
+    openQuickAdd({ defaults });
+  }, [data]);
   const groupLock = useRef(false);
-  const newTask = useCallback(async (anchor, groupId, fields) => {
-    const gid = typeof groupId === 'number' ? groupId : (data?.groups[0]?.id ?? null);
-    if (taskLock.current) return;
-    taskLock.current = true;
-    try {
-      const made = await board.addItem(word, { groupId: gid, fields });
-      if (made) { setNameEditId(made.id); applyDefaults(made); }
-    } finally { taskLock.current = false; }
-  }, [board, data, word, applyDefaults]);
   // One click makes one group: further clicks are ignored until the server has answered.
   const newGroup = useCallback(async () => {
     if (groupLock.current) return;
@@ -311,10 +347,23 @@ export default function BoardScreen({ route }) {
   }, [board, data]);
   const addItem = useCallback(async (title, groupId, fields) => {
     const made = await board.addItem(title, { groupId: typeof groupId === 'number' ? groupId : null, fields });
-    if (made && !fields?.parent_id) applyDefaults(made);
+    if (made && !fields?.parent_id) { applyDefaults(made); setSheetTab('details'); setSheetId(made.id); } // edit it right away in the task window
     return made;
   }, [board, applyDefaults]);
-  const canAddView = true;
+  // A field set in the task window that the board has no column for yet (priority, deadline, labels, time needed)
+  // also gives the board that column, for people who manage it.
+  const editActions = useMemo(() => {
+    const col = editing?.column;
+    if (!col?.synthetic) return board;
+    return {
+      ...board,
+      updateFields: (item, patch) => {
+        if (data?.access.manage && !data.columns.some((c) => c.system_key === col.system_key)) board.addColumn({ system_key: col.system_key });
+        return board.updateFields(item, patch);
+      },
+    };
+  }, [board, data, editing]);
+  const canAddView = !monitor;
   const saveAsView = useCallback(async () => {
     const made = await board.addView({ kind: view.kind, name: `${view.name} copy`, personal: !data?.access.manage, settings: { ...(view.settings || {}), ...(localVs[view.id] || {}) } });
     if (made?.view) { setViewId(made.view.id); showToast({ message: 'Saved as a new view', tone: 'success', icon: 'checkmark-circle' }); }
@@ -334,8 +383,19 @@ export default function BoardScreen({ route }) {
 
   if (!data) {
     return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.page, padding: spacing.xl }}>
-        {board.error ? <Text style={{ color: colors.gray[600] }}>{board.error}</Text> : <ActivityIndicator color={BRAND} />}
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.page, padding: spacing.xl, paddingTop: desktop ? spacing.xl : insets.top + spacing.xl }}>
+        <View style={{ position: 'absolute', top: desktop ? spacing.md : insets.top + spacing.sm, left: spacing.md }}><PanelToggle onPress={onTogglePanel} open={panelOpen} /></View>
+        {board.error ? (
+          <View style={{ alignItems: 'center', gap: spacing.md }}>
+            <Text style={{ color: colors.gray[600], textAlign: 'center' }}>{board.error}</Text>
+            <Pressable
+              onPress={() => { board.reload({ force: true }); refreshBoards(); }} accessibilityLabel="Try loading the board again"
+              style={({ hovered }) => ({ paddingHorizontal: 14, paddingVertical: 8, borderRadius: radius.md, borderWidth: 1, borderColor: colors.gray[300], backgroundColor: hovered ? colors.gray[100] : 'transparent' })}
+            >
+              <Text style={{ color: colors.gray[800], fontWeight: '600' }}>Try again</Text>
+            </Pressable>
+          </View>
+        ) : <ActivityIndicator color={BRAND} />}
       </View>
     );
   }
@@ -345,14 +405,14 @@ export default function BoardScreen({ route }) {
   const columnsById = data.columns;
 
   return (
-    <BoardMeta.Provider value={{ linked: data.linked || {}, attachments: data.attachments || {}, mirrors: data.mirrors || {}, meId: user?.id, aiEnabled: !!data.ai_enabled }}>
+    <BoardMeta.Provider value={{ linked: data.linked || {}, attachments: data.attachments || {}, mirrors: data.mirrors || {}, items: data.items, meId: user?.id, aiEnabled: !!data.ai_enabled }}>
     <View style={{ flex: 1, flexDirection: 'row', backgroundColor: colors.page }}>
-    {desktop && <BoardsSidebar boardId={boardId} />}
     <View style={{ flex: 1, minWidth: 0, backgroundColor: colors.page, paddingTop: desktop ? 0 : insets.top }}>
       {/* Header */}
       <View {...glass('bar')} style={{ backgroundColor: colors.white, paddingHorizontal: desktop ? spacing.xl : spacing.md, paddingTop: spacing.md, gap: spacing.xs }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-          {navigation.canGoBack() && (
+          {!monitor && <PanelToggle onPress={onTogglePanel} open={panelOpen} />}
+          {!isTab && navigation.canGoBack() && (
             <Pressable onPress={() => navigation.goBack()} accessibilityLabel="Back" hitSlop={8}>
               <Ionicons name="chevron-back" size={22} color={colors.gray[700]} />
             </Pressable>
@@ -373,15 +433,22 @@ export default function BoardScreen({ route }) {
               {desktop && <Text style={{ fontSize: 13, color: BRAND, fontWeight: '500' }}>{board.busy[board.busy.length - 1]}</Text>}
             </View>
           )}
-          {desktop && (
-            <Pressable onPress={() => setAutomate(true)} accessibilityLabel="Automate. Rules that act for you, like notifying someone when a task is late." style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: spacing.sm, paddingVertical: 7, borderRadius: radius.md, backgroundColor: hovered ? colors.gray[100] : 'transparent' })}>
-              <Ionicons name="flash-outline" size={16} color={colors.gray[700]} />
-              <Text style={{ fontSize: 14, color: colors.gray[800] }}>Automate</Text>
+          {monitor && (
+            <Pressable onPress={() => navigation.navigate('PersonMonitor', { personId: monitor.personId, name: monitor.name })} accessibilityLabel="Numbers and activity" style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: spacing.sm, paddingVertical: 7, borderRadius: radius.md, backgroundColor: hovered ? colors.gray[100] : 'transparent' })}>
+              <Ionicons name="stats-chart-outline" size={16} color={colors.gray[700]} />
+              {desktop && <Text style={{ fontSize: 14, color: colors.gray[800] }}>Numbers and activity</Text>}
             </Pressable>
           )}
-          <Pressable onPress={(e) => setMenu({ type: 'more', anchor: anchorOf(e) })} accessibilityLabel="More board actions" hitSlop={6} style={({ hovered }) => ({ padding: 6, borderRadius: radius.md, backgroundColor: hovered ? colors.gray[100] : 'transparent' })}>
+          {!monitor && <DayReportLauncher desktop={roomy} />}
+          {desktop && !monitor && (
+            <Pressable onPress={() => setAutomate(true)} dataSet={{ tip: 'Automate' }} accessibilityLabel="Automate. Rules that act for you, like notifying someone when a task is late." style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: spacing.sm, paddingVertical: 7, borderRadius: radius.md, backgroundColor: hovered ? colors.gray[100] : 'transparent' })}>
+              <Ionicons name="flash-outline" size={16} color={colors.gray[700]} />
+              {roomy && <Text style={{ fontSize: 14, color: colors.gray[800] }}>Automate</Text>}
+            </Pressable>
+          )}
+          {!monitor && <Pressable onPress={(e) => setMenu({ type: 'more', anchor: anchorOf(e) })} accessibilityLabel="More board actions" hitSlop={6} style={({ hovered }) => ({ padding: 6, borderRadius: radius.md, backgroundColor: hovered ? colors.gray[100] : 'transparent' })}>
             <Ionicons name="ellipsis-horizontal" size={18} color={colors.gray[700]} />
-          </Pressable>
+          </Pressable>}
         </View>
         {!!b.description && <Text numberOfLines={2} style={{ fontSize: 13, color: colors.gray[600] }}>{b.description}</Text>}
         <BoardTabs
@@ -390,11 +457,11 @@ export default function BoardScreen({ route }) {
           onAdd={(anchor) => setMenu({ type: 'addView', anchor })}
           onRename={(v, name) => board.updateView(v, { name })}
           onClose={closeView}
-          canChange={(v) => !!(v.owner_id || data.access.manage)}
-          canClose={(v) => !!v.owner_id || views.filter((x) => !x.owner_id).length > 1}
+          canChange={(v) => !v.synthetic && !!(v.owner_id || data.access.manage)}
+          canClose={(v) => !!v.owner_id || views.filter((x) => !x.owner_id && !x.synthetic).length > 1}
         />
       </View>
-      {view.kind !== 'activity' && view.kind !== 'dashboard' && view.kind !== 'chart' && (
+      {view.kind !== 'activity' && view.kind !== 'dashboard' && view.kind !== 'chart' && view.kind !== 'timebox' && (
         <View style={{ paddingHorizontal: desktop ? spacing.xl : spacing.md, paddingTop: spacing.sm, borderBottomWidth: 1, borderColor: colors.gray[200], backgroundColor: colors.white }}>
           <BoardToolbar
             data={data} vs={vs} onChange={changeVs} people={people} search={search} onSearch={setSearch} word={word} desktop={desktop}
@@ -406,7 +473,7 @@ export default function BoardScreen({ route }) {
             items={items} canManage={data.access.manage}
             shownCount={items.filter((t) => !t.parent_id).length} totalCount={data.items.filter((t) => !t.parent_id).length}
             onSaveAsView={canAddView ? saveAsView : null}
-            onImport={() => setImporting(true)}
+            onImport={monitor ? undefined : () => setImporting(true)}
           />
         </View>
       )}
@@ -440,17 +507,19 @@ export default function BoardScreen({ route }) {
             canSave={canSaveView} onOpenItem={openItem}
             onSave={(widgets) => board.updateView(view, { settings: { widgets } })}
           />
+        ) : view.kind === 'timebox' ? (
+          <TimeboxPanel date={ask?.date} stamp={ask?.ts} />
         ) : view.kind === 'activity' ? (
           <BoardProcess board={data} items={data.items} onOpenItem={openItem} />
         ) : (
           // Every width gets the same table; phones and tablets scroll it sideways (compact).
           <BoardTable
-            compact={!desktop}
+            compact={!desktop} foldDone={!desktop && !search && !filters.done} expandKey={filters.done || filters.assign ? JSON.stringify([filters.done || null, filters.assign || null]) : ''}
             board={shown.data} items={shown.items} people={people} collapsed={collapsed} onToggleGroup={toggleGroup}
             onOpenCell={openCell} onOpenName={openName} onOpenItem={openItem} onToggleValue={toggleValue}
             onColumnMenu={(anchor, column) => setMenu({ type: 'column', anchor, column })}
             onAddColumn={(anchor, groupId) => setMenu({ type: 'addColumn', anchor, groupId })}
-            onGroupMenu={(anchor, group) => setMenu({ type: 'group', anchor, group })}
+            onGroupMenu={(anchor, group) => setMenu({ type: 'group', anchor, group })} noGroupName={noGroupName}
             onAddItem={addItem}
             onAddGroup={newGroup}
             addingGroup={!!board.pending.groups}
@@ -462,7 +531,7 @@ export default function BoardScreen({ route }) {
             onSetDone={(item) => board.setStatus(item, item.is_done ? 'todo' : 'done')}
             onResizeColumn={(column, width) => board.updateColumn(column, { width })}
             onRenameColumn={(column, title) => board.updateColumn(column, { title })}
-            onBulkDelete={async (rows) => {
+            onBulkDelete={monitor ? undefined : async (rows) => {
               let n = 0;
               for (const t of rows) { if (!t.permissions?.can_delete) continue; try { await api.delete(`/todos/${t.id}`, { __skipOops: true }); n += 1; } catch { /* skipped */ } }
               board.reload();
@@ -470,13 +539,13 @@ export default function BoardScreen({ route }) {
             }}
             onBulkCopy={rowsAsCells}
             moveGroups={vs.group_by ? null : data.groups}
-            onBulkMove={async (rows, group) => {
+            onBulkMove={monitor ? undefined : async (rows, group) => {
               const mine = data.board.kind === 'my_todos';
               const todo = rows.filter((t) => t.business_section_id !== group.id && t.permissions?.can_edit !== false);
               for (const t of todo) await board.updateFields(t, mine ? { list_id: group.id } : { business_section_id: group.id });
               showToast({ message: todo.length ? `Moved ${todo.length} to ${group.name}` : 'Nothing to move', tone: todo.length ? 'success' : undefined, icon: 'arrow-forward-circle' });
             }}
-            onBulkDuplicate={async (rows) => {
+            onBulkDuplicate={monitor ? undefined : async (rows) => {
               for (const t of rows) await board.addItem(`${t.title} (copy)`, { groupId: t.business_section_id ?? undefined });
               showToast({ message: `Duplicated ${rows.length}`, tone: 'success', icon: 'copy' });
             }}
@@ -484,7 +553,7 @@ export default function BoardScreen({ route }) {
         )}
       </View>
 
-      <CellEditorHost editing={editing} onClose={() => setEditing(null)} board={data} people={people} actions={board} />
+      <CellEditorHost editing={editing} onClose={() => setEditing(null)} board={data} people={people} actions={editActions} />
 
       {menu?.type === 'addColumn' && (
         <AddColumnMenu
@@ -518,9 +587,9 @@ export default function BoardScreen({ route }) {
       )}
       {menu?.type === 'group' && (
         <GroupMenu
-          anchor={menu.anchor} group={menu.group} canManage={data.access.manage && data.board.kind !== 'my_todos'} onClose={() => setMenu(null)}
-          onRename={(name) => board.updateGroup(menu.group, { name })}
-          onColor={(color) => board.updateGroup(menu.group, { color })}
+          anchor={menu.anchor} group={menu.group} canManage={data.access.manage && data.board.kind !== 'my_todos' && typeof menu.group.id === 'number'} onClose={() => setMenu(null)}
+          onRename={(name) => (typeof menu.group.id === 'number' ? board.updateGroup(menu.group, { name }) : renameNoGroup(name))}
+          onColor={typeof menu.group.id === 'number' ? (color) => board.updateGroup(menu.group, { color }) : null}
           onArchive={() => board.updateGroup(menu.group, { archived: true })}
           onDuplicate={data.access.add && data.board.kind !== 'my_todos' ? () => board.duplicateGroup(menu.group) : null}
           onDelete={!menu.group.id || typeof menu.group.id !== 'number' ? null : data.board.kind === 'my_todos' ? async () => {
@@ -541,13 +610,23 @@ export default function BoardScreen({ route }) {
         <BoardMoreMenu
           anchor={menu.anchor} data={data} onClose={() => setMenu(null)}
           onAutomate={() => setAutomate(true)}
+          onMeetings={() => setMeetings(true)}
+          onClassic={() => openTab('Todos', b.business_id ? { business_id: b.business_id } : undefined)}
           onImport={() => setImporting(true)}
           onExport={exportCsv}
-          onDuplicated={(copy) => navigation.push('Board', { id: copy.id })}
-          onArchive={async () => { await board.updateBoard({ archived: true }); navigation.goBack(); }}
+          onDuplicated={(copy) => onSelect(copy.id)}
+          onArchive={async () => { await board.updateBoard({ archived: true }); onSelect(null); }}
+          onDelete={user?.is_owner ? async () => {
+            try { await api.delete(`/boards/${b.id}`); showToast({ message: `Deleted "${b.name}"`, tone: 'success', icon: 'trash' }); onSelect(null); } catch (e) { showToast({ message: e?.response?.data?.error || 'Could not delete the board', tone: 'error', icon: 'alert-circle' }); }
+          } : null}
         />
       )}
       <BoardAutomate visible={automate} board={b} onClose={() => setAutomate(false)} />
+      <Modal open={meetings} onClose={() => setMeetings(false)} title={`Meetings · ${b.name}`} width={640}>
+        <ScrollView style={{ maxHeight: 620 }} contentContainerStyle={{ paddingHorizontal: spacing.sm, paddingBottom: spacing.lg }}>
+          {meetings && <MeetingSection key={b.id} projectId={b.id} about={b.name} canSchedule={!!data.access.add} empty="No meetings for this board yet." />}
+        </ScrollView>
+      </Modal>
       <BoardImport
         visible={!!importing} board={data} onClose={() => setImporting(false)} onDone={board.reload}
         initialText={importing?.text} initialGroupId={importing?.groupId}
@@ -590,14 +669,111 @@ export default function BoardScreen({ route }) {
         </Popover>
       )}
 
-      <BoardItemSheet
-        item={sheetId ? data.items.find((t) => t.id === sheetId) : null}
-        board={data} people={people} actions={board}
-        onClose={() => setSheetId(null)} onOpenCell={openCell} onOpenFull={openFull} onOpenItem={openItem} initialTab={sheetTab}
-      />
+      {monitor ? (
+        <MonitorTodoSheet todoId={sheetId} onClose={() => setSheetId(null)} onChanged={() => board.reload({ force: true })} />
+      ) : (
+        <BoardItemSheet
+          item={sheetId ? data.items.find((t) => t.id === sheetId) : null}
+          board={data} people={people} actions={board}
+          onClose={() => setSheetId(null)} onOpenCell={openCell} onOpenFull={openFull} onOpenItem={openItem} initialTab={sheetTab}
+        />
+      )}
       <TodoDetailSheet todoId={openTodoId} onClose={() => { setOpenTodoId(null); board.reload(); }} />
     </View>
     </View>
     </BoardMeta.Provider>
+  );
+}
+
+/** The button that shows or hides the boards panel. */
+function PanelToggle({ onPress, open }) {
+  const colors = useColors();
+  return (
+    <Pressable
+      onPress={onPress} accessibilityLabel={open ? 'Hide the boards panel' : 'Show the boards panel'} hitSlop={6}
+      style={({ hovered }) => ({ padding: 6, borderRadius: radius.md, backgroundColor: hovered ? colors.gray[100] : 'transparent' })}
+    >
+      <Ionicons name={open ? 'chevron-back-circle-outline' : 'menu'} size={22} color={colors.gray[700]} />
+    </Pressable>
+  );
+}
+
+const lastKey = 'boards.last';
+const readLast = () => { try { return Number(localStorage.getItem(lastKey)) || null; } catch { return null; } };
+const readPanel = () => { try { return localStorage.getItem('boards.panel') !== '0'; } catch { return true; } };
+
+/**
+ * The Boards module: one screen. The boards (My to-dos, then each workspace's boards) sit in a side panel: open
+ * beside the board on a desktop (closed with its button, remembered), a drawer on a phone. There is no separate
+ * list page. The board shown is the route's `id`, else the last one opened, else My to-dos.
+ */
+export default function BoardScreen({ route, navigation }) {
+  const desktop = useIsDesktop();
+  const colors = useColors();
+  const insets = useSafeAreaInsets();
+  const { boards, loading, error: listError, refresh } = useBoards();
+  const isTab = route?.name === 'BoardsTab';
+  const routeId = Number(route?.params?.id) || null;
+  const [last, setLast] = useState(readLast);
+  const [panelDesktop, setPanelDesktop] = useState(readPanel);
+  const [drawer, setDrawer] = useState(false);
+  // Leaving for another tab or page closes the drawer, so it is not still open on the way back.
+  useEffect(() => navigation.addListener('blur', () => setDrawer(false)), [navigation]);
+
+  const id = useMemo(() => {
+    if (routeId) return routeId;
+    if (last && boards.some((b) => b.id === last)) return last;
+    return (boards.find((b) => b.kind === 'my_todos') || boards[0])?.id || null;
+  }, [routeId, last, boards]);
+
+  // Choosing the board already shown opens it afresh (a board that failed to load gets another go).
+  const [fresh, setFresh] = useState(0);
+  const idRef = useRef(null);
+  const select = useCallback((next) => {
+    setDrawer(false);
+    if (next && next === idRef.current) setFresh((n) => n + 1);
+    setLast(next || null);
+    try { if (next) localStorage.setItem(lastKey, String(next)); else localStorage.removeItem(lastKey); } catch { /* private mode */ }
+    navigation.setParams({ id: next || undefined, view: undefined, date: undefined });
+  }, [navigation]);
+
+  idRef.current = id;
+
+  const toggle = useCallback(() => {
+    if (desktop) {
+      setPanelDesktop((v) => { const n = !v; try { localStorage.setItem('boards.panel', n ? '1' : '0'); } catch { /* private mode */ } return n; });
+    } else setDrawer((v) => !v);
+  }, [desktop]);
+
+  const panel = <BoardsSidebar boardId={id} onSelect={select} onClose={desktop ? toggle : () => setDrawer(false)} />;
+  const showDesktopPanel = desktop && panelDesktop;
+
+  return (
+    <View style={{ flex: 1, flexDirection: 'row', backgroundColor: colors.page }}>
+      {showDesktopPanel && panel}
+      <View style={{ flex: 1, minWidth: 0 }}>
+        {id
+          ? <BoardView key={`${id}:${fresh}`} boardId={id} ask={route?.params?.view ? route.params : null} isTab={isTab} onSelect={select} onTogglePanel={toggle} panelOpen={desktop ? panelDesktop : drawer} />
+          : (
+            <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl, paddingTop: insets.top + spacing.xl }}>
+              <View style={{ position: 'absolute', top: desktop ? spacing.md : insets.top + spacing.sm, left: spacing.md }}><PanelToggle onPress={toggle} open={panelDesktop && desktop} /></View>
+              {loading ? <ActivityIndicator color={BRAND} /> : listError ? (
+                <View style={{ alignItems: 'center', gap: spacing.md }}>
+                  <Text style={{ color: colors.gray[600], textAlign: 'center' }}>Could not load your boards.</Text>
+                  <Pressable onPress={refresh} accessibilityLabel="Try loading the boards again" style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: radius.md, borderWidth: 1, borderColor: colors.gray[300] }}>
+                    <Text style={{ color: colors.gray[800], fontWeight: '600' }}>Try again</Text>
+                  </Pressable>
+                </View>
+              ) : <Text style={{ color: colors.gray[600] }}>No boards yet. Open the panel and use + to make one.</Text>}
+            </View>
+          )}
+      </View>
+      {!desktop && drawer && (
+        <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 50, flexDirection: 'row' }}>
+          <View style={{ width: Math.min(320, 300), maxWidth: '86%', paddingTop: insets.top, backgroundColor: colors.page }}>{panel}</View>
+          <Pressable onPress={() => setDrawer(false)} accessibilityLabel="Close the boards panel" style={{ flex: 1, backgroundColor: colors.overlay }} />
+        </View>
+      )}
+    </View>
   );
 }

@@ -1,3 +1,4 @@
+import BackTitle from '../components/BackTitle';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, Pressable, ScrollView, ActivityIndicator, TextInput } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -18,18 +19,20 @@ import { formatDue, formatDayHeader } from '../utils/dates';
 import { progressOf } from '../utils/progress';
 import { useFreshness } from '../utils/freshness';
 import { paletteHex, paletteInk } from '../components/board/model';
+import { reworkTag } from '../utils/reviewGate';
+import { firstName } from '../utils/names';
 
 // Stage colours of the to-do statuses, the same as a board's default status labels.
 const STATUS = {
   todo: ['Not started', 'grey'], in_progress: ['Working on it', 'orange'], blocked: ['Stuck', 'red'],
-  in_review: ['In review', 'blue'], on_hold: ['On hold', 'purple'], done: ['Done', 'green'],
+  in_review: ['Pending review', 'blue'], on_hold: ['On hold', 'purple'], done: ['Done', 'green'],
 };
 
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 function Row({ todo, todos, meId, onOpen, onTick }) {
   const colors = useColors();
-  const [label, color] = STATUS[todo.status] || STATUS.todo;
+  const [label, color] = reworkTag(todo) ? [reworkTag(todo), 'orange'] : STATUS[todo.status] || STATUS.todo;
   const when = [todo.due_date, todo.deadline_date].filter(Boolean).sort()[0];
   const late = todo.overdue_days > 0 && !todo.is_done;
   const pri = PRIORITY[todo.priority] || PRIORITY[4];
@@ -199,7 +202,7 @@ export default function MyWorkScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.page, paddingTop: desktop ? 0 : insets.top }}>
       <View style={{ paddingHorizontal: desktop ? spacing.xl : spacing.md, paddingVertical: spacing.md }}>
-        <Text style={{ fontSize: desktop ? 26 : 22, fontWeight: '700', color: colors.gray[900] }}>My work</Text>
+        <BackTitle title="My work" style={{ fontSize: desktop ? 26 : 22, fontWeight: '700', color: colors.gray[900] }} />
         {counts && <Text style={{ fontSize: 14, color: colors.gray[600] }}>{counts.overdue + counts.due_today ? `${plural(counts.overdue + counts.due_today, 'thing')} need you today` : 'Nothing needs you today'}</Text>}
       </View>
       {!data ? <ActivityIndicator color={BRAND} style={{ marginTop: spacing.xl }} /> : (
@@ -210,7 +213,7 @@ export default function MyWorkScreen() {
               <View style={{ flex: 1 }}>
                 <Text style={{ fontSize: 15, fontWeight: '600', color: colors.gray[900] }}>{data.drafts.count} task{data.drafts.count === 1 ? '' : 's'} from meetings wait for your OK</Text>
                 <Text style={{ fontSize: 13, color: colors.gray[600] }}>
-                  {(data.drafts.summary?.people || []).slice(0, 4).map((p) => `${p.name.split(' ')[0]} ${p.count}`).join(', ')}
+                  {(data.drafts.summary?.people || []).slice(0, 4).map((p) => `${firstName(p.name)} ${p.count}`).join(', ')}
                   {data.drafts.summary?.unsure ? ` · ${data.drafts.summary.unsure} need a person` : ''}
                 </Text>
               </View>

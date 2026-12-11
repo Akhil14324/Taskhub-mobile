@@ -11,6 +11,7 @@ import { Avatar } from '../kit';
 import useDirectory, { filterPeople } from '../../hooks/useDirectory';
 import { showToast } from '../../utils/events';
 import { glass } from '../../theme/glass';
+import { firstName } from '../../utils/names';
 
 export const KUDOS_REASONS = {
   great_work: { label: 'Great work', icon: 'ribbon' },
@@ -48,7 +49,7 @@ export default function KudosSheet({ visible, onClose, toUser = null, todo = nul
     setSending(true);
     try {
       await sendKudos({ toUserId: picked.id, todoId: todo?.id, reason, message });
-      showToast({ message: `Kudos sent to ${picked.name.split(' ')[0]}`, tone: 'success' });
+      showToast({ message: `Kudos sent to ${firstName(picked.name)}`, tone: 'success' });
       onClose();
     } catch (err) {
       showToast({ message: err.response?.data?.error || 'Could not send kudos', tone: 'error' });

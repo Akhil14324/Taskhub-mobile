@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, TextInput, Pressable, ScrollView, Image, Modal, ActivityIndicator } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import api from '../../api/client';
@@ -20,6 +20,25 @@ function editedAt(iso) {
   const opts = { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' };
   if (d.getFullYear() !== new Date().getFullYear()) opts.year = 'numeric';
   return d.toLocaleString(undefined, opts);
+}
+
+/** A one-paragraph title that wraps and grows with its text, so a long one can be read on a phone. */
+function TitleInput({ value, onChangeText, style, ...props }) {
+  const ref = useRef(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el?.style) return;
+    el.style.height = '0px';
+    el.style.height = `${el.scrollHeight}px`;
+  }, [value]);
+  return (
+    <TextInput
+      ref={ref} multiline rows={1} blurOnSubmit value={value}
+      onChangeText={(t) => onChangeText(t.replace(/\s*\n\s*/g, ' '))}
+      style={[style, { overflow: 'hidden', resize: 'none' }]}
+      {...props}
+    />
+  );
 }
 
 /** One picture, shown whole at its own proportions. Tap to see it large. */
@@ -116,16 +135,18 @@ export default function NotesPad({ desktop }) {
             {(notes || []).filter((n) => show === 'all' || (n.kind || 'text') === show).map((n) => {
               const active = n.id === openId;
               const sheet = n.kind === 'sheet';
-              const line = (n.title || n.body.split('\n')[0] || '').trim();
+              // A sheet's saved text starts with hidden rows (sheet names, sizes); they are not shown.
+              const words = sheet ? n.body.split('\n').filter((l) => !l.startsWith('\u200b')).join('\n') : n.body;
+              const line = sheet ? (n.title || '').trim() : (n.title || n.body.split('\n')[0] || '').trim();
               return (
                 <Pressable key={n.id} onPress={() => setOpenId(n.id)} style={({ hovered }) => ({ flexDirection: 'row', gap: 10, padding: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: active ? BRAND : colors.gray[200], backgroundColor: active ? colors.brand[50] : hovered ? colors.gray[50] : colors.white })}>
                   <View style={{ flex: 1, gap: 2 }}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                       <Ionicons name={sheet ? 'grid-outline' : 'document-text-outline'} size={13} color={colors.gray[500]} />
                       {n.pinned && <Ionicons name="pin" size={12} color={BRAND} />}
-                      <Text numberOfLines={1} style={{ flex: 1, fontSize: 15, fontWeight: '600', color: line ? colors.gray[900] : colors.gray[400] }}>{line || (sheet ? 'Empty sheet' : 'Empty note')}</Text>
+                      <Text numberOfLines={1} style={{ flex: 1, fontSize: 15, fontWeight: '600', color: line || sheet ? colors.gray[900] : colors.gray[400] }}>{line || (sheet ? 'Untitled' : 'Empty note')}</Text>
                     </View>
-                    <Text numberOfLines={2} style={{ fontSize: 13, color: colors.gray[600] }}>{(n.title ? n.body : n.body.split('\n').slice(1).join(' ')) || (n.images.length ? `${n.images.length} picture${n.images.length > 1 ? 's' : ''}` : '')}</Text>
+                    <Text numberOfLines={2} style={{ fontSize: 13, color: colors.gray[600] }}>{(n.title || sheet ? words : n.body.split('\n').slice(1).join(' ')) || (n.images.length ? `${n.images.length} picture${n.images.length > 1 ? 's' : ''}` : '')}</Text>
                     <Text style={{ fontSize: 11, color: colors.gray[500] }}>{timeAgo(n.updated_at)}</Text>
                   </View>
                   {n.images[0] && <Image source={{ uri: n.images[0].url }} resizeMode="cover" style={{ width: 54, height: 54, borderRadius: radius.sm, backgroundColor: colors.gray[100] }} />}
@@ -205,6 +226,7 @@ function NoteEditor({ note, desktop, onBack, onChanged, onDeleted }) {
   const [tick, setTick] = useState(0);
   const [images, setImages] = useState(note.images || []);
   const [state, setState] = useState('saved'); // saved | saving | error
+  const [sheetFull, setSheetFull] = useState(false);
   const [uploading, setUploading] = useState(0);
   const [big, setBig] = useState(null);
   const dirty = useRef(false);
@@ -303,6 +325,12 @@ function NoteEditor({ note, desktop, onBack, onChanged, onDeleted }) {
             <Text style={{ fontSize: 14, color: colors.gray[800] }}>Picture</Text>
           </Pressable>
         )}
+        {sheet && (
+          <Pressable onPress={() => setSheetFull((v) => !v)} accessibilityLabel="Full screen" style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 7, borderRadius: radius.md, backgroundColor: hovered ? colors.gray[200] : colors.gray[100] })}>
+            <Ionicons name="expand-outline" size={18} color={colors.gray[800]} />
+            <Text style={{ fontSize: 14, fontWeight: '600', color: colors.gray[800] }}>Full screen</Text>
+          </Pressable>
+        )}
         <Pressable onPress={togglePin} accessibilityLabel={note.pinned ? 'Unpin' : 'Pin to the top'} hitSlop={6} style={{ padding: 6 }}>
           <Ionicons name={note.pinned ? 'pin' : 'pin-outline'} size={18} color={note.pinned ? BRAND : colors.gray[600]} />
         </Pressable>
@@ -317,14 +345,14 @@ function NoteEditor({ note, desktop, onBack, onChanged, onDeleted }) {
             placeholderTextColor={colors.gray[400]}
             style={{ fontSize: 22, fontWeight: '700', color: colors.gray[900], outlineStyle: 'none', paddingVertical: 4 }}
           />
-          <SheetGrid initialRows={note.content?.rows} title={title} onChange={(rows) => edited({ content: { rows } })} />
+          <SheetGrid full={sheetFull} onFullChange={setSheetFull} initialRows={note.content?.rows} title={title} onChange={(rows) => edited({ content: { rows } })} />
         </View>
       ) : (
       <ScrollView contentContainerStyle={{ padding: desktop ? spacing.xl : spacing.lg, paddingBottom: 160, gap: spacing.md, maxWidth: 860, width: '100%', alignSelf: 'center' }} keyboardShouldPersistTaps="handled">
-        <TextInput
+        <TitleInput
           value={title} onChangeText={(t) => { dirty.current = true; setTitle(t); }} placeholder="Title"
           placeholderTextColor={colors.gray[400]}
-          style={{ fontSize: 26, fontWeight: '700', color: colors.gray[900], outlineStyle: 'none', paddingVertical: 4 }}
+          style={{ fontSize: 26, lineHeight: 32, fontWeight: '700', color: colors.gray[900], outlineStyle: 'none', paddingVertical: 4 }}
         />
         <RichText initialHtml={draft.current.html} placeholder="Start writing. Paste or drop a picture to add it." onChange={(html) => edited({ html })} />
         {images.map((img) => <NotePicture key={img.id} image={img} onOpen={setBig} onRemove={removeImage} />)}

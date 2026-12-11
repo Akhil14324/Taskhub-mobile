@@ -1,18 +1,21 @@
+import { Tr } from '../kit';
 import { createContext, memo, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import MentionAddInput from './MentionAddInput';
 import { View, Text, TextInput, Pressable, ScrollView, ActivityIndicator } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useColors } from '../../context/ThemeContext';
 import { spacing, radius, BRAND } from '../../theme/theme';
-import { CellView } from './Cells';
+import { CellView, BoardMeta } from './Cells';
 import {
   groupBlocks, statusBreakdown, numberSummary, formatNumber, paletteHex, canEditColumn, IN_CELL_KINDS, dateRange, itemWordOf,
 } from './model';
 import { mayEdit } from './CellEditorHost';
+import { LANE_FILTERS, laneFilterFn, laneFilterText, loadLaneFilters, saveLaneFilters } from './laneFilters';
+import { useAuth } from '../../context/AuthContext';
 import Hint from './Hint';
 import ProgressDot from '../ProgressDot';
 import { progressMapOf } from '../../utils/progress';
-import { anchorOf } from './Popover';
+import Popover, { anchorOf } from './Popover';
 import { formatDue } from '../../utils/dates';
 import { glass } from '../../theme/glass';
 import { confirmDialog, showToast } from '../../utils/events';
@@ -20,19 +23,23 @@ import { confirmDialog, showToast } from '../../utils/events';
 export { anchorOf };
 
 const NAME_W = 340; // default width of the name column (people can drag it)
-const NAME_W_COMPACT = 180; // the same on a phone or tablet, where the rest of the table scrolls sideways
+const NAME_W_COMPACT = 210; // the same on a phone or tablet: names must be readable, the rest scrolls sideways
+const ROW_H_COMPACT = 58; // room for three lines of a name on a phone
+// Phone widths for the other columns (drawn only; the board's saved widths are not touched).
+const compactWidth = (c) => Math.min(c.width, c.system_key === 'person' ? 72 : 116);
 const NAME_MIN = 160;
-const NAME_MIN_COMPACT = 110;
+const NAME_MIN_COMPACT = 96;
 const MIN_COL = 60;
 const MAX_COL = 600;
 const UPD_W = 46; // the "updates" column next to the name: opens the task window
 const ADD_W = 44;
+import CommentsCell, { COMMENTS_W } from './CommentsCell';
 const ROW_H = 38;
 // Heights the "..." menu can change (Item height, Header height) and how many columns stay put when scrolling sideways.
 const Metrics = createContext({ rowH: ROW_H, headH: 34, pinned: 0 });
 const ITEM_HEIGHTS = { compact: 30, normal: 38, tall: 56 };
 const HEADER_HEIGHTS = { single: 34, double: 54, triple: 74 };
-const PAGE = 100; // rows drawn per group before "Show more"
+const PAGE = 40; // rows drawn per group before "Show more" (each row is ~35 DOM nodes, so a long board stays quick)
 // The group box clips with overflow 'clip', not 'hidden': a hidden box would become the scroll container and the pinned columns could not stick.
 // "entry" -> "entries", "task" -> "tasks"
 const plural = (w) => (/[^aeiou]y$/.test(w) ? `${w.slice(0, -1)}ies` : /(s|x|ch|sh)$/.test(w) ? `${w}es` : `${w}s`);
@@ -44,7 +51,7 @@ const Cell = memo(function Cell({ item, column, values, people, focused, onOpen,
   const colors = useColors();
   const { rowH } = useContext(Metrics);
   const editable = canEditColumn(column) && mayEdit(item, column);
-  const isStatus = column.kind === 'status';
+  const isStatus = column.kind === 'status' || column.kind === 'progress'; // these fill the whole box
   const inline = !column.system_key && INLINE_KINDS.has(column.kind) && editable;
   const [typing, setTyping] = useState(false);
   const [draft, setDraft] = useState('');
@@ -186,7 +193,7 @@ function AddItemRow({ color, onAdd, word, width, indent = 0 }) {
       <View style={{ flexDirection: 'row', height: rowH - 1, width, position: 'sticky', left: 0, zIndex: 4, backgroundColor: colors.white }}>
       <View style={{ width: 6, backgroundColor: paletteHex(color), opacity: 0.5 }} />
       <MentionAddInput accessibilityLabel={`Add ${word.toLowerCase()}`}
-        placeholder={`+ Add ${word.toLowerCase()} (@ to tag)`}
+        placeholder={width < 300 ? `+ Add ${word.toLowerCase()}` : `+ Add ${word.toLowerCase()} (@ to tag)`}
         onSubmit={onAdd}
         style={{ width: width - 6, paddingLeft: spacing.lg + 18 + indent, paddingRight: spacing.sm, fontSize: 14, color: colors.gray[900], outlineStyle: 'none' }}
       />
@@ -240,14 +247,17 @@ function SummaryRow({ items, columns, values, colors, nameWidth }) {
 export default function BoardTable({
   compact = false,
   board, items, people, collapsed, onToggleGroup, onOpenCell, onOpenName, onOpenItem, onToggleValue,
-  onColumnMenu, onRenameColumn, onAddColumn, onGroupMenu, onAddItem, onAddGroup, addingGroup, focus, setFocus,
-  pinned = 0, headerHeight = 'single', itemHeight = 'normal', colorOf, editNameId, onEditNameDone, onRenameItem, onSetDone, onBulkDelete, onBulkDuplicate, onBulkCopy, onBulkMove, moveGroups, onResizeColumn,
+  onColumnMenu, onRenameColumn, onAddColumn, onGroupMenu, noGroupName, onAddItem, onAddGroup, addingGroup, focus, setFocus,
+  pinned = 0, foldDone = false, headerHeight = 'single', itemHeight = 'normal', colorOf, editNameId, onEditNameDone, onRenameItem, onSetDone, onBulkDelete, onBulkDuplicate, onBulkCopy, onBulkMove, moveGroups, onResizeColumn, expandKey = '',
 }) {
   const colors = useColors();
+  const UPD = compact ? 36 : UPD_W; // the chat column is narrower on a phone
+  const pageSize = compact ? 20 : PAGE;
+  const meta = useContext(BoardMeta);
   const { columns: savedColumns, groups, values, access } = board;
   // Column widths: dragged live here, saved on the board's column for people who manage it (everyone's table follows).
   const [liveW, setLiveW] = useState({});
-  const columns = useMemo(() => (Object.keys(liveW).length ? savedColumns.map((c) => (liveW[c.id] ? { ...c, width: liveW[c.id] } : c)) : savedColumns), [savedColumns, liveW]);
+  const columns = useMemo(() => savedColumns.map((c) => (liveW[c.id] ? { ...c, width: liveW[c.id] } : compact ? { ...c, width: compactWidth(c) } : c)), [savedColumns, liveW, compact]);
   useEffect(() => { // once the saved width has arrived, stop overriding it
     setLiveW((cur) => { const keys = Object.keys(cur); if (!keys.length) return cur; const n = { ...cur }; let changed = false; savedColumns.forEach((c) => { if (n[c.id] === c.width) { delete n[c.id]; changed = true; } }); return changed ? n : cur; });
   }, [savedColumns]);
@@ -263,13 +273,24 @@ export default function BoardTable({
     const saved = savedColumns.find((x) => x.id === column.id);
     if (final && canManage && onResizeColumn && saved && w !== saved.width) onResizeColumn(saved, w);
   };
-  const rowH = ITEM_HEIGHTS[itemHeight] || ROW_H;
+  const rowH = compact ? Math.max(ITEM_HEIGHTS[itemHeight] || ROW_H, ROW_H_COMPACT) : ITEM_HEIGHTS[itemHeight] || ROW_H;
   const headH = HEADER_HEIGHTS[headerHeight] || 34;
   const metrics = useMemo(() => ({ rowH, headH, pinned }), [rowH, headH, pinned]);
   // Which task has its name open for typing (a click on the name, or a task that was just made).
   const [nameEdit, setNameEdit] = useState(null);
   // Row selection (monday-style tick boxes) and the bulk bar that appears while anything is ticked.
   const [sel, setSel] = useState(() => new Set());
+  // Each group can have its own filter (Mine, Late ...), kept on this device; the others stay as they were.
+  const { user: me } = useAuth();
+  const filterStoreKey = `taskhub:groupFilters:${board.board?.id}`;
+  const [groupFilters, setGroupFilters] = useState(() => loadLaneFilters(filterStoreKey)); // { [group id or 'none']: filter key }
+  const [groupFilterMenu, setGroupFilterMenu] = useState(null); // { anchor, group }
+  const setGroupFilter = (gid, key) => setGroupFilters((cur) => {
+    const next = { ...cur };
+    if (key === 'all') delete next[gid ?? 'none']; else next[gid ?? 'none'] = key;
+    saveLaneFilters(filterStoreKey, next);
+    return next;
+  });
   // Ctrl+C with rows ticked (and no text selected or being typed) copies them as cells for Excel.
   useEffect(() => {
     if (typeof document === 'undefined' || !sel.size || !onBulkCopy) return undefined;
@@ -290,6 +311,10 @@ export default function BoardTable({
   // Drag a task by its name onto another group to move it there (desktop; the same move as "Move to").
   const tableRef = useRef(null);
   const dragMove = useRef(null);
+  // Right click on a row: its menu (open, sub-task, done, duplicate, move, delete).
+  const [ctx, setCtx] = useState(null); // { x, y, id, stage }
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
   dragMove.current = onBulkMove && (moveGroups || []).length > 0 ? { onBulkMove, moveGroups, items } : null;
   useEffect(() => {
     const root = tableRef.current;
@@ -335,7 +360,16 @@ export default function BoardTable({
     root.addEventListener('dragover', overGroup);
     root.addEventListener('drop', drop);
     root.addEventListener('dragend', end);
+    const context = (e) => {
+      const cell = e.target.closest?.('[data-cell]');
+      const id = cell ? Number(String(cell.dataset.cell).split(':')[0]) : NaN;
+      if (!Number.isFinite(id) || id < 0 || !itemsRef.current.some((t) => t.id === id)) return;
+      e.preventDefault();
+      setCtx({ x: e.clientX, y: e.clientY, id, stage: 'menu' });
+    };
+    root.addEventListener('contextmenu', context);
     return () => {
+      root.removeEventListener('contextmenu', context);
       root.removeEventListener('pointerdown', down);
       root.removeEventListener('dragstart', start);
       root.removeEventListener('dragover', overGroup);
@@ -349,7 +383,7 @@ export default function BoardTable({
   }, [items]);
   useEffect(() => { if (editNameId) { setNameEdit(editNameId); onEditNameDone?.(); } }, [editNameId]); // eslint-disable-line react-hooks/exhaustive-deps
   // The name block always stays in view when the table scrolls sideways, plus the first `pinned` columns.
-  const NAME_BLOCK = nameW + UPD_W;
+  const NAME_BLOCK = nameW + UPD;
   const stickyName = { position: 'sticky', left: 0, zIndex: 4 };
   const canManage = !!access?.manage;
   const canAdd = !!access?.add;
@@ -369,32 +403,50 @@ export default function BoardTable({
         list.push({ c, ci, sticky: vi < pinned ? { position: 'sticky', left: x, zIndex: 3 } : null });
         x += c.width; vi += 1;
       });
-      const out = { list, cols: list.map((e) => e.c), width: x + ADD_W };
+      const out = { list, cols: list.map((e) => e.c), width: x + COMMENTS_W + ADD_W };
       cache.set(key, out);
       return out;
     };
   }, [columns, NAME_BLOCK, pinned]);
-  const tableWidth = nameW + UPD_W + columns.reduce((s, c) => s + c.width, 0) + ADD_W;
+  const tableWidth = nameW + UPD + columns.reduce((s, c) => s + c.width, 0) + COMMENTS_W + ADD_W;
   const [openParents, setOpenParents] = useState(() => new Set());
+  // A "Finished" filter is about the sub-tasks, so they open by themselves each time it changes (and can be folded after).
+  useEffect(() => {
+    if (expandKey) setOpenParents(new Set(items.filter((t) => t.parent_id).map((t) => t.parent_id)));
+  }, [expandKey]); // eslint-disable-line react-hooks/exhaustive-deps
   // Speed (M14): a big group draws its first rows and a "Show more" line, not hundreds of rows at once.
   const [shown, setShown] = useState(() => new Map());
-  const limitOf = (gid) => shown.get(gid ?? 'none') || PAGE;
+  const limitOf = (gid) => shown.get(gid ?? 'none') || pageSize;
 
   // Groups as shown: the board's groups, plus "No group" when some items have none.
-  const blocks = useMemo(() => groupBlocks(groups, items), [groups, items]);
+  const blocks = useMemo(() => groupBlocks(groups, items, noGroupName).map((b) => {
+    const key = groupFilters[b.group.id ?? 'none'];
+    const keep = laneFilterFn(key, me?.id);
+    return keep ? { ...b, all: b.top.length, filter: key, top: b.top.filter(keep) } : b;
+  }), [groups, items, noGroupName, groupFilters, me?.id]);
+
+  // Phone: what is still to do comes first and the finished tasks wait behind one line, so the list is short.
+  const [doneShown, setDoneShown] = useState(() => new Set());
+  const listOf = (b) => {
+    if (!foldDone) return { list: b.top, hidden: 0, done: 0 };
+    const todo = b.top.filter((t) => !t.is_done);
+    const done = b.top.filter((t) => t.is_done);
+    if (!todo.length || doneShown.has(b.group.id ?? 'none')) return { list: [...todo, ...done], hidden: 0, done: todo.length ? done.length : 0 };
+    return { list: todo, hidden: done.length, done: done.length };
+  };
 
   // Rows in reading order, for arrow-key moves.
   const rows = useMemo(() => {
     const out = [];
     for (const b of blocks) {
       if (collapsed.has(b.group.id)) continue;
-      for (const t of b.top.slice(0, shown.get(b.group.id ?? 'none') || PAGE)) {
+      for (const t of listOf(b).list.slice(0, shown.get(b.group.id ?? 'none') || pageSize)) {
         out.push(t);
         if (openParents.has(t.id)) for (const c of b.children.get(t.id) || []) out.push(c);
       }
     }
     return out;
-  }, [blocks, collapsed, openParents, shown]);
+  }, [blocks, collapsed, openParents, shown, foldDone, doneShown]);
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
 
@@ -431,7 +483,7 @@ export default function BoardTable({
         const el = document.querySelector(`[data-cell="${item.id}:${colIdx}"]`);
         const rect = el?.getBoundingClientRect();
         const anchor = rect ? { x: rect.left, y: rect.top, width: rect.width, height: rect.height } : null;
-        if (colIdx === -1) onOpenName(anchor, item);
+        if (colIdx === -1) onOpenItem(item.id);
         else if (canEditColumn(columns[colIdx]) && mayEdit(item, columns[colIdx])) onOpenCell(anchor, item, columns[colIdx]);
       } else if (e.key === 'o' || e.key === 'O') {
         const item = r[rowIdx];
@@ -451,11 +503,13 @@ export default function BoardTable({
   // The sub-tasks of a task: their own small table under it (name, owner, status, date), with an add line.
   const subColumns = useMemo(() => {
     const first = (pred) => columns.find(pred);
-    return [first((c) => c.kind === 'person'), first((c) => c.kind === 'status'), first((c) => c.kind === 'date' || c.kind === 'timeline')].filter(Boolean);
+    return [first((c) => c.kind === 'person'), first((c) => c.kind === 'status'), first((c) => c.kind === 'date' || c.kind === 'timeline'), first((c) => c.kind === 'finished_date')].filter(Boolean);
   }, [columns]);
   // A task's steps are rows of the same table, indented inside the task: the name starts further right than the
   // task's own, and Owner / Status / Date sit under the same columns, so columns line up from top to bottom.
-  const SUB_INDENT = 52;
+  const SUB_INDENT = compact ? 30 : 52;
+  // Sub-items are drawn as small rows under their task: shorter and with smaller type.
+  const subH = Math.max(24, Math.round(rowH * 0.78));
   const subIds = new Set(subColumns.map((c) => c.id));
   const subBg = colors.gray[50];
 
@@ -463,20 +517,20 @@ export default function BoardTable({
     const own = block.children.get(k.id) || [];
     const open = openParents.has(k.id);
     const prog = own.length ? progressMap.get(k.id) : null;
-    const left = SUB_INDENT + depth * 20;
+    const left = SUB_INDENT + depth * (compact ? 12 : 20);
     return (
       <View key={k.id}>
-        <View style={{ flexDirection: 'row', height: rowH, borderBottomWidth: 1, borderColor: colors.gray[200], backgroundColor: subBg }}>
-          <View style={[{ flexDirection: 'row', backgroundColor: subBg, height: rowH }, stickyName]}>
+        <View style={{ flexDirection: 'row', height: subH, borderBottomWidth: 1, borderColor: colors.gray[200], backgroundColor: subBg }}>
+          <View style={[{ flexDirection: 'row', backgroundColor: subBg, height: subH }, stickyName]}>
             <View style={{ width: 6, backgroundColor: paletteHex(block.group.color), opacity: 0.55 }} />
-            <View style={{ width: nameW - 6, height: rowH, flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: left, paddingRight: spacing.sm, borderRightWidth: 1, borderColor: colors.gray[200] }}>
+            <View style={{ width: nameW - 6, height: subH, flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: left, paddingRight: spacing.sm, borderRightWidth: 1, borderColor: colors.gray[200] }}>
               <View pointerEvents="none" style={{ position: 'absolute', left: left - 18, top: 0, bottom: 0, width: 2, backgroundColor: colors.gray[300] }} />
               {own.length ? (
                 <Pressable onPress={() => toggleParent(k.id)} hitSlop={6} accessibilityLabel={open ? 'Hide steps' : 'Show steps'}>
                   <Ionicons name={open ? 'chevron-down' : 'chevron-forward'} size={13} color={colors.gray[600]} />
                 </Pressable>
               ) : (
-                <Pressable onPress={() => mayEdit(k) && onSetDone?.(k)} hitSlop={6} accessibilityLabel={k.is_done ? 'Mark not done' : 'Mark done'}>
+                <Pressable onPress={() => mayEdit(k) && onSetDone?.(k)} hitSlop={6} accessibilityLabel={k.is_done ? 'Mark not done' : k.needs_review ? 'Submit for review' : 'Mark done'}>
                   <Ionicons name={k.is_done ? 'checkmark-circle' : 'ellipse-outline'} size={16} color={k.is_done ? colors.green[600] : colors.gray[400]} />
                 </Pressable>
               )}
@@ -486,11 +540,11 @@ export default function BoardTable({
                   onBlurText={(v) => { v = v.trim(); setNameEdit(null); if (v && v !== k.title) onRenameItem(k, v); }}
                   onSubmit={(v) => { setNameEdit(null); if (v && v !== k.title) onRenameItem(k, v); }}
                   onEscape={() => setNameEdit(null)}
-                  style={{ flex: 1, height: rowH - 8, paddingHorizontal: 6, fontSize: 13, color: colors.gray[900], backgroundColor: colors.white, borderWidth: 2, borderColor: BRAND, borderRadius: 2, outlineStyle: 'none' }}
+                  style={{ flex: 1, height: subH - 8, paddingHorizontal: 6, fontSize: 13, color: colors.gray[900], backgroundColor: colors.white, borderWidth: 2, borderColor: BRAND, borderRadius: 2, outlineStyle: 'none' }}
                 />
               ) : (
-                <Pressable onPress={() => (mayEdit(k) ? setNameEdit(k.id) : onOpenItem(k.id))} style={{ flex: 1, height: rowH, justifyContent: 'center', cursor: 'text' }}>
-                  <Text numberOfLines={1} style={{ fontSize: 13, color: k.is_done ? colors.gray[400] : colors.gray[800], textDecorationLine: k.is_done ? 'line-through' : 'none' }}>{k.title}</Text>
+                <Pressable onPress={() => onOpenItem(k.id)} accessibilityLabel={`Open ${k.title}`} style={{ flex: 1, height: subH, justifyContent: 'center', cursor: 'pointer' }}>
+                  <Text numberOfLines={1} style={{ fontSize: 12, color: k.is_done ? colors.gray[400] : colors.gray[800], textDecorationLine: k.is_done ? 'line-through' : 'none' }}><Tr>{k.title}</Tr></Text>
                 </Pressable>
               )}
               {prog && (
@@ -499,14 +553,14 @@ export default function BoardTable({
                   <Text style={{ fontSize: 11, color: colors.gray[600] }}>{prog.done}/{prog.total}</Text>
                 </View>
               )}
-              <Pressable onPress={() => onOpenItem(k.id)} hitSlop={4} accessibilityLabel={`Open ${k.title}`} style={({ hovered }) => ({ padding: 3, borderRadius: 4, backgroundColor: hovered ? colors.gray[100] : 'transparent' })}>
+              {!compact && <Pressable onPress={() => onOpenItem(k.id)} hitSlop={4} accessibilityLabel={`Open ${k.title}`} style={({ hovered }) => ({ padding: 3, borderRadius: 4, backgroundColor: hovered ? colors.gray[100] : 'transparent' })}>
                 <Ionicons name="expand-outline" size={14} color={colors.gray[500]} />
-              </Pressable>
+              </Pressable>}
             </View>
             <Pressable
               onPress={() => onOpenItem(k.id, 'updates')}
               accessibilityLabel={`Updates of ${k.title}`}
-              style={({ hovered }) => ({ width: UPD_W, alignItems: 'center', justifyContent: 'center', borderRightWidth: 1, borderColor: colors.gray[200], backgroundColor: hovered ? colors.brand[50] : 'transparent' })}
+              style={({ hovered }) => ({ width: UPD, alignItems: 'center', justifyContent: 'center', borderRightWidth: 1, borderColor: colors.gray[200], backgroundColor: hovered ? colors.brand[50] : 'transparent' })}
             >
               <Ionicons name={k.comment_count > 0 ? 'chatbubble-ellipses' : 'chatbubble-ellipses-outline'} size={17} color={k.comment_count > 0 ? BRAND : colors.gray[400]} />
               {k.comment_count > 0 && (
@@ -517,7 +571,7 @@ export default function BoardTable({
             </Pressable>
           </View>
           {layoutOf(block.group.id).list.map(({ c, sticky }) => (
-            <View key={c.id} style={[{ width: c.width, height: rowH, borderRightWidth: 1, borderColor: colors.gray[200] }, sticky ? [sticky, { backgroundColor: subBg }] : null]}>
+            <View key={c.id} style={[{ width: c.width, height: subH, overflow: 'hidden', borderRightWidth: 1, borderColor: colors.gray[200] }, sticky ? [sticky, { backgroundColor: subBg }] : null]}>
               {subIds.has(c.id) ? (
                 <Cell item={k} column={c} values={values} people={people} width={c.width} focused={false}
                   onOpen={(e, item, column) => onOpenCell(anchorOf(e), item, column)} onToggle={onToggleValue} />
@@ -534,16 +588,16 @@ export default function BoardTable({
     <View>
       {renderSubRows(kids, block, 0)}
       {canAdd && (
-        <View style={{ flexDirection: 'row', height: rowH, borderBottomWidth: 1, borderColor: colors.gray[200], backgroundColor: subBg }}>
-          <View style={[{ flexDirection: 'row', backgroundColor: subBg, height: rowH }, stickyName]}>
+        <View style={{ flexDirection: 'row', height: subH, borderBottomWidth: 1, borderColor: colors.gray[200], backgroundColor: subBg }}>
+          <View style={[{ flexDirection: 'row', backgroundColor: subBg, height: subH }, stickyName]}>
             <View style={{ width: 6, backgroundColor: paletteHex(block.group.color), opacity: 0.55 }} />
-            <View style={{ width: nameW - 6 + UPD_W, height: rowH, justifyContent: 'center', borderRightWidth: 1, borderColor: colors.gray[200] }}>
+            <View style={{ width: nameW - 6 + UPD, height: subH, justifyContent: 'center', borderRightWidth: 1, borderColor: colors.gray[200] }}>
               <View pointerEvents="none" style={{ position: 'absolute', left: SUB_INDENT - 18, top: 0, bottom: '50%', width: 2, backgroundColor: colors.gray[300] }} />
               <MentionAddInput
                 placeholder="+ Add subitem"
                 accessibilityLabel="Add a subitem"
                 onSubmit={(text) => onAddItem(text, block.group.id, { parent_id: parent.id })}
-                style={{ height: rowH - 4, paddingLeft: SUB_INDENT + 4, paddingRight: spacing.sm, fontSize: 13, color: colors.gray[900], outlineStyle: 'none' }}
+                style={{ height: subH - 4, paddingLeft: SUB_INDENT + 4, paddingRight: spacing.sm, fontSize: 13, color: colors.gray[900], outlineStyle: 'none' }}
               />
             </View>
           </View>
@@ -568,18 +622,20 @@ export default function BoardTable({
           <View
             dataSet={depth === 0 && typeof t.id === 'number' ? { cell: `${t.id}:-1`, dragRow: String(t.id) } : { cell: `${t.id}:-1` }}
             style={{
-              width: nameW - 6, flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: spacing.sm,
+              width: nameW - 6, flexDirection: 'row', alignItems: 'center', gap: compact ? 4 : 6, paddingLeft: compact ? 6 : spacing.sm,
               paddingRight: spacing.xs, borderRightWidth: 1, borderColor: colors.gray[200],
               backgroundColor: sel.has(t.id) ? colors.brand[50] : rule ? `${paletteHex(rule)}26` : 'transparent',
               outlineStyle: focusedHere && focus.col === -1 ? 'solid' : 'none', outlineWidth: 2, outlineColor: BRAND, outlineOffset: -2,
             }}
           >
-            <Pressable onPress={() => toggleSel([t.id], !sel.has(t.id))} hitSlop={6} accessibilityLabel={sel.has(t.id) ? `Unselect ${t.title}` : `Select ${t.title}`}>
+            {(!compact || sel.size > 0) && <Pressable onPress={() => toggleSel([t.id], !sel.has(t.id))} hitSlop={6} accessibilityLabel={sel.has(t.id) ? `Unselect ${t.title}` : `Select ${t.title}`}>
               <Ionicons name={sel.has(t.id) ? 'checkbox' : 'square-outline'} size={17} color={sel.has(t.id) ? BRAND : colors.gray[300]} />
-            </Pressable>
-            <Pressable onPress={() => toggleParent(t.id)} hitSlop={6} accessibilityLabel={open ? 'Hide subtasks' : 'Show subtasks'}>
-              <Ionicons name={open ? 'chevron-down' : 'chevron-forward'} size={14} color={hasKids ? colors.gray[600] : colors.gray[300]} />
-            </Pressable>
+            </Pressable>}
+            {(!compact || hasKids || open) ? (
+              <Pressable onPress={() => toggleParent(t.id)} hitSlop={6} accessibilityLabel={open ? 'Hide subtasks' : 'Show subtasks'}>
+                <Ionicons name={open ? 'chevron-down' : 'chevron-forward'} size={14} color={hasKids ? colors.gray[600] : colors.gray[300]} />
+              </Pressable>
+            ) : <View style={{ width: 4 }} />}
             {nameEdit === t.id && mayEdit(t) ? (
               <MentionAddInput
                 autoFocus selectTextOnFocus keep initialValue={t.title} accessibilityLabel={`Name of ${t.title}`}
@@ -590,15 +646,22 @@ export default function BoardTable({
               />
             ) : (
               <Pressable
-                onPress={() => { setFocus({ itemId: t.id, col: -1 }); if (mayEdit(t)) setNameEdit(t.id); else onOpenItem(t.id); }}
-                accessibilityLabel={`Edit the name of ${t.title}`}
-                style={{ flex: 1, height: rowH, justifyContent: 'center', cursor: 'text' }}
+                onPress={() => { setFocus({ itemId: t.id, col: -1 }); onOpenItem(t.id); }}
+                accessibilityLabel={`Open ${t.title}`}
+                style={{ flex: 1, height: rowH, justifyContent: 'center', cursor: 'pointer' }}
               >
-                <Text numberOfLines={rowH > 40 ? 2 : 1} style={{ fontSize: 14, color: t.is_done ? colors.gray[400] : colors.gray[800], textDecorationLine: t.is_done ? 'line-through' : 'none' }}>
+                <Text numberOfLines={compact ? 3 : rowH > 40 ? 2 : 1} style={{ fontSize: compact ? 13 : 14, lineHeight: compact ? 17 : undefined, color: t.is_done ? colors.gray[400] : colors.gray[800], textDecorationLine: t.is_done ? 'line-through' : 'none' }}>
                   {t.title}
                 </Text>
               </Pressable>
             )}
+            {!!t.declined_at && t.declined_giver === meta.meId && (
+              <View accessibilityLabel={`${t.declined_kind === 'transferred' ? 'Handed on' : 'Declined'} by ${t.declined_by_name}: ${t.declined_reason}`} dataSet={{ tip: `${t.declined_kind === 'transferred' ? 'Handed on' : 'Declined'} by ${t.declined_by_name}: ${t.declined_reason}` }} style={{ flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 10, backgroundColor: colors.red[50] }}>
+                <Ionicons name="arrow-undo" size={12} color={colors.red[600]} />
+                <Text numberOfLines={1} style={{ fontSize: 11, fontWeight: '700', color: colors.red[700] }}>{t.declined_kind === 'transferred' ? 'Handed on' : 'Declined'}</Text>
+              </View>
+            )}
+            {!!t.recurrence && <Ionicons name="repeat" size={compact ? 13 : 14} color={colors.gray[500]} accessibilityLabel="Repeats" />}
             {linkedFrom > 0 && (
               <View accessibilityLabel={`Linked from ${linkedFrom} other ${linkedFrom === 1 ? 'task' : 'tasks'}`} dataSet={{ tip: `Linked from ${linkedFrom} other ${linkedFrom === 1 ? 'task' : 'tasks'}. Open the task to see them.` }} style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
                 <Ionicons name="link-outline" size={14} color={colors.gray[500]} />
@@ -607,18 +670,18 @@ export default function BoardTable({
             )}
             {hasKids && prog && (
               <View accessibilityLabel={`${prog.done} of ${prog.total} steps done`} style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-                <ProgressDot pct={prog.pct} size={18} />
+                {!compact && <ProgressDot pct={prog.pct} size={18} />}
                 <Text style={{ fontSize: 11, color: colors.gray[600] }}>{prog.done}/{prog.total}</Text>
               </View>
             )}
-            <Pressable onPress={() => onOpenItem(t.id)} hitSlop={4} accessibilityLabel={`Open ${t.title}`} style={({ hovered }) => ({ padding: 3, borderRadius: 4, backgroundColor: hovered ? colors.gray[100] : 'transparent' })}>
+            {!compact && <Pressable onPress={() => onOpenItem(t.id)} hitSlop={4} accessibilityLabel={`Open ${t.title}`} style={({ hovered }) => ({ padding: 3, borderRadius: 4, backgroundColor: hovered ? colors.gray[100] : 'transparent' })}>
               <Ionicons name="expand-outline" size={15} color={colors.gray[500]} />
-            </Pressable>
+            </Pressable>}
           </View>
           <Pressable
             onPress={() => onOpenItem(t.id, 'updates')}
             accessibilityLabel={`Updates of ${t.title}`}
-            style={({ hovered }) => ({ width: UPD_W, alignItems: 'center', justifyContent: 'center', borderRightWidth: 1, borderColor: colors.gray[200], backgroundColor: hovered ? colors.brand[50] : 'transparent' })}
+            style={({ hovered }) => ({ width: UPD, alignItems: 'center', justifyContent: 'center', borderRightWidth: 1, borderColor: colors.gray[200], backgroundColor: hovered ? colors.brand[50] : 'transparent' })}
           >
             <Ionicons name={t.comment_count > 0 ? 'chatbubble-ellipses' : 'chatbubble-ellipses-outline'} size={19} color={t.comment_count > 0 ? BRAND : colors.gray[400]} />
             {t.comment_count > 0 && (
@@ -638,6 +701,7 @@ export default function BoardTable({
               />
             </View>
           ))}
+          <CommentsCell item={t} height={rowH} />
           <View style={{ width: ADD_W }} />
         </View>
         {open && renderSubTasks(t, kids, block)}
@@ -655,6 +719,8 @@ export default function BoardTable({
       <View style={{ width: Math.max(tableWidth, 600), paddingBottom: 120, paddingTop: compact ? spacing.sm : 0 }}>
         {blocks.map((b) => {
           const isCollapsed = collapsed.has(b.group.id);
+          const { list, hidden, done } = listOf(b);
+          const gkey = b.group.id ?? 'none';
           return (
             <View key={b.group.id ?? 'none'} dataSet={{ dropGroup: typeof b.group.id === 'number' ? String(b.group.id) : 'none' }} style={{ marginBottom: compact ? spacing.lg : spacing.xl, width: layoutOf(b.group.id).width }}>
               {/* Sticky: scrolling the columns sideways leaves the group name where it is. */}
@@ -662,31 +728,42 @@ export default function BoardTable({
                 <Pressable onPress={() => onToggleGroup(b.group.id)} hitSlop={6} accessibilityLabel={isCollapsed ? 'Expand group' : 'Collapse group'}>
                   <Ionicons name={isCollapsed ? 'chevron-forward' : 'chevron-down'} size={18} color={paletteHex(b.group.color)} />
                 </Pressable>
-                {b.top.length > 0 && (() => {
-                  const ids = b.top.map((t) => t.id); const all = ids.every((id) => sel.has(id));
+                {list.length > 0 && (() => {
+                  const ids = list.map((t) => t.id); const all = ids.every((id) => sel.has(id));
                   return (
                     <Pressable onPress={() => toggleSel(ids, !all)} hitSlop={6} accessibilityLabel={all ? 'Unselect the group' : 'Select the whole group'}>
                       <Ionicons name={all ? 'checkbox' : 'square-outline'} size={16} color={all ? BRAND : colors.gray[400]} />
                     </Pressable>
                   );
                 })()}
-                <Pressable disabled={typeof b.group.id !== 'number' || !canAdd} onPress={(e) => onGroupMenu(anchorOf(e), b.group)}>
+                <Pressable disabled={!canAdd} onPress={(e) => onGroupMenu(anchorOf(e), b.group)}>
                   <Text style={{ fontSize: 17, fontWeight: '600', color: b.group.color === 'grey' ? colors.gray[600] : paletteHex(b.group.color) }}>{b.group.name}</Text>
                 </Pressable>
-                <Text style={{ fontSize: 13, color: colors.gray[500] }}>{b.top.length} {b.top.length === 1 ? word.toLowerCase() : plural(word.toLowerCase())}</Text>
+                <Text style={{ fontSize: 13, color: colors.gray[500] }}>{b.filter ? `${b.top.length} of ${b.all}` : b.top.length} {(b.filter ? b.all : b.top.length) === 1 ? word.toLowerCase() : plural(word.toLowerCase())}</Text>
+                <Pressable
+                  onPress={(e) => setGroupFilterMenu({ anchor: anchorOf(e), group: b.group })} hitSlop={6}
+                  accessibilityLabel={b.filter ? `Filter on ${b.group.name}: ${laneFilterText(b.filter)}` : `Filter ${b.group.name}`}
+                  style={b.filter ? { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, height: 24, borderRadius: 12, backgroundColor: colors.brand[50] } : { padding: 2 }}
+                >
+                  <Ionicons name={b.filter ? 'funnel' : 'funnel-outline'} size={15} color={b.filter ? colors.brand[700] : colors.gray[400]} />
+                  {!!b.filter && <Text style={{ fontSize: 12, color: colors.brand[700] }}>{laneFilterText(b.filter)}</Text>}
+                </Pressable>
               </View>
               {!isCollapsed && (
                 <View style={{ borderRadius: radius.md, borderWidth: 1, borderColor: colors.gray[200], overflow: 'clip', backgroundColor: colors.white }}>
-                  {/* Compact: the header row stays at the top of the table while its group scrolls under it. */}
-                  <View style={[{ flexDirection: 'row', borderBottomWidth: 1, borderColor: colors.gray[200] }, compact && { position: 'sticky', top: 0, zIndex: 6, backgroundColor: colors.white }]}>
+                  {/* The header row stays at the top of the table while its group scrolls under it (every width). */}
+                  <View style={{ flexDirection: 'row', borderBottomWidth: 1, borderColor: colors.gray[200], position: 'sticky', top: 0, zIndex: 6, backgroundColor: colors.white }}>
                     <View style={[{ flexDirection: 'row', backgroundColor: colors.white }, stickyName]}>
                       <View style={{ width: 6, backgroundColor: paletteHex(b.group.color) }} />
-                      <View style={{ width: nameW - 6 + UPD_W, height: headH, alignItems: 'center', justifyContent: 'center', borderRightWidth: 1, borderColor: colors.gray[200] }}>
+                      <View style={{ width: nameW - 6 + UPD, height: headH, alignItems: 'center', justifyContent: 'center', borderRightWidth: 1, borderColor: colors.gray[200] }}>
                         <Text style={{ fontSize: 13, color: colors.gray[600], fontWeight: '500' }}>{word}</Text>
                         <ResizeGrip onResize={(w, final) => resizeColumn('name', w, final)} startWidth={nameW} height={headH} />
                       </View>
                     </View>
                     {layoutOf(b.group.id).list.map(({ c, sticky }) => <HeaderCell key={c.id} column={c} width={c.width} canManage={canManage} sticky={sticky} onResize={resizeColumn} onMenu={(e, col) => onColumnMenu(anchorOf(e), col)} onRename={onRenameColumn} />)}
+                    <View style={{ width: COMMENTS_W, height: headH, justifyContent: 'center', alignItems: 'center', borderRightWidth: 1, borderColor: colors.gray[200] }}>
+                      <Text style={{ fontSize: 13, color: colors.gray[600], fontWeight: '500' }}>Comments</Text>
+                    </View>
                     <Pressable
                       disabled={!canManage}
                       onPress={(e) => onAddColumn(anchorOf(e), typeof b.group.id === 'number' ? b.group.id : null)}
@@ -696,17 +773,29 @@ export default function BoardTable({
                       {canManage && <Ionicons name="add" size={18} color={colors.gray[600]} />}
                     </Pressable>
                   </View>
-                  {b.top.slice(0, limitOf(b.group.id)).map((t) => renderRow(t, b, 0))}
-                  {b.top.length > limitOf(b.group.id) && (
+                  {list.slice(0, limitOf(b.group.id)).map((t) => renderRow(t, b, 0))}
+                  {list.length > limitOf(b.group.id) && (
                     <Pressable
-                      onPress={() => setShown((m) => new Map(m).set(b.group.id ?? 'none', limitOf(b.group.id) + PAGE))}
+                      onPress={() => setShown((m) => new Map(m).set(b.group.id ?? 'none', limitOf(b.group.id) + pageSize))}
                       style={({ hovered }) => ({ height: rowH, justifyContent: 'center', paddingLeft: spacing.lg + 18, borderBottomWidth: 1, borderColor: colors.gray[200], backgroundColor: hovered ? colors.gray[50] : colors.white })}
                     >
-                      <Text style={{ fontSize: 13, color: BRAND, fontWeight: '600' }}>Show {Math.min(PAGE, b.top.length - limitOf(b.group.id))} more of {b.top.length - limitOf(b.group.id)}</Text>
+                      <Text style={{ fontSize: 13, color: BRAND, fontWeight: '600' }}>Show {Math.min(pageSize, list.length - limitOf(b.group.id))} more of {list.length - limitOf(b.group.id)}</Text>
                     </Pressable>
                   )}
-                  {canAdd && <AddItemRow color={b.group.color} word={word} width={nameW + UPD_W} onAdd={(title) => onAddItem(title, b.group.id)} />}
-                  <SummaryRow items={b.top} columns={layoutOf(b.group.id).cols} values={values} colors={colors} nameWidth={nameW + UPD_W} />
+                  {done > 0 && (
+                    <Pressable
+                      onPress={() => setDoneShown((cur) => { const n = new Set(cur); if (hidden) n.add(gkey); else n.delete(gkey); return n; })}
+                      accessibilityLabel={hidden ? `Show ${done} finished` : `Hide ${done} finished`}
+                      style={{ height: 44, borderBottomWidth: 1, borderColor: colors.gray[200], backgroundColor: colors.gray[50] }}
+                    >
+                      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: spacing.md, position: 'sticky', left: 0, alignSelf: 'flex-start' }}>
+                        <Ionicons name={hidden ? 'chevron-forward' : 'chevron-down'} size={16} color={colors.gray[600]} />
+                        <Text style={{ fontSize: 13, fontWeight: '600', color: colors.gray[700] }}>{hidden ? 'Show' : 'Hide'} {done} finished</Text>
+                      </View>
+                    </Pressable>
+                  )}
+                  {canAdd && <AddItemRow color={b.group.color} word={word} width={nameW + UPD} onAdd={(title) => onAddItem(title, b.group.id)} />}
+                  <SummaryRow items={b.top} columns={layoutOf(b.group.id).cols} values={values} colors={colors} nameWidth={nameW + UPD} />
                 </View>
               )}
             </View>
@@ -776,6 +865,60 @@ export default function BoardTable({
         <Pressable onPress={() => setSel(new Set())} accessibilityLabel="Clear selection" hitSlop={6}><Ionicons name="close" size={18} color={colors.gray[500]} /></Pressable>
       </View>
     )}
+    {groupFilterMenu && (
+      <Popover visible anchor={groupFilterMenu.anchor} onClose={() => setGroupFilterMenu(null)} width={250}>
+        {LANE_FILTERS.map(([key, text]) => {
+          const on = (groupFilters[groupFilterMenu.group.id ?? 'none'] || 'all') === key;
+          return (
+            <Pressable key={key} onPress={() => { setGroupFilter(groupFilterMenu.group.id, key); setGroupFilterMenu(null); }} style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 10, paddingVertical: 9, borderRadius: radius.md, backgroundColor: hovered ? colors.gray[100] : 'transparent' })}>
+              <Ionicons name={on ? 'checkmark' : 'ellipse-outline'} size={16} color={colors.gray[700]} />
+              <Text style={{ fontSize: 14, color: colors.gray[900] }}>{text}</Text>
+            </Pressable>
+          );
+        })}
+      </Popover>
+    )}
+    {ctx && (() => {
+      const t = items.find((x) => x.id === ctx.id);
+      if (!t) return null;
+      const close = () => setCtx(null);
+      const Row = ({ icon, label, onPress, danger }) => (
+        <Pressable onPress={onPress} style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 10, paddingVertical: 8, borderRadius: radius.md, backgroundColor: hovered ? (danger ? colors.red[50] : colors.gray[100]) : 'transparent' })}>
+          <Ionicons name={icon} size={16} color={danger ? colors.red[600] : colors.gray[700]} />
+          <Text style={{ fontSize: 14, color: danger ? colors.red[600] : colors.gray[900] }}>{label}</Text>
+        </Pressable>
+      );
+      return (
+        <Popover visible anchor={{ x: ctx.x, y: ctx.y, width: 0, height: 0 }} onClose={close} width={230}>
+          {ctx.stage === 'move' ? (
+            <ScrollView style={{ maxHeight: 300 }}>
+              {(moveGroups || []).map((g) => (
+                <Pressable key={g.id} onPress={() => { close(); onBulkMove([t], g); }} style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, paddingVertical: 9, borderRadius: radius.md, backgroundColor: hovered ? colors.gray[100] : 'transparent' })}>
+                  <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: paletteHex(g.color) }} />
+                  <Text numberOfLines={1} style={{ fontSize: 14, color: colors.gray[900], flexShrink: 1 }}>{g.name}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          ) : (
+            <View>
+              <Row icon="expand-outline" label={`Open ${word.toLowerCase()}`} onPress={() => { close(); onOpenItem(t.id); }} />
+              <Row icon="chatbubble-ellipses-outline" label="Updates" onPress={() => { close(); onOpenItem(t.id, 'updates'); }} />
+              {canAdd && <Row icon="git-network-outline" label="Add a sub-task" onPress={() => { close(); onOpenItem(t.id, 'subtasks'); }} />}
+              {mayEdit(t) && <Row icon={t.is_done ? 'ellipse-outline' : 'checkmark-circle-outline'} label={t.is_done ? 'Mark not done' : t.needs_review ? 'Submit for review' : 'Mark done'} onPress={() => { close(); onSetDone?.(t); }} />}
+              {canAdd && !!onBulkDuplicate && !t.parent_id && <Row icon="copy-outline" label="Duplicate" onPress={() => { close(); onBulkDuplicate([t]); }} />}
+              {!!onBulkMove && !t.parent_id && (moveGroups || []).length > 0 && <Row icon="arrow-forward-circle-outline" label="Move to" onPress={() => setCtx({ ...ctx, stage: 'move' })} />}
+              {!!onBulkDelete && !!t.permissions?.can_delete && (
+                <Row icon="trash-outline" label="Delete" danger onPress={async () => {
+                  close();
+                  const ok = await confirmDialog({ title: `Delete "${t.title}"?`, message: 'It goes to the recycle bin for 90 days.', confirmLabel: 'Delete', destructive: true });
+                  if (ok) onBulkDelete([t]);
+                }} />
+              )}
+            </View>
+          )}
+        </Popover>
+      );
+    })()}
     </Metrics.Provider>
   );
 }

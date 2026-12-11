@@ -1,3 +1,4 @@
+import { useLang } from '../context/LanguageContext';
 import { memo, useCallback, useEffect, useMemo, useRef } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -45,10 +46,10 @@ export function setDarkMode(value) { darkMode = !!value; }
 export const isDarkMode = () => darkMode;
 export const darkestRed = () => (darkMode ? '#f0697f' : '#d83a52');
 export const PRIORITY = {
-  1: { label: 'Priority 1', short: 'P1', get color() { return darkestRed(); } },
-  2: { label: 'Priority 2', short: 'P2', get color() { return darkMode ? '#fec26f' : '#e8932a'; } },
-  3: { label: 'Priority 3', short: 'P3', get color() { return darkMode ? '#8dbbfd' : '#D4621A'; } },
-  4: { label: 'Priority 4', short: 'P4', color: '#9699a6' },
+  1: { label: 'Critical', short: 'Critical', get color() { return darkestRed(); } },
+  2: { label: 'High', short: 'High', get color() { return darkMode ? '#fec26f' : '#e8932a'; } },
+  3: { label: 'Medium', short: 'Medium', get color() { return darkMode ? '#8dbbfd' : '#D4621A'; } },
+  4: { label: 'Low', short: 'Low', color: '#9699a6' },
 };
 
 const AVATAR_COLORS = ['#D4621A', '#00c875', '#fdab3d', '#a25ddc', '#e2445c', '#579bfc', '#037f4c', '#ff158a', '#5559df', '#7f5347'];
@@ -389,8 +390,16 @@ export function splitMentions(text) {
  * Text with @mentions picked out in brand red on a light red tint, so a tagged person is obvious at a
  * glance. Use inside a <Text> (it returns nested Text runs).
  */
+/** Person-typed text shown in the viewer's language (Telugu for people who use it; unchanged in English). */
+export function Tr({ children }) {
+  const { tr } = useLang();
+  return typeof children === 'string' ? tr(children) : children;
+}
+
 export function MentionText({ text, style }) {
   const colors = useColors();
+  const { tr } = useLang();
+  text = tr(text);
   const runs = splitMentions(text);
   if (!runs.some((r) => r.mention)) return text;
   return runs.map((r, i) => (r.mention
@@ -413,8 +422,26 @@ export function SectionHeader({ title, count, right, color, style, icon }) {
 }
 
 /** Friendly empty state with a bouncing icon. */
-export function EmptyHero({ icon = 'sparkles', title, message, color, action }) {
+export function EmptyHero({ icon = 'sparkles', title, message, color, action, onRetry }) {
   const colors = useColors();
+  // A screen that failed to load: try again by itself when the connection or the tab comes back (and twice on a
+  // timer), and always offer a button, so a slow start never leaves a module blank until the user reloads.
+  const retryRef = useRef(onRetry);
+  retryRef.current = onRetry;
+  useEffect(() => {
+    if (!onRetry || typeof window === 'undefined' || !window.addEventListener) return undefined;
+    let tries = 0;
+    const go = () => retryRef.current?.();
+    const timer = setInterval(() => { if (tries++ < 2) go(); else clearInterval(timer); }, 5000);
+    const onVisible = () => { if (document.visibilityState === 'visible') go(); };
+    window.addEventListener('online', go);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('online', go);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [!!onRetry]); // eslint-disable-line react-hooks/exhaustive-deps
   const bounce = useSharedValue(0.6);
   useEffect(() => {
     bounce.value = withSpring(1, SPRING.pop);
@@ -433,6 +460,12 @@ export function EmptyHero({ icon = 'sparkles', title, message, color, action }) 
       {!!title && <Text style={{ ...type.title, fontSize: fontSize.xl, color: colors.gray[900], textAlign: 'center' }}>{title}</Text>}
       {!!message && <Text style={{ fontSize: fontSize.base, color: colors.gray[500], textAlign: 'center', marginTop: spacing.xs, lineHeight: 20 }}>{message}</Text>}
       {action && <View style={{ marginTop: spacing.lg }}>{action}</View>}
+      {!!onRetry && (
+        <AnimatedPressable onPress={() => retryRef.current?.()} accessibilityRole="button" accessibilityLabel="Try again"
+          style={{ marginTop: spacing.lg, paddingHorizontal: spacing.xl, paddingVertical: spacing.sm + 2, borderRadius: radius.full || 999, backgroundColor: colors.brand[600] }}>
+          <Text style={{ color: '#fff', fontWeight: '700', fontSize: fontSize.base }}>Try again</Text>
+        </AnimatedPressable>
+      )}
     </View>
   );
 }

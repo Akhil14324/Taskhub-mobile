@@ -184,7 +184,7 @@ export const FILTER_ASSIGNED_OPTIONS = [
 // Built-in views, shown next to the saved ones.
 export const BUILTIN_FILTERS = [
   { id: 'overdue', name: 'Overdue', icon: 'alert-circle', config: { ...FILTER_DEFAULT, due: 'overdue' } },
-  { id: 'p1', name: 'Priority 1', icon: 'flag', config: { ...FILTER_DEFAULT, priorities: [1] } },
+  { id: 'p1', name: 'Critical', icon: 'flag', config: { ...FILTER_DEFAULT, priorities: [1] } },
   { id: 'week', name: 'Next 7 days', icon: 'calendar', config: { ...FILTER_DEFAULT, due: 'week' } },
   { id: 'nodate', name: 'No date', icon: 'remove-circle', config: { ...FILTER_DEFAULT, due: 'nodate' } },
   { id: 'others', name: 'Assigned by others', icon: 'person-circle', config: { ...FILTER_DEFAULT, assigned: 'others' } },
@@ -238,4 +238,22 @@ export function deadlineState(todo) {
   if (diff === 1) return { level: 'soon', label: 'Deadline tomorrow', color: '#d83a52', diff };
   if (diff <= DEADLINE_SOON_DAYS) return { level: 'soon', label: `Deadline in ${diff} days`, color: '#d83a52', diff };
   return null;
+}
+
+/**
+ * "5", "5 min", "5m" -> 5 minutes; "2h", "2 hr", "1.5 hours" -> hours; "1h 30m", "1h30", "1:30" -> hours and minutes.
+ * A bare number is minutes. Returns whole minutes, or null when empty, and `undefined` when it cannot be read.
+ */
+export function parseDuration(text) {
+  const s = String(text ?? '').trim().toLowerCase();
+  if (!s) return null;
+  let m = /^(\d+(?:\.\d+)?)$/.exec(s);
+  if (m) return Number(m[1]) === 0 ? null : Math.max(1, Math.round(Number(m[1])));
+  m = /^(\d+):(\d{1,2})$/.exec(s);
+  if (m) return Math.max(1, Number(m[1]) * 60 + Number(m[2]));
+  m = /^(\d+(?:\.\d+)?)\s*(?:h|hr|hrs|hour|hours)(?:\s*(\d+)\s*(?:m|min|mins|minute|minutes)?)?$/.exec(s);
+  if (m) return Math.max(1, Math.round(Number(m[1]) * 60 + Number(m[2] || 0)));
+  m = /^(\d+(?:\.\d+)?)\s*(?:m|min|mins|minute|minutes)$/.exec(s);
+  if (m) return Math.max(1, Math.round(Number(m[1])));
+  return undefined;
 }

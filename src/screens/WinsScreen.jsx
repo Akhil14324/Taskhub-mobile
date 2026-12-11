@@ -190,6 +190,7 @@ export default function WinsScreen({ embedded = false }) {
   const [wall, setWall] = useState(null);
   const [badges, setBadges] = useState(null);
   const [error, setError] = useState(null);
+  const [denied, setDenied] = useState(false); // 401/403: the person may not see this, so retrying is pointless
   const [refreshing, setRefreshing] = useState(false);
   const [cheer, setCheer] = useState(null);
 
@@ -200,7 +201,7 @@ export default function WinsScreen({ embedded = false }) {
       setWall(res.data);
       setError(null);
     } catch (err) {
-      setError(err.response?.data?.error || 'Could not load this week');
+      setError(err.response?.data?.error || 'Could not load this week'); setDenied([401, 403].includes(err.response?.status));
     }
   }, []);
   const loadBadges = useCallback(async () => {
@@ -208,7 +209,7 @@ export default function WinsScreen({ embedded = false }) {
       const res = await api.get('/engage/badges', { __skipOops: true });
       setBadges(res.data);
     } catch (err) {
-      setError(err.response?.data?.error || 'Could not load your badges');
+      setError(err.response?.data?.error || 'Could not load your badges'); setDenied([401, 403].includes(err.response?.status));
     }
   }, []);
 
@@ -230,7 +231,7 @@ export default function WinsScreen({ embedded = false }) {
         contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingBottom: 60 + insets.bottom }}
         refreshControl={<BrandedRefresh refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await Promise.all([loadWall(week), loadBadges()]); setRefreshing(false); }} />}
       >
-        {!!error && <EmptyHero icon="alert-circle" title="Could not load" message={error} />}
+        {!!error && <EmptyHero icon="alert-circle" title={denied ? "Not available" : "Could not load"} message={error} onRetry={denied ? undefined : () => { loadWall(week); loadBadges(); }} />}
         {tab === 'week' ? <WeekTab week={week} setWeek={setWeek} data={wall} onCheer={(f) => setCheer({ id: f.user_id, name: f.name, profile_picture: f.profile_picture, todo_id: f.todo_id })} /> : <BadgesTab data={badges} />}
       </ScrollView>
       <KudosSheet visible={!!cheer} onClose={() => setCheer(null)} toUser={cheer ? { id: cheer.id, name: cheer.name, profile_picture: cheer.profile_picture } : null} />

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { View, Text, TextInput, StyleSheet } from 'react-native';
+import { View, Text, TextInput, StyleSheet, useWindowDimensions } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useColors } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
@@ -32,6 +32,7 @@ const THREAD_PREVIEW = 2;
  */
 export default function TodoComments({ todo }) {
   const colors = useColors();
+  const windowWidth = useWindowDimensions().width;
   const styles = useMemo(() => createStyles(colors), [colors]);
   const cs = useMemo(() => collabStyles(colors), [colors]);
   const { user } = useAuth();
@@ -273,7 +274,7 @@ export default function TodoComments({ todo }) {
           onChangeText={setText}
           onSubmitEditing={send}
           blurOnSubmit={false}
-          placeholder={replyTo ? 'Write a reply...' : 'Write a comment... use @name to bring someone in'}
+          placeholder={replyTo ? 'Write a reply...' : windowWidth < 520 ? 'Write a comment...' : 'Write a comment... use @name to bring someone in'}
           placeholderTextColor={colors.gray[400]}
           {...glass('inset')} style={styles.input}
           multiline

@@ -1,4 +1,5 @@
 import { useContext, useEffect, useMemo, useState } from 'react';
+import { ownersOf, ownerIds } from '../../utils/owners';
 import { View, Text, Pressable, ScrollView, TextInput, Linking, ActivityIndicator } from 'react-native';
 import api from '../../api/client';
 import { showToast } from '../../utils/events';
@@ -11,10 +12,13 @@ import {
 } from './Cells';
 import { cellValue, itemWordOf } from './model';
 import { formatDue } from '../../utils/dates';
+import { formatDuration, parseDuration } from '../../utils/todoMeta';
 import { useColors } from '../../context/ThemeContext';
 import { spacing, radius } from '../../theme/theme';
 
 /** Who may change which part of an item (server flags; see todo.permissions). */
+import TimeSlotFields from './TimeSlotFields';
+
 export function mayEdit(item, column) {
   if (item.pending) return false; // still being saved
   const p = item.permissions || {};
@@ -238,6 +242,15 @@ function dateSpecFor(item, column, v, actions) {
   };
 }
 
+// On work that needs review, "Done" is offered as what it really does, and "In review" is not picked by hand.
+function reviewColumn(item, column) {
+  if (column.system_key !== 'status' || !item.needs_review || item.is_done) return column;
+  const labels = (column.labels || [])
+    .filter((l) => l.maps_to !== 'in_review' || item.status === 'in_review')
+    .map((l) => (l.maps_to === 'done' ? { ...l, label: 'Submit for review' } : l));
+  return { ...column, labels };
+}
+
 /**
  * The one open cell editor of a board. `editing` = { item, column, anchor } (column null = the item name).
  * Saves through the useBoard actions, then closes.
@@ -259,6 +272,10 @@ export default function CellEditorHost({ editing, onClose, board, people, action
   }, [people, board]);
 
   if (!editing) return null;
+  // The editor opens on a snapshot of the task; what is shown (ticks, owners) must follow the task as it changes.
+  const liveItem = (board?.items || []).find((t) => t.id === item.id) || item;
+  const ownerOf = (id) => ownersOf(liveItem).find((o) => o.id === id)
+    || (() => { const p = (people || []).find((x) => x.id === id); return p ? { id: p.id, name: p.name, username: p.username, profile_picture: p.profile_picture } : null; })();
   const close = () => { setStage('main'); setPicker(null); onClose(); };
   const done = (fn) => (...args) => { fn(...args); close(); };
 
@@ -307,7 +324,7 @@ export default function CellEditorHost({ editing, onClose, board, people, action
       body = (
         <StatusEditor
           item={item}
-          column={column}
+          column={reviewColumn(item, column)}
           values={values}
           canManage={board?.access?.manage}
           onEditLabels={() => setStage('labels')}
@@ -323,6 +340,18 @@ export default function CellEditorHost({ editing, onClose, board, people, action
         />
       );
     }
+  } else if (column.kind === 'person' && column.system_key && actions.setOwners) {
+    // The Owner column holds several people (business work, or a personal to-do shared with others). Every tick is applied to the task on screen at once
+    // (the ticks and the avatars in the table both read the task itself) and saved behind it; the list stays open.
+    body = (
+      <PersonEditor
+        selected={ownerIds(liveItem)}
+        multiple
+        candidates={candidates}
+        onToggle={(ids) => actions.setOwners(liveItem, ids.map((id) => ownerOf(id)).filter(Boolean))}
+        onDone={close}
+      />
+    );
   } else if (column.kind === 'person') {
     const selected = column.system_key ? (v ? [v] : []) : (v || []);
     body = (
@@ -348,15 +377,21 @@ export default function CellEditorHost({ editing, onClose, board, people, action
       <View style={{ gap: 6 }}>
         <Line label="Start" value={start} onPress={() => openDate({ date: start }, (p) => save(p.date, end && p.date && end < p.date ? p.date : end))} />
         <Line label="End" value={end} onPress={() => openDate({ date: end }, (p) => save(start && p.date && p.date < start ? p.date : start, p.date))} />
+        {column.system_key && (
+          <View style={{ gap: 4, paddingTop: 4 }}>
+            <Text style={{ fontSize: 12, color: colors.gray[600] }}>Time each day (shows in the Timebox)</Text>
+            <TimeSlotFields item={item} actions={actions} />
+          </View>
+        )}
       </View>
     );
   } else if (column.kind === 'dependency') {
     body = (
       <View style={{ gap: spacing.sm }}>
-        <DependsEditor board={board} item={item} ids={(v || []).map((d) => d.id)} onDone={done((ids) => actions.setDepends(item, ids))} />
+        <DependsEditor board={board} item={item} ids={(v || []).filter((d) => !d.person).map((d) => d.id)} onDone={done((ids) => actions.setDepends(item, ids))} />
         {/* A person can be waited on too: they are told, with your comment, and the task shows as stuck until they are done. */}
         <View style={{ borderTopWidth: 1, borderColor: colors.gray[200], paddingTop: spacing.sm }}>
-          <DependencyEditor item={item} candidates={candidates} personOnly onChanged={() => actions.reload()} />
+          <DependencyEditor item={item} candidates={candidates} personOnly onChanged={(open) => { if (open) actions.setWaitingOn(item, open); actions.reload(); }} />
         </View>
       </View>
     );
@@ -418,7 +453,16 @@ export default function CellEditorHost({ editing, onClose, board, people, action
       </View>
     );
   } else if (column.system_key === 'estimate') {
-    body = <TextEditor initial={v ? String(v) : ''} placeholder="Minutes" keyboardType="numeric" onDone={done((t) => actions.updateFields(item, { duration_minutes: t.trim() ? Number(t) : null }))} />;
+    body = (
+      <TextEditor
+        initial={v ? formatDuration(v) : ''} placeholder="5 min, 2 hr, 1h 30m"
+        onDone={done((t) => {
+          const minutes = parseDuration(t);
+          if (minutes === undefined) { showToast({ message: 'Type it like 5 min, 2 hr or 1h 30m', tone: 'error' }); return; }
+          actions.updateFields(item, { duration_minutes: minutes });
+        })}
+      />
+    );
   } else if (['text', 'long_text', 'numbers', 'link', 'email', 'phone', 'hour', 'country', 'location', 'progress'].includes(column.kind)) {
     const initial = column.kind === 'link' ? (v?.url || '') : column.kind === 'location' ? (v?.address || '') : (v ?? '');
     const parse = (t) => {

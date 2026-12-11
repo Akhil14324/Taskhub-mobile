@@ -1,6 +1,6 @@
-import { useState, useMemo, useEffect, useRef, startTransition } from 'react';
+import { useState, useMemo, useEffect, useRef, useCallback, startTransition } from 'react';
 import { ActivityIndicator, Text, View, StyleSheet, Platform } from 'react-native';
-import { NavigationContainer, DefaultTheme, useNavigation } from '@react-navigation/native';
+import { NavigationContainer, DefaultTheme, useNavigation, useFocusEffect, getStateFromPath, getActionFromState } from '@react-navigation/native';
 import { syncNavigationBack } from '../utils/backStack';
 import { navigationRef } from './navigationRef';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -29,7 +29,7 @@ import useIsDesktop from '../hooks/useBreakpoint';
 import { MoreMenu } from '../components/UI';
 import { featureOn } from '../utils/features';
 import { addNotificationResponseListener } from '../services/notifications';
-import { openNotificationTarget } from './navigationRef';
+import { openNotificationTarget, whenReady } from './navigationRef';
 import { todayYmd } from '../utils/dates';
 import { glass } from '../theme/glass';
 import { SPRING } from '../theme/motion';
@@ -39,9 +39,6 @@ import { SlideGroup, SlideItem } from '../components/SlideGroup';
 import LoginScreen from '../screens/Login';
 import SignupScreen from '../screens/Signup';
 import ForgotPasswordScreen from '../screens/ForgotPassword';
-import HomeScreen from '../screens/HomeScreen';
-import ProgressScreen from '../screens/ProgressScreen';
-import RecapScreen from '../screens/RecapScreen';
 import TodosScreen from '../screens/TodosScreen';
 import OrganizationScreen from '../screens/OrganizationScreen';
 import TeamMonitorScreen from '../screens/TeamMonitorScreen';
@@ -49,13 +46,16 @@ import AssistantScreen from '../screens/AssistantScreen';
 import LeaderboardScreen from '../screens/LeaderboardScreen';
 import AutomationScreen from '../screens/AutomationScreen';
 import BoardScreen from '../screens/BoardScreen';
-import BoardsHomeScreen from '../screens/BoardsHomeScreen';
+import PersonBoardScreen from '../screens/PersonBoardScreen';
 import MyWorkScreen from '../screens/MyWorkScreen';
-import TimeboxScreen from '../screens/TimeboxScreen';
+import MeetingsScreen from '../screens/MeetingsScreen';
+import ReviewScreen from '../screens/ReviewScreen';
 import RecycleBinScreen from '../screens/RecycleBinScreen';
 import DumpScreen from '../screens/DumpScreen';
+import DepartmentsScreen from '../screens/DepartmentsScreen';
 import MeetingNotesScreen from '../screens/NotesScreen';
 import AccessScreen from '../screens/AccessScreen';
+import TaskPoolScreen from '../screens/TaskPoolScreen';
 import EverythingScreen from '../screens/EverythingScreen';
 import PersonMonitorScreen from '../screens/PersonMonitorScreen';
 import ChangePasswordScreen from '../screens/ChangePasswordScreen';
@@ -76,9 +76,11 @@ function framed(Component, maxWidth = 920) {
   function Framed(props) {
     const desktop = useIsDesktop();
     if (!desktop) return <Component {...props} />;
+    // Forms and chat stay a column; every page that holds lists, tables or boards uses the whole window.
+    const cap = maxWidth > 760 ? undefined : maxWidth;
     return (
       <View style={{ flex: 1, alignItems: 'center' }}>
-        <View style={{ flex: 1, width: '100%', maxWidth }}>
+        <View style={{ flex: 1, width: '100%', maxWidth: cap }}>
           <Component {...props} />
         </View>
       </View>
@@ -93,7 +95,7 @@ const FramedSignup = framed(SignupScreen, 480);
 const FramedForgotPassword = framed(ForgotPasswordScreen, 480);
 const FramedChangePassword = framed(ChangePasswordScreen, 480);
 // Pages that have to fill a desktop window (like Home and To-do do) get a wide frame; only forms stay narrow.
-const WIDE = 1560;
+const WIDE = 2200;
 // Desktop shows list and conversation side by side; phones keep two screens.
 function ChatThreadEntry(props) { return useIsDesktop() ? <ChatWorkspace /> : <ChatThreadScreen {...props} />; }
 function ChatListEntry(props) { return useIsDesktop() ? <ChatWorkspace /> : <ChatListScreen {...props} />; }
@@ -103,22 +105,22 @@ const FramedGroupInfo = framed(GroupInfoScreen, 1000);
 const FramedOrganization = framed(OrganizationScreen, WIDE);
 const FramedTeamMonitor = framed(TeamMonitorScreen, WIDE);
 // The Assistant lays out its own dashboard and chat, so it takes the full width (not framed).
-const FramedLeaderboard = framed(LeaderboardScreen, 1100);
-const FramedAutomation = framed(AutomationScreen, 1100);
-const FramedMeetingNotes = framed(MeetingNotesScreen, 920);
-const FramedRecycleBin = framed(RecycleBinScreen, 920);
-const FramedDump = framed(DumpScreen, 960);
-const FramedAccess = framed(AccessScreen, 1100);
-const FramedEverything = framed(EverythingScreen, 1100);
+const FramedLeaderboard = framed(LeaderboardScreen, 1400);
+const FramedAutomation = framed(AutomationScreen, 1500);
+const FramedMeetingNotes = framed(MeetingNotesScreen, 1500);
+const FramedRecycleBin = framed(RecycleBinScreen, 1400);
+const FramedDump = framed(DumpScreen, 1400);
+const FramedDepartments = framed(DepartmentsScreen, 1500);
+const FramedAccess = framed(AccessScreen, 1600);
+const FramedTaskPool = framed(TaskPoolScreen, 1200);
+const FramedEverything = framed(EverythingScreen, 1600);
 const FramedPersonMonitor = framed(PersonMonitorScreen, WIDE);
-const FramedNotifications = framed(NotificationsScreen, 1100);
-const FramedProfile = framed(ProfileScreen, 1000);
-const FramedProgress = framed(ProgressScreen, WIDE);
-const FramedRecap = framed(RecapScreen, 920);
+const FramedNotifications = framed(NotificationsScreen, 1400);
+const FramedProfile = framed(ProfileScreen, 1300);
 
 // The native stack does no transition in a browser, so every screen animates itself when it gains focus.
-const TabHome = T(HomeScreen, 'tab', 'Dashboard');
 const TabTodos = T(TodosScreen, 'tab', 'Todos');
+const TabBoards = T(BoardScreen, 'tab', 'BoardsTab');
 const TabChat = T(FramedChatList, 'tab', 'ChatList');
 const PushChatThread = T(FramedChatThread);
 const PushGroupInfo = T(FramedGroupInfo);
@@ -127,53 +129,55 @@ const PushTeamMonitor = T(FramedTeamMonitor);
 const PushAssistant = T(AssistantScreen);
 const PushLeaderboard = T(FramedLeaderboard);
 const PushAutomation = T(FramedAutomation);
-// Boards fill the window (the table is wide); the Boards home centres itself.
-const PushBoards = T(BoardsHomeScreen);
 const PushBoard = T(BoardScreen);
+const PushPersonBoard = T(PersonBoardScreen);
 const PushMyWork = T(MyWorkScreen);
-const PushTimebox = T(TimeboxScreen);
+const PushMeetings = T(MeetingsScreen);
+const PushReview = T(ReviewScreen);
 const PushRecycleBin = T(FramedRecycleBin);
 const PushDump = T(FramedDump);
+const PushDepartments = T(FramedDepartments);
 const PushMeetingNotes = T(FramedMeetingNotes);
 const PushAccess = T(FramedAccess);
+const PushTaskPool = T(FramedTaskPool);
 const PushEverything = T(FramedEverything);
 const PushPersonMonitor = T(FramedPersonMonitor);
 const PushNotifications = T(FramedNotifications);
 const PushProfile = T(FramedProfile);
-const PushProgress = T(FramedProgress);
-const PushRecap = T(FramedRecap);
 
 const Stack = createNativeStackNavigator();
 
 // Every screen has its own address, so reloading the browser (or opening a link) stays on that screen instead of
 // falling back to Home. Ids in the address are numbers.
 const num = { parse: { id: Number, conversationId: Number, personId: Number }, stringify: {} };
-const LINKING = {
+// The address '/' opens the person's chosen start page (Boards unless they picked otherwise).
+const linkingFor = (start) => ({
   prefixes: [],
   config: {
     screens: {
-      Main: { path: '', screens: { Dashboard: '', Todos: 'todos', ChatList: 'chat', More: 'more' } },
+      Main: { path: '', screens: { BoardsTab: start === 'boards' ? '' : 'boards-home', Todos: start === 'todos' ? '' : 'todos', ChatList: start === 'chat' ? '' : 'chat', More: 'more' } },
       ChatThread: { path: 'chat/:conversationId', ...num },
       GroupInfo: 'group-info',
       Organization: 'organization',
       TeamMonitor: 'team-monitor',
-      PersonMonitor: { path: 'team-monitor/:personId', ...num },
+      PersonMonitor: { path: 'team-monitor/:personId/numbers', ...num },
+      PersonBoard: { path: 'team-monitor/:personId', ...num },
       Assistant: 'assistant',
       Leaderboard: 'leaderboard',
       Automations: 'automations',
-      Boards: 'boards',
       Board: { path: 'boards/:id', ...num },
       MyWork: 'my-work',
-      Timebox: 'timebox',
+      Review: 'review',
+      Meetings: 'meetings',
       RecycleBin: 'recycle-bin',
       Dump: 'dump',
+      Departments: 'departments',
       MeetingNotes: 'notes',
       Access: 'access',
+      TaskPool: 'task-pool',
       Everything: 'everything',
       Notifications: 'notifications',
       Profile: 'profile',
-      Progress: 'progress',
-      Recap: 'recap',
       Legal: 'legal',
       Login: 'login',
       Signup: 'signup',
@@ -182,7 +186,7 @@ const LINKING = {
       Oops: 'oops',
     },
   },
-};
+});
 const Tab = createBottomTabNavigator();
 
 /**
@@ -236,6 +240,7 @@ function AnimatedTabIcon({ name, focused, color, size = 22, badge }) {
  * the new one) when you change module; each tab squishes like water under the finger.
  */
 function GlassTabBar({ state, descriptors, navigation, onMore }) {
+  const { user } = useAuth();
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { t } = useLang();
@@ -246,6 +251,7 @@ function GlassTabBar({ state, descriptors, navigation, onMore }) {
     >
       <SlideGroup style={{ flex: 1, flexDirection: 'row', padding: 5, alignItems: 'stretch' }} pillStyle={{ borderRadius: 28 }}>
         {state.routes.map((route, index) => {
+          if (route.name === 'Todos') return null; // To-do lives in Boards now
           const { options } = descriptors[route.key];
           const isMore = route.name === 'More';
           const focused = !isMore && state.index === index;
@@ -329,7 +335,7 @@ function MainTabs() {
   const [warm, setWarm] = useState(() => new Set());
   useEffect(() => {
     let cancelled = false;
-    const order = ['Todos', 'Dashboard', 'ChatList'];
+    const order = ['BoardsTab', 'ChatList'];
     const idle = (fn) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(fn, { timeout: 3000 }) : setTimeout(fn, 600));
     const next = (i) => {
       if (cancelled || i >= order.length) return;
@@ -349,15 +355,16 @@ function MainTabs() {
   const moreItems = [
     { group: 'Work', label: 'AI Assistant', icon: 'sparkles-outline', route: 'Assistant' },
     { group: 'Work', label: 'My work', icon: 'briefcase-outline', route: 'MyWork' },
-    { group: 'Work', label: 'Timebox', icon: 'hourglass-outline', route: 'Timebox' },
-    { group: 'Work', label: 'Boards', icon: 'grid-outline', route: 'Boards' },
+    { group: 'Work', label: 'Review', icon: 'checkmark-done-circle-outline', route: 'Review' },
+    { group: 'Work', label: 'Departments', icon: 'git-branch-outline', route: 'Departments' },
+    { group: 'Work', label: 'Meetings', icon: 'videocam-outline', route: 'Meetings' },
     { group: 'Work', label: 'Dump', icon: 'archive-outline', route: 'Dump' },
     { group: 'Work', label: 'Recycle bin', icon: 'trash-outline', route: 'RecycleBin' },
-    { group: 'Work', label: 'My day & progress', icon: 'sunny-outline', route: 'Progress' },
     { group: 'Work', label: 'Notes', icon: 'document-text-outline', route: 'MeetingNotes' },
     ...(user?.can_monitor ? [{ group: 'Work', label: 'Team monitor', icon: 'speedometer-outline', route: 'TeamMonitor' }] : []),
     ...(featureOn(user?.preferences, 'leaderboard') ? [{ group: 'Work', label: 'Leaderboard', icon: 'trophy-outline', route: 'Leaderboard' }] : []),
     ...(featureOn(user?.preferences, 'automation') ? [{ group: 'Work', label: 'Automations', icon: 'flash-outline', route: 'Automations' }] : []),
+    ...(user?.is_owner ? [{ group: 'Work', label: 'Task pool', icon: 'layers-outline', route: 'TaskPool' }] : []),
     ...(user?.permissions?.manage_access ? [{ group: 'Organisation', label: 'Who can do what', icon: 'key-outline', route: 'Access' }] : []),
     ...(user?.permissions?.view_all_todos || user?.permissions?.chat_audit ? [{ group: 'Organisation', label: user?.is_owner ? 'Super admin' : 'Everything', icon: 'eye-outline', route: 'Everything' }] : []),
     { group: 'Organisation', label: user?.is_portal ? 'Organisation & people' : 'Organisation', icon: 'git-network-outline', route: 'Organization' },
@@ -377,7 +384,7 @@ function MainTabs() {
   return (
     <>
       <Tab.Navigator
-        initialRouteName={{ todos: 'Todos', chat: 'ChatList' }[user?.preferences?.startPage] || 'Dashboard'}
+        initialRouteName={{ todos: 'Todos', chat: 'ChatList' }[user?.preferences?.startPage] || 'BoardsTab'}
         tabBar={desktop ? () => null : (props) => <GlassTabBar {...props} onMore={openMore} />}
         screenOptions={{
           headerShown: false,
@@ -405,13 +412,13 @@ function MainTabs() {
         }}
       >
         <Tab.Screen
-          name="Dashboard"
-          component={TabHome}
+          name="BoardsTab"
+          component={TabBoards}
           options={{
-            lazy: !warm.has('Dashboard'),
-            tabBarLabel: t('home'),
+            lazy: !warm.has('BoardsTab'),
+            tabBarLabel: 'Boards',
             tabBarIcon: ({ focused, color }) => (
-              <AnimatedTabIcon name={focused ? 'home' : 'home-outline'} focused={focused} color={color} badge={unreadCount} />
+              <AnimatedTabIcon name={focused ? 'grid' : 'grid-outline'} focused={focused} color={color} badge={todoBadge} />
             ),
           }}
         />
@@ -452,7 +459,10 @@ function MainTabs() {
   );
 }
 
+// "More" is a menu over the other tabs, never a page. Reloading or opening its address goes to Boards.
 function MorePlaceholder() {
+  const navigation = useNavigation();
+  useFocusEffect(useCallback(() => { navigation.navigate('BoardsTab'); }, [navigation]));
   return null;
 }
 
@@ -539,12 +549,30 @@ export default function AppNavigator() {
   const desktop = useIsDesktop();
   const notificationListenerRef = useRef(null);
   const [routeName, setRouteName] = useState(null);
+  const sp = user?.preferences?.startPage;
+  const startPage = sp === 'todos' || sp === 'chat' ? sp : 'boards'; // 'home' is gone
+  const linking = useMemo(() => linkingFor(startPage), [startPage]);
 
   // The default navigation theme paints a pale grey behind screens that do not fill the window.
   const navTheme = useMemo(() => ({
     ...DefaultTheme,
     colors: { ...DefaultTheme.colors, background: 'transparent', card: 'transparent', border: 'transparent', text: colors.gray[900], primary: colors.brand[600] },
   }), [colors]);
+
+  // Signed out by an expired session: after the next sign-in, go back to the screen the person was on.
+  useEffect(() => {
+    if (!user || user.must_change_password) return;
+    let path = null;
+    try { path = window.sessionStorage.getItem('taskhub:returnTo'); window.sessionStorage.removeItem('taskhub:returnTo'); } catch { /* not a browser */ }
+    if (!path || path === '/') return;
+    whenReady(() => {
+      try {
+        const state = getStateFromPath(path, linking.config);
+        const action = state && getActionFromState(state, linking.config);
+        if (action) navigationRef.dispatch(action);
+      } catch { /* an address that no longer exists: stay on the start page */ }
+    });
+  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!user) return;
@@ -580,7 +608,7 @@ export default function AppNavigator() {
     <View style={{ flex: 1, flexDirection: 'row', backgroundColor: colors.page }}>
       {showShell && <AppSidebar routeName={routeName} />}
       <View style={{ flex: 1, minWidth: 0 }}>
-    <NavigationContainer ref={navigationRef} theme={navTheme} linking={LINKING} onReady={syncRoute} onStateChange={syncRoute}>
+    <NavigationContainer ref={navigationRef} theme={navTheme} linking={linking} onReady={syncRoute} onStateChange={syncRoute}>
       <Stack.Navigator
         screenOptions={{
           headerShown: false,
@@ -606,20 +634,21 @@ export default function AppNavigator() {
             <Stack.Screen name="Assistant" component={PushAssistant} />
             <Stack.Screen name="Leaderboard" component={PushLeaderboard} />
             <Stack.Screen name="Automations" component={PushAutomation} />
-            <Stack.Screen name="Boards" component={PushBoards} />
             <Stack.Screen name="Board" component={PushBoard} />
             <Stack.Screen name="MyWork" component={PushMyWork} />
-            <Stack.Screen name="Timebox" component={PushTimebox} />
+            <Stack.Screen name="Review" component={PushReview} />
+            <Stack.Screen name="Meetings" component={PushMeetings} />
             <Stack.Screen name="RecycleBin" component={PushRecycleBin} />
             <Stack.Screen name="Dump" component={PushDump} />
+            <Stack.Screen name="Departments" component={PushDepartments} />
             <Stack.Screen name="MeetingNotes" component={PushMeetingNotes} />
             <Stack.Screen name="Access" component={PushAccess} />
+            <Stack.Screen name="TaskPool" component={PushTaskPool} />
             <Stack.Screen name="Everything" component={PushEverything} />
             <Stack.Screen name="PersonMonitor" component={PushPersonMonitor} />
+            <Stack.Screen name="PersonBoard" component={PushPersonBoard} />
             <Stack.Screen name="Notifications" component={PushNotifications} />
             <Stack.Screen name="Profile" component={PushProfile} />
-            <Stack.Screen name="Progress" component={PushProgress} />
-            <Stack.Screen name="Recap" component={PushRecap} />
           </>
         )}
         <Stack.Screen name="Legal" component={LegalScreen} />

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, TextInput, StyleSheet, ScrollView, Platform, Pressable } from 'react-native';
+import { View, Text, TextInput, StyleSheet, ScrollView, Platform, Pressable, Animated } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useColors } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
@@ -25,7 +25,48 @@ import autoGrow, { virtualKeyboardUp } from '../../utils/autoGrow';
 import { useLang } from '../../context/LanguageContext';
 import useAi from '../../hooks/useAi';
 import AiTasksSheet from './AiTasksSheet';
+import QuickAddPlacement, { useSuggestion } from '../departments/QuickAddPlacement';
+import useStructure, { placeName } from '../departments/useStructure';
 import api from '../../api/client';
+import { firstName } from '../../utils/names';
+
+// One example at a time, on a single line: the current one slides up and out while the next rises in from below.
+const EXAMPLES = [
+  'e.g. Call supplier tomorrow 4pm p1',
+  'Send the quote friday p1',
+  'Ask ravi to send the invoice friday',
+  'Water the plants every day',
+  'Prepare the deck for monday #Work',
+];
+function RotatingHint({ color, textStyle }) {
+  const [i, setI] = useState(0);
+  const [prev, setPrev] = useState(null);
+  const t = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    const id = setInterval(() => {
+      setI((cur) => {
+        setPrev(cur);
+        t.setValue(0);
+        Animated.timing(t, { toValue: 1, duration: 380, useNativeDriver: false }).start(() => setPrev(null));
+        return (cur + 1) % EXAMPLES.length;
+      });
+    }, 3200);
+    return () => clearInterval(id);
+  }, [t]);
+  const line = { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, justifyContent: 'center', overflow: 'hidden' };
+  return (
+    <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, overflow: 'hidden' }}>
+      {prev !== null && (
+        <Animated.View style={[line, { opacity: t.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }), transform: [{ translateY: t.interpolate({ inputRange: [0, 1], outputRange: [0, -16] }) }] }]}>
+          <Text numberOfLines={1} style={[textStyle, { color }]}>{EXAMPLES[prev]}</Text>
+        </Animated.View>
+      )}
+      <Animated.View style={[line, { opacity: t, transform: [{ translateY: t.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }] }]}>
+        <Text numberOfLines={1} style={[textStyle, { color }]}>{EXAMPLES[i]}</Text>
+      </Animated.View>
+    </View>
+  );
+}
 
 const RECURRENCE_ORDER = [null, 'daily', 'weekdays', 'weekly', 'monthly'];
 
@@ -93,6 +134,14 @@ export default function QuickAddSheet({ visible, onClose, defaults = {}, initial
   const isSubtask = !!defaults.parent_id;
   const businessId = override.business_id !== undefined ? override.business_id : (defaults.business_id ?? null);
   const business = businesses.find((b) => b.id === businessId) || null;
+  // Business & department: { business_id (label of a personal to-do), department_id }. A step follows its task.
+  const { structure } = useStructure(visible && !isSubtask);
+  const [place, setPlace] = useState({ business_id: null, department_id: null });
+  useEffect(() => { setPlace({ business_id: null, department_id: null }); }, [visible, businessId]);
+  const placeFields = () => (isSubtask ? {} : {
+    department_id: place.department_id || undefined,
+    class_business_id: !businessId && place.business_id ? place.business_id : undefined,
+  });
 
   useEffect(() => {
     if (visible) {
@@ -156,6 +205,12 @@ export default function QuickAddSheet({ visible, onClose, defaults = {}, initial
 
   const mentionQuery = activeMentionQuery(text);
   const canSend = multi ? lineList.length > 0 : !!parsed.title;
+  // Short enough for a chip: a business task shows only the department, its business is already picked above.
+  const placeChip = (labelId, departmentId) => {
+    const name = placeName(structure, businessId || labelId, departmentId);
+    return businessId ? name.split(' › ')[1] || name : name;
+  };
+  const placing = useSuggestion({ enabled: visible && !isSubtask && !multi && !!structure && !place.department_id, title: parsed.title, notes, businessId, assigneeId: businessId ? (bizAssignee || delegate?.person.id) : null });
   // "@me" is offered first: with it, the to-do stays on my list as well as going to the people tagged.
   const meEntry = useMemo(() => (user ? { id: user.id, name: `Me (${user.name || user.username})`, username: 'me', profile_picture: user.profile_picture, display_title: 'Keep it on your list too' } : null), [user]);
   const suggestions = mentionQuery !== null && !businessId
@@ -238,6 +293,7 @@ export default function QuickAddSheet({ visible, onClose, defaults = {}, initial
             business_section_id: businessId ? (defaults.business_section_id || undefined) : undefined,
             assign_to: businessId ? (effectiveBizAssignee || undefined) : undefined,
             requires_approval: businessId && review !== null ? review : undefined,
+            ...placeFields(),
             labels: [...new Set([...lp.labels, ...extraLabels])],
             deadline_date: pickFor(lp, 'deadline_date'),
             duration_minutes: pickFor(lp, 'duration_minutes'),
@@ -269,6 +325,7 @@ export default function QuickAddSheet({ visible, onClose, defaults = {}, initial
             business_section_id: businessId ? (defaults.business_section_id || undefined) : undefined,
         assign_to: businessId ? (effectiveBizAssignee || undefined) : undefined,
         requires_approval: businessId && review !== null ? review : undefined,
+        ...placeFields(),
         labels: allLabels,
         deadline_date: deadline,
         deadline_time: deadlineTime || undefined,
@@ -287,6 +344,7 @@ export default function QuickAddSheet({ visible, onClose, defaults = {}, initial
       setGiveTo(null);
       setAssignId(null);
       setDelegateOff(false);
+      setPlace({ business_id: null, department_id: null });
       setText('');
       setNotes('');
       setSteps([]);
@@ -331,13 +389,15 @@ export default function QuickAddSheet({ visible, onClose, defaults = {}, initial
   const hasBusinesses = businesses.length > 0 && !isSubtask;
   const placeholder = isSubtask
     ? 'Sub-task, e.g. Collect invoices tomorrow'
-    : business ? `Task for ${business.name}, e.g. Send the quote friday p1` : 'e.g. Call supplier tomorrow 4pm p1, or: @ravi @priya send the quote (add @me to keep it on yours)';
+    : business ? `Task for ${business.name}, e.g. Send the quote friday p1` : 'e.g. Call supplier tomorrow 4pm p1';
+  const rotateHint = !multi && !isSubtask && !business;
 
   return (
     <BottomSheet
       visible={visible}
       onClose={onClose}
       maxHeight={640}
+      wideWidth={597}
       avoidKeyboard
       origin={origin}
       getOrigin={getOrigin}
@@ -378,7 +438,7 @@ export default function QuickAddSheet({ visible, onClose, defaults = {}, initial
           <View style={styles.modeRow}>
             <Text style={styles.note}>Usually</Text>
             {usual.slice(0, 3).map((p) => (
-              <Chip key={p.id} small icon="person-outline" label={p.name.split(' ')[0]} onPress={() => { setText(`@${p.username} `); inputRef.current?.focus(); }} />
+              <Chip key={p.id} small icon="person-outline" label={firstName(p.name)} onPress={() => { setText(`@${p.username} `); inputRef.current?.focus(); }} />
             ))}
           </View>
         )}
@@ -402,9 +462,9 @@ export default function QuickAddSheet({ visible, onClose, defaults = {}, initial
             if (!multi && v.length === text.length + 1 && v.endsWith('\n') && virtualKeyboardUp()) { submitNext.current = true; setText(v.replace(/\n+$/, '')); return; }
             setText(v);
           }}
-          placeholder={multi ? 'One to-do per line, e.g.\nCall supplier tomorrow\nSend the quote friday p1' : placeholder}
+          placeholder={multi ? 'One to-do per line, e.g.\nCall supplier tomorrow\nSend the quote friday p1' : rotateHint ? '' : placeholder}
           placeholderTextColor={colors.gray[400]}
-          style={[styles.input, styles.inputTop]}
+          style={[styles.input, styles.inputTop, desktop && { minHeight: 162 }]}
           multiline
           numberOfLines={1}
           scrollEnabled={false}
@@ -419,6 +479,7 @@ export default function QuickAddSheet({ visible, onClose, defaults = {}, initial
             submit();
           }}
         />
+        {rotateHint && !text && <RotatingHint color={colors.gray[400]} textStyle={[styles.input, { paddingVertical: 0 }]} />}
         </View>
         {(menu === 'steps' || (steps.some((x) => x.trim()) && !multi)) && !multi && (
           <View style={{ gap: 4, paddingVertical: spacing.xs }}>
@@ -483,16 +544,22 @@ export default function QuickAddSheet({ visible, onClose, defaults = {}, initial
             <Chip small icon="flag" color={PRIORITY[priority].color} label={PRIORITY[priority].short} onRemove={() => setOverride((o) => ({ ...o, priority: 4 }))} />
           )}
           {!isSubtask && list && <Chip small icon="list" label={list.name} onRemove={() => setOverride((o) => ({ ...o, list_id: null }))} />}
-          {!!assignee && <Chip small icon="person" label={`For ${assignee.name.split(' ')[0]}`} onRemove={() => { setBizAssignee(null); setDelegateOff(true); }} />}
+          {!!assignee && <Chip small icon="person" label={`For ${firstName(assignee.name)}`} onRemove={() => { setBizAssignee(null); setDelegateOff(true); }} />}
           {review === true && <Chip small icon="eye-outline" label="Needs review" onRemove={() => setReview(null)} />}
+          {!isSubtask && !!structure && !!(place.department_id || place.business_id) && (
+            <Chip small icon="git-network" label={placeChip(place.business_id, place.department_id)} onRemove={() => setPlace({ business_id: null, department_id: null })} />
+          )}
+          {!isSubtask && !!structure && !place.department_id && !!placing.suggestion && (
+            <Chip small icon="bulb-outline" label={`Use ${placeChip(placing.suggestion.business_id, placing.suggestion.department_id)}?`} onPress={() => setPlace({ business_id: businessId ? null : placing.suggestion.business_id, department_id: placing.suggestion.department_id })} />
+          )}
           {allLabels.map((l) => (
             <Chip key={l} small icon="pricetag" label={l} onRemove={() => removeLabel(l)} />
           ))}
           {!!giveToPerson && !businessId && (
-            <Chip small active icon="person-add" label={`Assigned to ${giveToPerson.name.split(' ')[0]} · not on your list`} onRemove={() => setGiveTo(null)} />
+            <Chip small active icon="person-add" label={`Assigned to ${firstName(giveToPerson.name)} · not on your list`} onRemove={() => setGiveTo(null)} />
           )}
           {forOthersOnly && mentionedPeople.map((p) => (
-            <Chip key={p.id} small active icon="paper-plane" label={`For ${p.name.split(' ')[0]}`} />
+            <Chip key={p.id} small active icon="paper-plane" label={`For ${firstName(p.name)}`} />
           ))}
           {forOthersOnly && (
             <Chip
@@ -511,12 +578,20 @@ export default function QuickAddSheet({ visible, onClose, defaults = {}, initial
               small
               icon={effectiveAssignId === p.id ? 'person-add' : 'person'}
               active={effectiveAssignId === p.id}
-              label={effectiveAssignId === p.id ? `Assigned to ${p.name.split(' ')[0]} · tap to share` : `Shared with ${p.name.split(' ')[0]} · tap to assign`}
+              label={effectiveAssignId === p.id ? `Assigned to ${firstName(p.name)} · tap to share` : `Shared with ${firstName(p.name)} · tap to assign`}
               onPress={() => setAssignId(effectiveAssignId === p.id ? -1 : p.id)}
             />
           ))}
         </ScrollView>
 
+        {menu === 'department' && !isSubtask && !!structure && (
+          <QuickAddPlacement
+            structure={structure} businessId={businessId} value={place} onChange={setPlace} suggestion={placing.suggestion} asking={placing.asking}
+            onAsk={() => placing.ask()
+              .then((s) => showToast({ message: s?.department_id ? `Suggested ${placeName(structure, s.business_id, s.department_id)}: ${s.reason}` : (parsed.title ? 'Not clear enough to suggest a department' : 'Type the task first') }))
+              .catch((e) => showToast({ message: e?.response?.data?.error || 'Could not suggest a department', tone: 'error' }))}
+          />
+        )}
         {menu === 'priority' && (
           <View style={styles.menuRow}>
             {[1, 2, 3, 4].map((p) => (
@@ -663,6 +738,7 @@ export default function QuickAddSheet({ visible, onClose, defaults = {}, initial
               <ToolButton icon="albums-outline" label="List" open={menu === 'where'} has={!!list} onPress={() => setMenu(menu === 'where' ? null : 'where')} />
             )}
             <ToolButton icon="pricetag-outline" label="Label" open={menu === 'label'} has={allLabels.length > 0} onPress={() => setMenu(menu === 'label' ? null : 'label')} />
+            {!isSubtask && !!structure && <ToolButton icon="git-network-outline" label="Business and department" open={menu === 'department'} has={!!(place.department_id || place.business_id)} onPress={() => setMenu(menu === 'department' ? null : 'department')} />}
             {!businessId && (
               <ToolButton
                 icon="at"
