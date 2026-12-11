@@ -13,6 +13,7 @@ import { STATUS, BLOCKER_KINDS, formatSeconds, healthColor } from '../../utils/t
 import { showToast } from '../../utils/events';
 import { glass } from '../../theme/glass';
 import AskWhy from './AskWhy';
+import DescriptionInput from './DescriptionInput';
 import DueDatePicker from '../DueDatePicker';
 import { formatDue, formatTime } from '../../utils/dates';
 import { firstName } from '../../utils/names';
@@ -182,11 +183,11 @@ export default function MonitorTodoSheet({ todoId, onClose, onChanged }) {
             onBlur={() => titleText.trim() && titleText.trim() !== todo.title && adjust({ title: titleText.trim() })}
             style={[styles.title, todo.is_done && styles.titleDone, { outlineStyle: 'none' }]}
           />
-          <TextInput
-            value={notesText} onChangeText={setNotesText} multiline accessibilityLabel="Description" placeholder="Add a description"
+          <DescriptionInput
+            value={notesText} onChangeText={setNotesText} accessibilityLabel="Description" placeholder="Add a description"
             placeholderTextColor={colors.gray[400]}
             onBlur={() => notesText !== (todo.notes || '') && adjust({ notes: notesText })}
-            style={[styles.notes, { outlineStyle: 'none' }]}
+            style={styles.notes}
           />
 
           <View style={styles.metaRow}>
@@ -344,7 +345,7 @@ const createStyles = (colors) => StyleSheet.create({
   loading: { padding: spacing.xl, textAlign: 'center', color: colors.gray[500] },
   title: { fontSize: fontSize.xl, fontWeight: '800', color: colors.gray[900], paddingHorizontal: spacing.sm },
   titleDone: { textDecorationLine: 'line-through', color: colors.gray[400] },
-  notes: { fontSize: fontSize.base, color: colors.gray[600], paddingHorizontal: spacing.sm, marginTop: 4, lineHeight: 20 },
+  notes: { fontSize: fontSize.base, color: colors.gray[600], paddingHorizontal: spacing.sm, marginTop: 4 },
   metaRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.md, paddingHorizontal: spacing.sm, marginTop: spacing.md },
   statusPill: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: colors.brand[50], paddingHorizontal: 8, paddingVertical: 3, borderRadius: radius.full },
   statusText: { fontSize: 12, fontWeight: '700', color: colors.brand[700] },

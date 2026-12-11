@@ -125,7 +125,7 @@ export default function SubtaskTree({ parent, onOpen }) {
             size={19}
           />
           <AnimatedPressable style={styles.rowBody} onPress={() => onOpen?.(t.id)}>
-            <Text style={[styles.title, t.is_done && styles.titleDone]} numberOfLines={2}>{t.title}</Text>
+            <Text style={[styles.title, t.is_done && styles.titleDone]}>{t.title}</Text>
             <View style={styles.meta}>
               {!!t.due_date && <DueChip date={t.due_date} time={t.due_time} done={t.is_done} compact />}
               {t.business_id && !!t.assignee_name && t.assignee_id !== parent.assignee_id && (

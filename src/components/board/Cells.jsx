@@ -32,7 +32,11 @@ function clockIn(zone) {
 
 const Empty = () => null;
 
+/** Set by `<CellView full>` (the task window): values wrap and are listed whole instead of being cut to one line. */
+const Full = createContext(false);
+
 function StatusPill({ label, compact }) {
+  const full = useContext(Full);
   if (!label) return <View style={{ flex: 1 }} />;
   return (
     <View style={{
@@ -41,27 +45,30 @@ function StatusPill({ label, compact }) {
       minHeight: compact ? 24 : undefined,
     }}
     >
-      <Text numberOfLines={1} style={{ color: paletteInk(label.color), fontSize: 13, fontWeight: '500' }}>{label.label}</Text>
+      <Text numberOfLines={full ? undefined : 1} style={{ color: paletteInk(label.color), fontSize: 13, fontWeight: '500' }}>{label.label}</Text>
     </View>
   );
 }
 
 function People({ ids, item, people, size = 26 }) {
   const colors = useColors();
+  const full = useContext(Full);
+  const max = full ? Infinity : 3;
   const list = (ids || []).map((id) => (item.owners || []).find((o) => o.id === id) || people.find((p) => p.id === id) || (item.members || []).find((m) => m.id === id) || (id === item.assignee_id ? { id, name: item.assignee_name, profile_picture: item.assignee_picture } : null)).filter(Boolean);
   if (!list.length) return <Ionicons name="person-circle-outline" size={size} color="#c3c6d4" />;
   return (
-    <View style={{ flexDirection: 'row' }}>
-      {list.slice(0, 3).map((p, i) => (
+    <View style={{ flexDirection: 'row', flexWrap: full ? 'wrap' : 'nowrap', justifyContent: 'center', maxWidth: '100%' }}>
+      {list.slice(0, max).map((p, i) => (
         <View key={p.id} accessibilityLabel={p.name} dataSet={{ tip: p.name }} style={{ marginLeft: i ? -7 : 0, borderRadius: size, borderWidth: list.length > 1 ? 2 : 0, borderColor: colors.white }}><Avatar name={p.name} uri={p.profile_picture} size={size} /></View>
       ))}
-      {list.length > 3 && <Text style={{ marginLeft: 4, fontSize: 12, alignSelf: 'center' }}>+{list.length - 3}</Text>}
+      {list.length > max && <Text style={{ marginLeft: 4, fontSize: 12, alignSelf: 'center' }}>+{list.length - 3}</Text>}
     </View>
   );
 }
 
 function DateText({ ymd, time, done }) {
   const colors = useColors();
+  const full = useContext(Full);
   if (!ymd) return <Empty />;
   const diff = daysFromToday(ymd);
   const late = !done && diff < 0;
@@ -70,7 +77,7 @@ function DateText({ ymd, time, done }) {
       {done ? <Ionicons name="checkmark" size={14} color={colors.green[600]} />
         : late ? <Ionicons name="alert-circle" size={13} color={colors.red[600]} />
           : <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: colors.gray[500] }} />}
-      <Text numberOfLines={1} style={{ fontSize: 13, color: late ? colors.red[600] : done ? colors.gray[400] : colors.gray[800], textDecorationLine: done ? 'line-through' : 'none' }}>
+      <Text numberOfLines={full ? undefined : 1} style={{ flexShrink: 1, fontSize: 13, color: late ? colors.red[600] : done ? colors.gray[400] : colors.gray[800], textDecorationLine: done ? 'line-through' : 'none' }}>
         {formatDue(ymd)}{time ? ` ${time}` : ''}
       </Text>
     </View>
@@ -78,11 +85,12 @@ function DateText({ ymd, time, done }) {
 }
 
 function Chips({ chips }) {
+  const full = useContext(Full);
   return (
-    <View style={{ flexDirection: 'row', gap: 4, overflow: 'hidden' }}>
+    <View style={{ flexDirection: 'row', gap: 4, overflow: 'hidden', flexWrap: full ? 'wrap' : 'nowrap', justifyContent: full ? 'center' : 'flex-start', maxWidth: '100%' }}>
       {chips.map((c) => (
         <View key={c.key} style={{ backgroundColor: c.color ? paletteHex(c.color) : '#e1e4ee', borderRadius: radius.sm, paddingHorizontal: 6, paddingVertical: 2 }}>
-          <Text numberOfLines={1} style={{ fontSize: 12, color: c.color ? paletteInk(c.color) : '#323338' }}>{c.label}</Text>
+          <Text numberOfLines={full ? undefined : 1} style={{ fontSize: 12, color: c.color ? paletteInk(c.color) : '#323338' }}>{c.label}</Text>
         </View>
       ))}
     </View>
@@ -95,17 +103,20 @@ function Chips({ chips }) {
  */
 function MirrorValue({ values, look, compact }) {
   const colors = useColors();
+  const full = useContext(Full);
+  const lines = full ? undefined : 1;
+  const few = (list, n) => (full ? list : list.slice(0, n));
   const kind = look?.kind;
   const text = { fontSize: 13, color: colors.gray[800] };
   if (kind === 'status') {
-    const labels = values.slice(0, 4).map((x) => ({ label: String(x), color: look.colors?.[x] || 'grey' }));
+    const labels = few(values, 4).map((x) => ({ label: String(x), color: look.colors?.[x] || 'grey' }));
     if (labels.length === 1) return <StatusPill compact={compact} label={labels[0]} />;
     if (compact) return <Chips chips={labels.map((l, i) => ({ key: `${i}`, ...l }))} />;
     return (
       <View style={{ flex: 1, alignSelf: 'stretch', flexDirection: 'row' }}>
         {labels.map((l, i) => (
           <View key={i} accessibilityLabel={l.label} dataSet={{ tip: l.label }} style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: paletteHex(l.color), paddingHorizontal: 4 }}>
-            <Text numberOfLines={1} style={{ color: paletteInk(l.color), fontSize: 12, fontWeight: '500' }}>{l.label}</Text>
+            <Text numberOfLines={lines} style={{ color: paletteInk(l.color), fontSize: 12, fontWeight: '500' }}>{l.label}</Text>
           </View>
         ))}
       </View>
@@ -113,20 +124,20 @@ function MirrorValue({ values, look, compact }) {
   }
   if (kind === 'dropdown' || kind === 'tags' || look?.system_key === 'labels') {
     const parts = values.flatMap((x) => String(x).split(',')).map((x) => x.trim()).filter(Boolean);
-    return <Chips chips={[...new Set(parts)].slice(0, 3).map((x) => ({ key: x, label: x, color: look.colors?.[x] }))} />;
+    return <Chips chips={few([...new Set(parts)], 3).map((x) => ({ key: x, label: x, color: look.colors?.[x] }))} />;
   }
   if (kind === 'date' && /^\d{4}-\d{2}-\d{2}/.test(String(values[0]))) {
     return values.length === 1
       ? <DateText ymd={String(values[0]).slice(0, 10)} />
-      : <Text numberOfLines={1} style={text}>{values.slice(0, 3).map((x) => formatDue(String(x).slice(0, 10))).join(', ')}</Text>;
+      : <Text numberOfLines={lines} style={text}>{few(values, 3).map((x) => formatDue(String(x).slice(0, 10))).join(', ')}</Text>;
   }
   if (kind === 'person') {
     const names = [...new Set(values.flatMap((x) => String(x).split(',')).map((x) => x.trim()).filter(Boolean))];
     return (
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        {names.slice(0, 3).map((n, i) => <View key={n} style={{ marginLeft: i ? -8 : 0 }} accessibilityLabel={n} dataSet={{ tip: n }}><Avatar name={n} size={26} /></View>)}
-        {names.length === 1 && !compact && <Text numberOfLines={1} style={[text, { marginLeft: 6, flexShrink: 1 }]}>{names[0]}</Text>}
-        {names.length > 3 && <Text style={{ marginLeft: 4, fontSize: 12, color: colors.gray[600] }}>+{names.length - 3}</Text>}
+        {few(names, 3).map((n, i) => <View key={n} style={{ marginLeft: i ? -8 : 0 }} accessibilityLabel={n} dataSet={{ tip: n }}><Avatar name={n} size={26} /></View>)}
+        {names.length === 1 && !compact && <Text numberOfLines={lines} style={[text, { marginLeft: 6, flexShrink: 1 }]}>{names[0]}</Text>}
+        {!full && names.length > 3 && <Text style={{ marginLeft: 4, fontSize: 12, color: colors.gray[600] }}>+{names.length - 3}</Text>}
       </View>
     );
   }
@@ -141,10 +152,10 @@ function MirrorValue({ values, look, compact }) {
     const nums = values.map(Number).filter((n) => Number.isFinite(n));
     if (nums.length === values.length) {
       const sum = nums.reduce((a, b) => a + b, 0);
-      return <Text numberOfLines={1} style={[text, { textAlign: 'right', alignSelf: 'stretch' }]}>{look.unit === 'min' && sum >= 1 ? formatDuration(sum) : formatNumber(sum, { unit: look.unit })}{kind === 'progress' ? '%' : ''}</Text>;
+      return <Text numberOfLines={lines} style={[text, { textAlign: 'right', alignSelf: 'stretch' }]}>{look.unit === 'min' && sum >= 1 ? formatDuration(sum) : formatNumber(sum, { unit: look.unit })}{kind === 'progress' ? '%' : ''}</Text>;
     }
   }
-  return <Chips chips={values.slice(0, 3).map((x, i) => ({ key: `${i}`, label: String(x) }))} />;
+  return <Chips chips={few(values, 3).map((x, i) => ({ key: `${i}`, label: String(x) }))} />;
 }
 
 function Stars({ value, max = 5, onSet }) {
@@ -159,12 +170,11 @@ function Stars({ value, max = 5, onSet }) {
   );
 }
 
-/**
- * The inside of one cell. `onToggle(value)` is for cells that change in place (checkbox, rating); everything
- * else opens an editor through the row.
- */
-export const CellView = memo(function CellView({ item, column, values, people, compact, onToggle }) {
+function CellValue({ item, column, values, people, compact, onToggle }) {
   const colors = useColors();
+  const full = useContext(Full);
+  const lines = full ? undefined : 1;
+  const few = (list, n) => (full ? list : list.slice(0, n));
   const meta = useContext(BoardMeta);
   const v = cellValue(item, column, values);
   const s = column.settings || {};
@@ -176,7 +186,7 @@ export const CellView = memo(function CellView({ item, column, values, people, c
       return <View accessibilityLabel={v.error} dataSet={{ tip: v.error }}><Ionicons name="warning-outline" size={15} color={colors.amber[600]} /></View>;
     }
     if (v === null || v === undefined || v === '') return <Empty />;
-    return <Text numberOfLines={1} style={{ fontSize: 13, color: colors.gray[800], textAlign: typeof v === 'number' ? 'right' : 'left', alignSelf: 'stretch' }}>{typeof v === 'number' ? formatNumber(v, s) : String(v)}</Text>;
+    return <Text numberOfLines={lines} style={{ fontSize: 13, color: colors.gray[800], textAlign: typeof v === 'number' ? 'right' : 'left', alignSelf: 'stretch' }}>{typeof v === 'number' ? formatNumber(v, s) : String(v)}</Text>;
   }
   if (column.kind === 'mirror') {
     if (!Array.isArray(v) || !v.length) return <Empty />;
@@ -184,7 +194,7 @@ export const CellView = memo(function CellView({ item, column, values, people, c
   }
   if (column.kind === 'board_relation') {
     const titles = (v || []).map((id) => meta.linked?.[id]).filter(Boolean);
-    return titles.length ? <Chips chips={titles.slice(0, 2).map((t) => ({ key: String(t.id), label: t.title }))} /> : <Empty />;
+    return titles.length ? <Chips chips={few(titles, 2).map((t) => ({ key: String(t.id), label: t.title }))} /> : <Empty />;
   }
   if (column.kind === 'vote') {
     const mine = (v || []).includes(meta.meId);
@@ -202,19 +212,19 @@ export const CellView = memo(function CellView({ item, column, values, people, c
     return (
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: '100%' }}>
         <Ionicons name="attach" size={15} color={colors.gray[600]} />
-        <Text numberOfLines={1} style={{ fontSize: 12, color: colors.gray[700], flexShrink: 1 }}>{files.length === 1 ? files[0].filename : `${files.length} files`}</Text>
+        <Text numberOfLines={lines} style={{ fontSize: 12, color: colors.gray[700], flexShrink: 1 }}>{full ? files.map((f) => f.filename).join('\n') : files.length === 1 ? files[0].filename : `${files.length} files`}</Text>
       </View>
     );
   }
   if (column.kind === 'world_clock') {
     const zone = v || s.timezone;
-    return zone ? <Text numberOfLines={1} style={{ fontSize: 13, color: colors.gray[800] }}>{clockIn(zone)} <Text style={{ color: colors.gray[500], fontSize: 11 }}>{String(zone).split('/').pop().replace('_', ' ')}</Text></Text> : <Empty />;
+    return zone ? <Text numberOfLines={lines} style={{ fontSize: 13, color: colors.gray[800] }}>{clockIn(zone)} <Text style={{ color: colors.gray[500], fontSize: 11 }}>{String(zone).split('/').pop().replace('_', ' ')}</Text></Text> : <Empty />;
   }
   if (column.kind === 'ai') {
     return v ? (
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'stretch' }}>
         <Ionicons name="sparkles-outline" size={12} color={colors.purple[600]} />
-        <Text numberOfLines={1} style={{ fontSize: 13, color: colors.gray[700], flex: 1 }}>{String(v)}</Text>
+        <Text numberOfLines={lines} style={{ fontSize: 13, color: colors.gray[700], flex: 1 }}>{String(v)}</Text>
       </View>
     ) : <Empty />;
   }
@@ -247,7 +257,7 @@ export const CellView = memo(function CellView({ item, column, values, people, c
     const dates = start && end && start === end ? formatDue(start) : `${start ? formatDue(start) : '…'} – ${end ? formatDue(end) : '…'}`;
     return (
       <View style={{ backgroundColor: BRAND, borderRadius: 12, paddingHorizontal: 8, paddingVertical: 2 }}>
-        <Text numberOfLines={1} style={{ color: '#fff', fontSize: 12 }}>{dates}{clock}</Text>
+        <Text numberOfLines={lines} style={{ color: '#fff', fontSize: 12 }}>{dates}{clock}</Text>
       </View>
     );
   }
@@ -276,7 +286,7 @@ export const CellView = memo(function CellView({ item, column, values, people, c
           style={{ flex: 1, alignSelf: 'stretch', justifyContent: 'center', alignItems: 'center', backgroundColor: colors.gray[100], overflow: 'hidden' }}
         >
           <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${clamped}%`, backgroundColor: full ? colors.green[200] : colors.brand[200] }} />
-          <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: '600', color: colors.gray[900] }}>{Math.round(clamped)}%</Text>
+          <Text numberOfLines={lines} style={{ fontSize: 12, fontWeight: '600', color: colors.gray[900] }}>{Math.round(clamped)}%</Text>
         </View>
       );
     }
@@ -293,7 +303,7 @@ export const CellView = memo(function CellView({ item, column, values, people, c
     case 'tags':
       return <Chips chips={(v || []).map((t) => ({ key: t, label: t }))} />;
     case 'numbers':
-      return <Text numberOfLines={1} style={{ fontSize: 13, color: colors.gray[800], textAlign: 'right', alignSelf: 'stretch' }}>{formatNumber(v, s)}</Text>;
+      return <Text numberOfLines={lines} style={{ fontSize: 13, color: colors.gray[800], textAlign: 'right', alignSelf: 'stretch' }}>{formatNumber(v, s)}</Text>;
     case 'checkbox':
       return <CheckBox checked onPress={onToggle && (() => onToggle(null))} />;
     case 'rating':
@@ -308,34 +318,34 @@ export const CellView = memo(function CellView({ item, column, values, people, c
         </View>
       );
     case 'link':
-      return <Text numberOfLines={1} style={{ fontSize: 13, color: colors.brand[600], textDecorationLine: 'underline' }}>{v.text || v.url}</Text>;
+      return <Text numberOfLines={lines} style={{ fontSize: 13, color: colors.brand[600], textDecorationLine: 'underline' }}>{v.text || v.url}</Text>;
     case 'email':
     case 'phone':
-      return <Text numberOfLines={1} style={{ fontSize: 13, color: colors.brand[600] }}>{v}</Text>;
+      return <Text numberOfLines={lines} style={{ fontSize: 13, color: colors.brand[600] }}>{v}</Text>;
     case 'color':
       return <View style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: paletteHex(v) }} />;
     case 'location':
-      return <Text numberOfLines={1} style={{ fontSize: 13, color: colors.gray[800] }}>{v.address}</Text>;
+      return <Text numberOfLines={lines} style={{ fontSize: 13, color: colors.gray[800] }}>{v.address}</Text>;
     case 'creation_log':
     case 'last_updated':
-      return <Text numberOfLines={1} style={{ fontSize: 12, color: colors.gray[600] }}>{timeAgo(v)}{key === 'created' && item.created_by_name ? ` · ${item.created_by_name}` : ''}</Text>;
+      return <Text numberOfLines={lines} style={{ fontSize: 12, color: colors.gray[600] }}>{timeAgo(v)}{key === 'created' && item.created_by_name ? ` · ${item.created_by_name}` : ''}</Text>;
     case 'assigned_by': {
       if (!item.assigned_by_id) return <Empty />;
       const me = item.assigned_by_id === meta.meId;
       return (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <Avatar name={item.assigned_by_name || '?'} size={22} />
-          <Text numberOfLines={1} style={{ fontSize: 13, color: colors.gray[800], flexShrink: 1 }}>{me ? 'You' : item.assigned_by_name}</Text>
+          <Text numberOfLines={lines} style={{ fontSize: 13, color: colors.gray[800], flexShrink: 1 }}>{me ? 'You' : item.assigned_by_name}</Text>
         </View>
       );
     }
     case 'finished_date': {
       const day = finishedDay(item);
-      return day ? <Text numberOfLines={1} style={{ fontSize: 12, color: colors.gray[600] }}>{enteredLabel(day)}, {finishedTime(item)}</Text> : <Empty />;
+      return day ? <Text numberOfLines={lines} style={{ fontSize: 12, color: colors.gray[600] }}>{enteredLabel(day)}, {finishedTime(item)}</Text> : <Empty />;
     }
     case 'entered_date': {
       const day = enteredDay(item);
-      return day ? <Text numberOfLines={1} style={{ fontSize: 12, color: colors.gray[600] }}>{enteredLabel(day)}, {enteredTime(item)}</Text> : <Empty />;
+      return day ? <Text numberOfLines={lines} style={{ fontSize: 12, color: colors.gray[600] }}>{enteredLabel(day)}, {enteredTime(item)}</Text> : <Empty />;
     }
     case 'auto_number':
       return <Text style={{ fontSize: 12, color: colors.gray[500] }}>#{v}</Text>;
@@ -343,17 +353,25 @@ export const CellView = memo(function CellView({ item, column, values, people, c
       return Array.isArray(v) && v.length ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'stretch', paddingHorizontal: 2 }}>
           <Ionicons name={v[0].person ? 'person-outline' : 'return-down-forward-outline'} size={13} color={colors.gray[500]} />
-          <Text numberOfLines={1} style={{ fontSize: 13, color: colors.gray[800], flex: 1 }}>{v[0].title}</Text>
-          {v.length > 1 && <Text style={{ fontSize: 11, color: colors.gray[500] }}>+{v.length - 1}</Text>}
+          <Text numberOfLines={lines} style={{ fontSize: 13, color: colors.gray[800], flex: 1 }}>{full ? v.map((d) => d.title).join('\n') : v[0].title}</Text>
+          {!full && v.length > 1 && <Text style={{ fontSize: 11, color: colors.gray[500] }}>+{v.length - 1}</Text>}
         </View>
       ) : <Empty />;
     case 'sprint':
-      return <Text numberOfLines={1} style={{ fontSize: 13 }}>{item.sprint_name || ''}</Text>;
+      return <Text numberOfLines={lines} style={{ fontSize: 13 }}>{item.sprint_name || ''}</Text>;
     case 'long_text':
-      return <Text numberOfLines={1} style={{ fontSize: 13, color: colors.gray[700] }}>{String(v).split('\n')[0]}</Text>;
+      return <Text numberOfLines={lines} style={{ fontSize: 13, color: colors.gray[700] }}>{full ? String(v) : String(v).split('\n')[0]}</Text>;
     default:
-      return <Text numberOfLines={1} style={{ fontSize: 13, color: colors.gray[800] }}>{typeof v === 'object' ? JSON.stringify(v) : String(v)}</Text>;
+      return <Text numberOfLines={lines} style={{ fontSize: 13, color: colors.gray[800] }}>{typeof v === 'object' ? JSON.stringify(v) : String(v)}</Text>;
   }
+}
+
+/**
+ * The inside of one cell. `onToggle(value)` is for cells that change in place (checkbox, rating); everything
+ * else opens an editor through the row. `full` shows the whole value (the task window).
+ */
+export const CellView = memo(function CellView({ full, ...props }) {
+  return <Full.Provider value={!!full}><CellValue {...props} /></Full.Provider>;
 });
 
 function CheckBox({ checked, onPress }) {
