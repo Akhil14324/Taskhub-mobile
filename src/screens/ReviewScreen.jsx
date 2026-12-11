@@ -129,6 +129,7 @@ export default function ReviewScreen() {
   const [error, setError] = useState('');
   const [tab, setTab] = useState('pending');
   const [filters, setFilters] = useState(NO_FILTERS);
+  const [showFilters, setShowFilters] = useState(false); // phones: the filter boxes wait behind a button
   const [open, setOpen] = useState({ id: null, action: null });
   const [submit, setSubmit] = useState({ open: false, preset: null });
   const [focus, setFocus] = useState(null); // the review pointed out in the list ("Open Review" on a notification)
@@ -223,13 +224,18 @@ export default function ReviewScreen() {
             <Chip key={key} label={lists ? `${name} (${lists[key].length})` : name} active={tab === key} onPress={() => { setFocus(null); setTab(key); }} />
           ))}
         </View>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm }}>
+        {!desktop && (
+          <View style={{ flexDirection: 'row' }}>
+            <Chip label={filtering ? 'Filters (on)' : 'Filters'} icon="options-outline" active={showFilters || filtering} onPress={() => setShowFilters((v) => !v)} />
+          </View>
+        )}
+        {(desktop || showFilters) && <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm }}>
           <Select grow={!desktop} label="Department" value={filters.department} options={[...choices(all, 'department_name', 'All departments'), ['none', 'No department']]} onChange={set('department')} />
           <Select grow={!desktop} label="Employee" value={filters.employee} options={choices(all, 'assigned_to', 'All employees')} onChange={set('employee')} />
           <Select grow={!desktop} label="Reviewer" value={filters.reviewer} options={choices(all, 'reviewer_name', 'All reviewers')} onChange={set('reviewer')} />
           <Select grow={!desktop} label="Status" value={filters.status} options={STATUS_OPTIONS} onChange={set('status')} />
           {filtering && <Button small label="Clear filters" icon="close" onPress={() => setFilters(NO_FILTERS)} />}
-        </View>
+        </View>}
         {!!error && (
           <View style={{ gap: spacing.sm, alignItems: 'flex-start' }}>
             <Text style={{ color: colors.red[600] }}>{error}</Text>

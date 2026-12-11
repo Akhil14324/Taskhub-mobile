@@ -243,7 +243,7 @@ export function TodoDetailBody({ todoId, onClose, wide = true }) {
     !todo.parent_id && { id: 'workflow', icon: 'repeat-outline', label: 'Make it a repeating workflow' },
     { id: 'print', icon: 'print-outline', label: 'Print' },
     !!kudosTarget && { id: 'kudos', icon: 'heart-outline', label: `Thank ${firstName(kudosTarget.name)}` },
-    !!perms.can_decline && { id: 'decline', icon: 'arrow-undo-outline', label: 'Decline or hand over' },
+    !!(perms.can_decline || perms.can_hand_over) && { id: 'decline', icon: 'person-add-outline', label: perms.can_decline ? 'Hand over or decline' : 'Hand over' },
     !!deleteLabel && { id: 'delete', icon: 'trash-outline', label: deleteLabel, color: colors.red[600] },
   ].filter(Boolean);
 
@@ -528,7 +528,9 @@ export function TodoDetailBody({ todoId, onClose, wide = true }) {
             <View style={styles.valueRow}>
               <Avatar name={todo.assignee_name || todo.business_name || '?'} uri={todo.assignee_picture} size={24} />
               <View style={{ flex: 1 }}>
-                <Text style={styles.propValue}>{todo.assignee_id === user?.id ? 'You' : todo.assignee_name || 'Open to everyone in the business'}</Text>
+                <Text style={styles.propValue}>{(todo.owners || []).length > 1
+                  ? todo.owners.map((o) => (o.id === user?.id ? 'You' : o.name)).join(', ')
+                  : todo.assignee_id === user?.id ? 'You' : todo.assignee_name || 'Open to everyone in the business'}</Text>
                 <Text style={styles.metaSmall}>Set by {isCreator ? 'you' : todo.created_by_name}</Text>
               </View>
               {perms.can_assign && <Ionicons name="swap-horizontal" size={17} color={colors.gray[400]} />}
