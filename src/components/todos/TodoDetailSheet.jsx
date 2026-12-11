@@ -528,7 +528,9 @@ export function TodoDetailBody({ todoId, onClose, wide = true }) {
             <View style={styles.valueRow}>
               <Avatar name={todo.assignee_name || todo.business_name || '?'} uri={todo.assignee_picture} size={24} />
               <View style={{ flex: 1 }}>
-                <Text style={styles.propValue}>{todo.assignee_id === user?.id ? 'You' : todo.assignee_name || 'Open to everyone in the business'}</Text>
+                <Text style={styles.propValue}>{(todo.owners || []).length > 1
+                  ? todo.owners.map((o) => (o.id === user?.id ? 'You' : o.name)).join(', ')
+                  : todo.assignee_id === user?.id ? 'You' : todo.assignee_name || 'Open to everyone in the business'}</Text>
                 <Text style={styles.metaSmall}>Set by {isCreator ? 'you' : todo.created_by_name}</Text>
               </View>
               {perms.can_assign && <Ionicons name="swap-horizontal" size={17} color={colors.gray[400]} />}

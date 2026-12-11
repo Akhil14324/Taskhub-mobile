@@ -5,6 +5,7 @@ import { PALETTE } from '../../theme/theme';
 import { isDarkMode } from '../kit';
 import { todayYmd, addDays, parseYmd, toYmd } from '../../utils/dates';
 import { isSharedTodo } from '../../utils/todoMeta';
+import { ownerIds } from '../../utils/owners';
 
 export const STATUS_KEYS = ['todo', 'in_progress', 'blocked', 'in_review', 'on_hold', 'done'];
 
@@ -142,7 +143,7 @@ export function enteredLabel(ymd) {
 /** Who the Owner column shows: everyone on a shared to-do (several people, nobody singled out), else the one accountable. */
 export function ownerIdsOf(item) {
   if (isSharedTodo(item)) return (item.members || []).map((m) => m.id);
-  return item?.assignee_id ? [item.assignee_id] : [];
+  return ownerIds(item);
 }
 const personName = (id, item, people) => people.find((p) => p.id === id)?.name || (item.members || []).find((m) => m.id === id)?.name || (id === item.assignee_id ? item.assignee_name : '');
 
