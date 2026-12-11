@@ -282,10 +282,10 @@ export default function TeamMonitorScreen() {
               <View style={{ width: 380, gap: spacing.md }}>{attention}{workload}</View>
             </View>
           ) : (
-            <View style={{ marginTop: spacing.md }}>
-              <View style={{ gap: spacing.md, paddingHorizontal: desktop ? 0 : spacing.lg }}>{attention}</View>
+            // In one column the people come first: tapping one is what a manager opens this screen to do.
+            <View>
               {list}
-              <View style={{ marginTop: spacing.md, paddingHorizontal: desktop ? 0 : spacing.lg }}>{workload}</View>
+              <View style={{ marginTop: spacing.md, gap: spacing.md, paddingHorizontal: desktop ? 0 : spacing.lg }}>{attention}{workload}</View>
             </View>
           )
         )}
@@ -323,9 +323,9 @@ function Kpi({ label, value, alert, onPress, small }) {
   const colors = useColors();
   const Box = onPress ? AnimatedPressable : View;
   return (
-    <Box onPress={onPress} accessibilityLabel={onPress ? `${label}: show the tasks` : undefined} style={{ flexGrow: 1, flexBasis: small ? '30%' : 140, minWidth: small ? 90 : 130, borderRadius: radius.lg, backgroundColor: colors.white, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.gray[200], padding: small ? 10 : spacing.md, gap: 2 }}>
+    <Box onPress={onPress} accessibilityLabel={onPress ? `${label}: show the tasks` : undefined} style={{ flexGrow: 1, flexBasis: small ? '30%' : 140, minWidth: small ? 90 : 130, borderRadius: radius.lg, backgroundColor: colors.white, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.gray[200], padding: small ? 6 : spacing.md, paddingHorizontal: small ? 10 : spacing.md, gap: small ? 0 : 2 }}>
       <Text numberOfLines={1} style={{ fontSize: small ? 11 : fontSize.xs, color: colors.gray[600] }}>{label}</Text>
-      <Text style={{ fontSize: small ? 22 : 28, fontWeight: '700', color: alert ? colors.brand[700] : colors.gray[900] }}>{value}</Text>
+      <Text style={{ fontSize: small ? 17 : 28, fontWeight: '700', color: alert ? colors.brand[700] : colors.gray[900] }}>{value}</Text>
     </Box>
   );
 }
