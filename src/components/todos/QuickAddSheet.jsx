@@ -137,7 +137,21 @@ export default function QuickAddSheet({ visible, onClose, defaults = {}, initial
   // Business & department: { business_id (label of a personal to-do), department_id }. A step follows its task.
   const { structure } = useStructure(visible && !isSubtask);
   const [place, setPlace] = useState({ business_id: null, department_id: null });
-  useEffect(() => { setPlace({ business_id: null, department_id: null }); }, [visible, businessId]);
+  useEffect(() => {
+    // A business task opened from a department's board starts in that department.
+    setPlace({ business_id: null, department_id: businessId && defaults.business_id === businessId ? defaults.department_id || null : null });
+  }, [visible, businessId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Work for a business goes to one of its departments, and to that department's people (everyone in the business when
+  // the department has none yet).
+  const placedDepartment = structure?.businesses.find((b) => b.id === businessId)?.departments.find((d) => d.id === place.department_id) || null;
+  const departmentPeople = useMemo(() => {
+    const members = placedDepartment?.members || [];
+    return members.length ? bizPeople.filter((p) => members.some((m) => m.id === p.id)) : null;
+  }, [placedDepartment, bizPeople]);
+  const pickablePeople = departmentPeople || bizPeople;
+  useEffect(() => {
+    if (departmentPeople && bizAssignee && !departmentPeople.some((p) => p.id === bizAssignee)) setBizAssignee(null);
+  }, [departmentPeople, bizAssignee]);
   const placeFields = () => (isSubtask ? {} : {
     department_id: place.department_id || undefined,
     class_business_id: !businessId && place.business_id ? place.business_id : undefined,
@@ -181,8 +195,8 @@ export default function QuickAddSheet({ visible, onClose, defaults = {}, initial
   const lineList = useMemo(() => (multi ? text.split('\n').map((t) => t.trim()).filter(Boolean) : []), [multi, text]);
   const flat = multi ? (lineList[0] || '') : text.replace(/\s*\n\s*/g, ' ');
   const delegate = useMemo(
-    () => (delegateOff || isSubtask || multi ? null : detectDelegate(flat, businessId ? bizPeople : people, user?.id)),
-    [flat, multi, delegateOff, isSubtask, businessId, bizPeople, people, user]
+    () => (delegateOff || isSubtask || multi ? null : detectDelegate(flat, businessId ? pickablePeople : people, user?.id)),
+    [flat, multi, delegateOff, isSubtask, businessId, pickablePeople, people, user]
   );
   const parsed = useMemo(() => {
     const out = parseQuickAdd(delegate ? delegate.rest : flat, lists);
@@ -205,6 +219,10 @@ export default function QuickAddSheet({ visible, onClose, defaults = {}, initial
 
   const mentionQuery = activeMentionQuery(text);
   const canSend = multi ? lineList.length > 0 : !!parsed.title;
+  // A task for a business has to be placed in one of that business's departments (a sub-task follows its task).
+  const needsDepartment = !!businessId && !isSubtask && !!structure
+    && (structure.businesses.find((b) => b.id === businessId)?.departments.length || 0) > 0;
+  const departmentMissing = needsDepartment && !place.department_id;
   // Short enough for a chip: a business task shows only the department, its business is already picked above.
   const placeChip = (labelId, departmentId) => {
     const name = placeName(structure, businessId || labelId, departmentId);
@@ -265,6 +283,11 @@ export default function QuickAddSheet({ visible, onClose, defaults = {}, initial
   const proposing = !!business && !business.can_manage && !isSubtask;
 
   const submit = async () => {
+    if (canSend && departmentMissing) {
+      showToast({ message: 'Choose a department for this task', tone: 'error' });
+      setMenu('department');
+      return;
+    }
     if (!canSend || saving) return;
     setSaving(true);
     try {
@@ -419,6 +442,8 @@ export default function QuickAddSheet({ visible, onClose, defaults = {}, initial
                 onPress={() => {
                   setOverride((o) => ({ ...o, business_id: b.id }));
                   setBizAssignee(null);
+                  // Its departments open straight away: the task has to go to one of them.
+                  if ((structure?.businesses.find((x) => x.id === b.id)?.departments.length || 0) > 0) setMenu('department');
                 }}
               />
             ))}
@@ -550,6 +575,7 @@ export default function QuickAddSheet({ visible, onClose, defaults = {}, initial
           {!isSubtask && !!structure && !!(place.department_id || place.business_id) && (
             <Chip small icon="git-network" label={placeChip(place.business_id, place.department_id)} onRemove={() => setPlace({ business_id: null, department_id: null })} />
           )}
+          {departmentMissing && <Chip small icon="alert-circle-outline" color="#c9304a" label="Choose a department" onPress={() => setMenu('department')} />}
           {!isSubtask && !!structure && !place.department_id && !!placing.suggestion && (
             <Chip small icon="bulb-outline" label={`Use ${placeChip(placing.suggestion.business_id, placing.suggestion.department_id)}?`} onPress={() => setPlace({ business_id: businessId ? null : placing.suggestion.business_id, department_id: placing.suggestion.department_id })} />
           )}
@@ -587,7 +613,7 @@ export default function QuickAddSheet({ visible, onClose, defaults = {}, initial
 
         {menu === 'department' && !isSubtask && !!structure && (
           <QuickAddPlacement
-            structure={structure} businessId={businessId} value={place} onChange={setPlace} suggestion={placing.suggestion} asking={placing.asking}
+            structure={structure} businessId={businessId} value={place} onChange={setPlace} suggestion={placing.suggestion} asking={placing.asking} required={needsDepartment}
             onAsk={() => placing.ask()
               .then((s) => showToast({ message: s?.department_id ? `Suggested ${placeName(structure, s.business_id, s.department_id)}: ${s.reason}` : (parsed.title ? 'Not clear enough to suggest a department' : 'Type the task first') }))
               .catch((e) => showToast({ message: e?.response?.data?.error || 'Could not suggest a department', tone: 'error' }))}
@@ -688,7 +714,12 @@ export default function QuickAddSheet({ visible, onClose, defaults = {}, initial
               <Text style={styles.personName}>Open to everyone in the business</Text>
               {!bizAssignee && <Ionicons name="checkmark" size={18} color={colors.brand[600]} />}
             </AnimatedPressable>
-            {bizPeople.map((p) => (
+            {!!placedDepartment && (
+              <Text style={styles.note}>
+                {departmentPeople ? `People in ${placedDepartment.name}` : `${placedDepartment.name} has no people yet, so everyone in ${business?.name || 'the business'} is listed`}
+              </Text>
+            )}
+            {pickablePeople.map((p) => (
               <AnimatedPressable key={p.id} style={styles.personRow} onPress={() => { setBizAssignee(p.id); setMenu(null); }}>
                 <Avatar name={p.name} uri={p.profile_picture} size={26} />
                 <Text style={styles.personName}>{p.id === user?.id ? `${p.name} (you)` : p.name}</Text>

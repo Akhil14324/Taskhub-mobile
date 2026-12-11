@@ -6,7 +6,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useColors } from '../../context/ThemeContext';
 import { glass } from '../../theme/glass';
 import { spacing, radius } from '../../theme/theme';
-import { CellView } from './Cells';
+import { CellView, DepartmentBadge } from './Cells';
 import ProgressDot from '../ProgressDot';
 import { progressOf } from '../../utils/progress';
 import { groupBlocks, paletteHex, canEditColumn, statusLabelOf, cellValue, itemWordOf } from './model';
@@ -15,10 +15,11 @@ import { anchorOf } from './BoardTable';
 
 /** Columns a card shows besides status, person and date: those marked "show on mobile", else the next two. */
 export function cardColumns(columns) {
-  const main = new Set(['status', 'person', 'date']);
+  const main = new Set(['status', 'person', 'date', 'department']);
   const marked = columns.filter((c) => c.settings?.show_on_mobile);
   const extra = marked.length ? marked : columns.filter((c) => !main.has(c.system_key) && c.kind !== 'long_text').slice(0, 2);
   return {
+    department: columns.find((c) => c.system_key === 'department'),
     status: columns.find((c) => c.system_key === 'status') || columns.find((c) => c.kind === 'status'),
     person: columns.find((c) => c.system_key === 'person'),
     date: columns.find((c) => c.system_key === 'date'),
@@ -53,6 +54,7 @@ export const ItemCard = memo(function ItemCard({ item, board, people, onOpenItem
         )}
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        {cols.department && <DepartmentBadge name={item.department_name} compact />}
         {status && (
           <Pressable onPress={tap(cols.status)} hitSlop={4}>
             <CellView item={item} column={cols.status} values={board.values} people={people} compact />

@@ -10,7 +10,7 @@ import { useAuth } from '../../context/AuthContext';
 import { makeDraggable } from '../../hooks/useWebReorder';
 import { mayEdit } from './CellEditorHost';
 import Popover, { anchorOf } from './Popover';
-import { PaletteGrid, CellView } from './Cells';
+import { PaletteGrid, CellView, DepartmentBadge } from './Cells';
 import { showToast, confirmDialog } from '../../utils/events';
 import api from '../../api/client';
 import { Avatar, Tr } from '../kit';
@@ -57,6 +57,7 @@ function KanbanCard({ item, board, people, statusCol, lanes, actions, onOpenItem
   const editable = mayEdit(item);
   const done = subs.filter((s) => s.is_done).length;
   const personCol = board.columns.find((c) => c.kind === 'person');
+  const departmentCol = board.columns.find((c) => c.system_key === 'department');
   const dateCol = board.columns.find((c) => c.system_key === 'date');
   const save = (text) => {
     const v = String(text || '').trim();
@@ -84,6 +85,7 @@ function KanbanCard({ item, board, people, statusCol, lanes, actions, onOpenItem
           <IconBtn icon="expand-outline" label={`Open ${item.title}`} onPress={() => onOpenItem(item.id)} />
           <IconBtn icon="ellipsis-horizontal" label="Task menu" onPress={(e) => setMenu({ anchor: anchorOf(e), stage: 'main' })} />
         </View>
+        {departmentCol && <DepartmentBadge name={item.department_name} compact />}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           {dateCol && item.due_date ? <CellView item={item} column={dateCol} values={board.values} people={people} compact /> : null}
           <View style={{ flex: 1 }} />

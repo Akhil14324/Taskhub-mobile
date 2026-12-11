@@ -9,7 +9,7 @@ import { Avatar, PRIORITY } from '../kit';
 import { formatDue, formatTime, daysFromToday, timeAgo } from '../../utils/dates';
 import useLoad, { loadText } from '../../hooks/useLoad';
 import {
-  cellValue, statusLabelOf, paletteHex, paletteInk, formatNumber, canEditColumn, enteredDay, enteredLabel, enteredTime, finishedDay, finishedTime, ownerIdsOf,
+  cellValue, statusLabelOf, paletteHex, paletteInk, formatNumber, canEditColumn, departmentTone, NO_DEPARTMENT, enteredDay, enteredLabel, enteredTime, finishedDay, finishedTime, ownerIdsOf,
 } from './model';
 
 /**
@@ -31,6 +31,16 @@ function clockIn(zone) {
 // ---------------------------------------------------------------------------------------------------
 
 const Empty = () => null;
+
+/** A department's name as a small colour-coded label; "Unassigned" (grey) when the task has none. */
+export function DepartmentBadge({ name, compact }) {
+  const tone = departmentTone(name);
+  return (
+    <View accessibilityLabel={`Department: ${name || NO_DEPARTMENT}`} style={{ alignSelf: 'flex-start', maxWidth: '100%', paddingHorizontal: compact ? 7 : 9, paddingVertical: 2, borderRadius: 10, backgroundColor: tone.bg }}>
+      <Text numberOfLines={1} style={{ fontSize: compact ? 11 : 12, fontWeight: '600', color: tone.ink }}>{name || NO_DEPARTMENT}</Text>
+    </View>
+  );
+}
 
 /** Set by `<CellView full>` (the task window): values wrap and are listed whole instead of being cut to one line. */
 const Full = createContext(false);
@@ -180,6 +190,8 @@ function CellValue({ item, column, values, people, compact, onToggle }) {
   const s = column.settings || {};
   const key = column.system_key;
 
+  // A task with no department still says so.
+  if (column.kind === 'department') return <DepartmentBadge name={item.department_name} compact={compact} />;
   // Columns that fill themselves or hold references.
   if (column.kind === 'formula') {
     if (v && typeof v === 'object' && v.error) {
@@ -329,6 +341,8 @@ function CellValue({ item, column, values, people, compact, onToggle }) {
     case 'creation_log':
     case 'last_updated':
       return <Text numberOfLines={lines} style={{ fontSize: 12, color: colors.gray[600] }}>{timeAgo(v)}{key === 'created' && item.created_by_name ? ` · ${item.created_by_name}` : ''}</Text>;
+    case 'department':
+      return <DepartmentBadge name={item.department_name} compact={compact} />;
     case 'assigned_by': {
       if (!item.assigned_by_id) return <Empty />;
       const me = item.assigned_by_id === meta.meId;

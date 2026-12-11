@@ -13,7 +13,7 @@ import { showToast } from '../utils/events';
 import { todayYmd } from '../utils/dates';
 import { Button, Card, Select } from '../components/departments/parts';
 import PlacementPicker from '../components/departments/PlacementPicker';
-import OverviewTab from '../components/departments/OverviewTab';
+import DepartmentBoard from '../components/departments/DepartmentBoard';
 import ReportsTab from '../components/departments/ReportsTab';
 import ReviewTab from '../components/departments/ReviewTab';
 import ManageTab from '../components/departments/ManageTab';
@@ -24,7 +24,7 @@ import {
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-/** Business & Department Overview: every task by business and department, its reports, and the classifying. */
+/** Departments: the department board (a tab per department, four columns), its reports, the classifying and the departments' own setup. */
 export default function DepartmentsScreen() {
   const colors = useColors();
   const desktop = useIsDesktop();
@@ -33,7 +33,7 @@ export default function DepartmentsScreen() {
   const { structure, reload: reloadStructure } = useStructure();
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
-  const [tab, setTab] = useState('overview');
+  const [tab, setTab] = useState('board');
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const [showFilters, setShowFilters] = useState(false); // phones: the filter boxes wait behind a button
   const [selected, setSelected] = useState(new Set());
@@ -51,8 +51,9 @@ export default function DepartmentsScreen() {
       setError(e?.response?.status === 404 ? 'Departments are not available on this server yet.' : e?.response?.data?.error || 'Could not load the tasks.');
     }
   }, []);
-  useFocusEffect(useCallback(() => { load(); reloadStructure(); }, [load, reloadStructure]));
-  const later = useCallback(() => { clearTimeout(timer.current); timer.current = setTimeout(load, 700); }, [load]);
+  // The board loads its own (filtered) tasks; the other tabs share this full list.
+  useFocusEffect(useCallback(() => { if (tab !== 'board') load(); reloadStructure(); }, [load, reloadStructure, tab]));
+  const later = useCallback(() => { if (tab === 'board') return; clearTimeout(timer.current); timer.current = setTimeout(load, 700); }, [load, tab]);
   useEffect(() => subscribe('todo:changed', later), [subscribe, later]);
   useEffect(() => () => clearTimeout(timer.current), []);
 
@@ -108,7 +109,6 @@ export default function DepartmentsScreen() {
     if (moving.many) { act('classify', { ids: [...selected], ...place }, 'moved'); return; }
     act('classify', { ids: [moving.task.id], ...place }, 'moved');
   };
-  const toggle = (id) => setSelected((s) => { const next = new Set(s); if (next.has(id)) next.delete(id); else next.add(id); return next; });
   const switchTab = (key) => { setTab(key); setSelected(new Set()); };
 
   const set = (key) => (value) => setFilters((f) => ({ ...f, [key]: value, ...(key === 'business' ? { department: 'all' } : {}) }));
@@ -117,7 +117,8 @@ export default function DepartmentsScreen() {
   const fixedFor = moving?.task
     ? (moving.task.personal ? null : moving.task.business_id)
     : (chosen.length && chosen.every((t) => !t.personal && t.business_id === chosen[0].business_id) ? chosen[0].business_id : null);
-  const tabs = [['overview', 'Overview'], ['reports', 'Reports'], ['review', `Classify${waiting ? ` (${waiting})` : ''}`], ...(structure?.can_admin ? [['manage', 'Departments']] : [])];
+  const mayManage = !!structure && (structure.can_admin || structure.businesses.some((b) => b.can_manage));
+  const tabs = [['board', 'Board'], ['reports', 'Reports'], ['review', `Classify${waiting ? ` (${waiting})` : ''}`], ...(mayManage ? [['manage', 'Departments']] : [])];
   const pad = desktop ? spacing.xl : spacing.md;
   const businesses = structure ? myBusinesses(structure, tasks) : [];
   const filtering = Object.keys(EMPTY_FILTERS).some((k) => filters[k] !== EMPTY_FILTERS[k]);
@@ -126,10 +127,10 @@ export default function DepartmentsScreen() {
     <View style={{ flex: 1, backgroundColor: colors.page, paddingTop: desktop ? 0 : insets.top }}>
       <View style={{ paddingHorizontal: pad, paddingVertical: spacing.md }}>
         {desktop
-          ? <Text style={{ fontSize: 26, fontWeight: '700', color: colors.gray[900] }}>Business & Department Overview</Text>
+          ? <Text style={{ fontSize: 26, fontWeight: '700', color: colors.gray[900] }}>Departments</Text>
           : <BackTitle title="Departments" style={{ fontSize: 22, fontWeight: '700', color: colors.gray[900] }} />}
         <Text style={{ fontSize: 14, color: colors.gray[600] }}>
-          {data ? `${plural(tasks.length, 'task')} you can see${waiting ? ` · ${waiting} still to classify` : ''}${data.truncated ? ' · only the first 3000 are shown' : ''}` : 'What each business and department is working on'}
+          {tab === 'board' ? 'Which department owns each task, who is responsible and what stage it is in' : data ? `${plural(tasks.length, 'task')} you can see${waiting ? ` · ${waiting} still to classify` : ''}${data.truncated ? ' · only the first 3000 are shown' : ''}` : 'What each business and department is working on'}
         </Text>
       </View>
       <ScrollView contentContainerStyle={{ paddingHorizontal: pad, paddingBottom: 140, gap: spacing.md }} keyboardShouldPersistTaps="handled">
@@ -137,7 +138,7 @@ export default function DepartmentsScreen() {
           {tabs.map(([key, label]) => <Chip key={key} label={label} active={tab === key} onPress={() => switchTab(key)} />)}
         </View>
 
-        {(tab === 'overview' || tab === 'reports') && !!structure && (
+        {tab === 'reports' && !!structure && (
           <Card>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
               <Chip label="All businesses" icon="business-outline" active={filters.business === 'all'} onPress={() => set('business')('all')} />
@@ -161,24 +162,17 @@ export default function DepartmentsScreen() {
           </Card>
         )}
 
-        {tab === 'overview' && !!chosen.length && (
-          <Card style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' }}>
-            <Text style={{ fontWeight: '700', color: colors.gray[900] }}>{chosen.length} selected</Text>
-            <Button label="Move to department…" icon="swap-horizontal" tone="solid" onPress={() => setMoving({ many: true })} />
-            <Button label="Clear" onPress={() => setSelected(new Set())} />
-          </Card>
-        )}
+        {tab === 'board' && !!structure && <DepartmentBoard structure={structure} reloadStructure={reloadStructure} />}
 
-        {!!error && (
+        {tab !== 'board' && !!error && (
           <View style={{ gap: spacing.sm, alignItems: 'flex-start' }}>
             <Text style={{ color: colors.red[600] }}>{error}</Text>
             <Button label="Try again" icon="refresh" onPress={() => { load(); reloadStructure(); }} />
           </View>
         )}
-        {(!data || !structure) && !error && <ActivityIndicator color={BRAND} style={{ marginTop: spacing.xl }} />}
-        {!!data && !!structure && (
+        {(tab === 'board' ? !structure : !data || !structure) && !error && <ActivityIndicator color={BRAND} style={{ marginTop: spacing.xl }} />}
+        {tab !== 'board' && !!data && !!structure && (
           <>
-            {tab === 'overview' && <OverviewTab key={filters.business} groups={groups} structure={structure} today={today} desktop={desktop} selected={selected} onSelect={toggle} onMove={onMove} onApprove={onApprove} />}
             {tab === 'reports' && <ReportsTab groups={groups} tasks={filtered} today={today} />}
             {tab === 'review' && (
               <ReviewTab
@@ -186,7 +180,7 @@ export default function DepartmentsScreen() {
                 onAnalyze={analyze} onApprove={onApprove} onDismiss={onDismiss} onMove={onMove} onMoveMany={() => setMoving({ many: true })}
               />
             )}
-            {tab === 'manage' && structure.can_admin && <ManageTab structure={structure} tasks={tasks} onChanged={() => { reloadStructure(); load(); }} />}
+            {tab === 'manage' && mayManage && <ManageTab structure={structure} tasks={tasks} onChanged={() => { reloadStructure(); load(); }} />}
           </>
         )}
       </ScrollView>
