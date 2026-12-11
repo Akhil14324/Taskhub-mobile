@@ -10,8 +10,9 @@ import {
   groupBlocks, statusBreakdown, numberSummary, formatNumber, paletteHex, canEditColumn, IN_CELL_KINDS, dateRange, itemWordOf,
 } from './model';
 import { mayEdit } from './CellEditorHost';
-import { LANE_FILTERS, departmentLaneFilters, laneFilterFields, laneFilterFn, laneFilterText, loadLaneFilters, saveLaneFilters } from './laneFilters';
-import { useAuth } from '../../context/AuthContext';
+import GroupFilterPanel, { GroupFilterButton, GroupFilterEmpty } from './GroupFilter';
+import { EMPTY_FILTER, filterFields, activeRules, applyFilter, pruneFilter, newTaskFields } from './groupFilter';
+import useGroupFilters from '../../hooks/useGroupFilters';
 import Hint from './Hint';
 import ProgressDot from '../ProgressDot';
 import { progressMapOf } from '../../utils/progress';
@@ -273,6 +274,7 @@ export default function BoardTable({
   onColumnMenu, onRenameColumn, onAddColumn, onGroupMenu, noGroupName, onAddItem, onAddGroup, addingGroup, focus, setFocus,
   pinned = 0, foldDone = false, headerHeight = 'single', itemHeight = 'normal', colorOf, editNameId, onEditNameDone, onRenameItem, onSetDone, onBulkDelete, onBulkDuplicate, onBulkCopy, onBulkMove, moveGroups, onResizeColumn, expandKey = '', order, onOrderChange,
   sortMarks, ownSortGroups, onResetGroupSort,
+  filterScope, filterColumns, filterCtx, groupBy,
 }) {
   const colors = useColors();
   const UPD = compact ? 36 : UPD_W; // the chat column is narrower on a phone
@@ -310,17 +312,26 @@ export default function BoardTable({
   const [nameEdit, setNameEdit] = useState(null);
   // Row selection (monday-style tick boxes) and the bulk bar that appears while anything is ticked.
   const [sel, setSel] = useState(() => new Set());
-  // Each group can have its own filter (Mine, Late, a department ...), kept on this device; the others stay as they were.
-  const { user: me } = useAuth();
-  const filterStoreKey = `taskhub:groupFilters:${board.board?.id}`;
-  const [groupFilters, setGroupFilters] = useState(() => loadLaneFilters(filterStoreKey)); // { [group id or 'none']: filter key }
-  const [groupFilterMenu, setGroupFilterMenu] = useState(null); // { anchor, group }
-  const setGroupFilter = (gid, key) => setGroupFilters((cur) => {
-    const next = { ...cur };
-    if (key === 'all') delete next[gid ?? 'none']; else next[gid ?? 'none'] = key;
-    saveLaneFilters(filterStoreKey, next);
-    return next;
-  });
+  // Each group has its own filter, saved for this person per board and group; the other groups stay as they were.
+  const { filters: groupFilters, setFilter } = useGroupFilters(filterScope);
+  const [filterMenu, setFilterMenu] = useState(null); // { anchor, gid }
+  // Groups made by "Group by" exist only on screen: their filters are kept apart from the board's own groups'.
+  const filterKeyOf = (gid) => (groupBy ? `by:${groupBy}:${gid ?? 'none'}` : String(gid ?? 'none'));
+  const filtersRef = useRef(groupFilters);
+  filtersRef.current = groupFilters;
+  const changeFilter = (gid, change) => {
+    const key = filterKeyOf(gid);
+    const next = change(filtersRef.current[key] || EMPTY_FILTER);
+    filtersRef.current = { ...filtersRef.current, [key]: next || undefined };
+    setFilter(key, next);
+  };
+  // A deleted column (or label, or option) takes its conditions with it.
+  useEffect(() => {
+    for (const [key, filter] of Object.entries(groupFilters)) {
+      const next = pruneFilter(filter, filterColumns);
+      if (next !== filter) setFilter(key, next);
+    }
+  }, [groupFilters, filterColumns, setFilter]);
   // Ctrl+C with rows ticked (and no text selected or being typed) copies them as cells for Excel.
   useEffect(() => {
     if (typeof document === 'undefined' || !sel.size || !onBulkCopy) return undefined;
@@ -495,16 +506,29 @@ export default function BoardTable({
   const limitOf = (gid) => shown.get(gid ?? 'none') || pageSize;
 
   // Groups as shown: the board's groups, plus "No group" when some items have none.
+  // The board's filters and search have already narrowed `items`; a group's own filter narrows that group again.
   const blocks = useMemo(() => groupBlocks(groups, items, noGroupName).map((b) => {
-    const key = groupFilters[b.group.id ?? 'none'];
-    const keep = laneFilterFn(key, me?.id);
-    return keep ? { ...b, all: b.top.length, filter: key, every: b.top, top: b.top.filter(keep) } : b;
-  }), [groups, items, noGroupName, groupFilters, me?.id]);
+    const filter = groupFilters[groupBy ? `by:${groupBy}:${b.group.id ?? 'none'}` : String(b.group.id ?? 'none')] || EMPTY_FILTER;
+    const fields = filterFields(filterColumns, filterCtx.items, filterCtx, b.group.id, word);
+    const on = activeRules(filter, fields).length;
+    return { ...b, filter, fields, on, every: b.top, top: on ? applyFilter(b.top, filter, fields, filterCtx) : b.top };
+  }), [groups, items, noGroupName, groupFilters, groupBy, filterColumns, filterCtx, word]);
+  // A ticked task a filter has just hidden is unticked, so "Delete" and "Move" only touch what can be seen.
+  useEffect(() => {
+    const hidden = new Set();
+    for (const b of blocks) {
+      if (!b.on) continue;
+      const kept = new Set(b.top.map((t) => t.id));
+      for (const t of b.every) if (!kept.has(t.id)) { hidden.add(t.id); for (const c of b.children.get(t.id) || []) hidden.add(c.id); }
+    }
+    setSel((cur) => ([...cur].some((id) => hidden.has(id)) ? new Set([...cur].filter((id) => !hidden.has(id))) : cur));
+  }, [blocks]);
+  const menuBlock = filterMenu && blocks.find((b) => b.group.id === filterMenu.gid);
 
   // Phone: what is still to do comes first and the finished tasks wait behind one line, so the list is short.
   const [doneShown, setDoneShown] = useState(() => new Set());
   const listOf = (b) => {
-    if (!foldDone) return { list: b.top, hidden: 0, done: 0 };
+    if (!foldDone || b.on) return { list: b.top, hidden: 0, done: 0 };
     const todo = b.top.filter((t) => !t.is_done);
     const done = b.top.filter((t) => t.is_done);
     if (!todo.length || doneShown.has(b.group.id ?? 'none')) return { list: [...todo, ...done], hidden: 0, done: todo.length ? done.length : 0 };
@@ -530,7 +554,7 @@ export default function BoardTable({
     if (typeof window === 'undefined') return undefined;
     const onKey = (e) => {
       const tag = (e.target?.tagName || '').toLowerCase();
-      if (tag === 'input' || tag === 'textarea' || e.defaultPrevented) return;
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.defaultPrevented) return;
       if (!focus) return;
       const r = rowsRef.current;
       const rowIdx = r.findIndex((t) => t.id === focus.itemId);
@@ -825,15 +849,8 @@ export default function BoardTable({
                 <Pressable disabled={!canAdd} onPress={(e) => onGroupMenu(anchorOf(e), b.group)}>
                   <Text style={{ fontSize: 17, fontWeight: '600', color: b.group.color === 'grey' ? colors.gray[600] : paletteHex(b.group.color) }}>{b.group.name}</Text>
                 </Pressable>
-                <Text style={{ fontSize: 13, color: colors.gray[500] }}>{b.filter ? `${b.top.length} of ${b.all}` : b.top.length} {(b.filter ? b.all : b.top.length) === 1 ? word.toLowerCase() : plural(word.toLowerCase())}</Text>
-                <Pressable
-                  onPress={(e) => setGroupFilterMenu({ anchor: anchorOf(e), group: b.group, tasks: b.every || b.top })} hitSlop={6}
-                  accessibilityLabel={b.filter ? `Filter on ${b.group.name}: ${laneFilterText(b.filter)}` : `Filter ${b.group.name}`}
-                  style={b.filter ? { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, height: 24, borderRadius: 12, backgroundColor: colors.brand[50] } : { padding: 2 }}
-                >
-                  <Ionicons name={b.filter ? 'funnel' : 'funnel-outline'} size={15} color={b.filter ? colors.brand[700] : colors.gray[400]} />
-                  {!!b.filter && <Text style={{ fontSize: 12, color: colors.brand[700] }}>{laneFilterText(b.filter)}</Text>}
-                </Pressable>
+                <Text style={{ fontSize: 13, color: colors.gray[500] }}>{b.on ? `${b.top.length} of ${b.every.length}` : b.top.length} {b.every.length === 1 ? word.toLowerCase() : plural(word.toLowerCase())}</Text>
+                <GroupFilterButton count={b.on} groupName={b.group.name} touch={compact} onPress={(e) => { setFocus(null); setFilterMenu({ anchor: anchorOf(e), gid: b.group.id }); }} />
                 {ownSortGroups?.has(String(b.group.id ?? 'none')) && (
                   <Pressable onPress={() => onResetGroupSort(b.group.id)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Reset sorting of ${b.group.name}`} dataSet={{ tip: 'This group has its own sorting. Click to follow the board again.' }}
                     style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 12, backgroundColor: hovered ? colors.brand[100] : colors.brand[50] })}>
@@ -892,6 +909,7 @@ export default function BoardTable({
                     </Pressable>
                   </View>
                   {list.slice(0, limitOf(b.group.id)).map((t) => renderRow(t, b, 0))}
+                  {b.on > 0 && !b.top.length && b.every.length > 0 && <GroupFilterEmpty word={word} onClear={() => changeFilter(b.group.id, () => null)} />}
                   {list.length > limitOf(b.group.id) && (
                     <Pressable
                       onPress={() => setShown((m) => new Map(m).set(b.group.id ?? 'none', limitOf(b.group.id) + pageSize))}
@@ -912,7 +930,7 @@ export default function BoardTable({
                       </View>
                     </Pressable>
                   )}
-                  {canAdd && <AddItemRow color={b.group.color} word={word} width={nameW + UPD} onAdd={(title) => onAddItem(title, b.group.id, laneFilterFields(b.filter))} />}
+                  {canAdd && <AddItemRow color={b.group.color} word={word} width={nameW + UPD} onAdd={(title) => onAddItem(title, b.group.id, newTaskFields(b.filter, b.fields))} />}
                   <SummaryRow items={b.top} slots={layoutOf(b.group.id).list} values={values} colors={colors} />
                 </View>
               )}
@@ -983,20 +1001,12 @@ export default function BoardTable({
         <Pressable onPress={() => setSel(new Set())} accessibilityLabel="Clear selection" hitSlop={6}><Ionicons name="close" size={18} color={colors.gray[500]} /></Pressable>
       </View>
     )}
-    {groupFilterMenu && (
-      <Popover visible anchor={groupFilterMenu.anchor} onClose={() => setGroupFilterMenu(null)} width={250}>
-        <ScrollView style={{ maxHeight: 300 }}>
-          {[...LANE_FILTERS, ...departmentLaneFilters(groupFilterMenu.tasks)].map(([key, text]) => {
-            const on = (groupFilters[groupFilterMenu.group.id ?? 'none'] || 'all') === key;
-            return (
-              <Pressable key={key} onPress={() => { setGroupFilter(groupFilterMenu.group.id, key); setGroupFilterMenu(null); }} style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 10, paddingVertical: 9, borderRadius: radius.md, backgroundColor: hovered ? colors.gray[100] : 'transparent' })}>
-                <Ionicons name={on ? 'checkmark' : 'ellipse-outline'} size={16} color={colors.gray[700]} />
-                <Text style={{ fontSize: 14, color: colors.gray[900] }}>{text}</Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-      </Popover>
+    {!!menuBlock && (
+      <GroupFilterPanel
+        key={filterKeyOf(filterMenu.gid)} anchor={filterMenu.anchor} onClose={() => setFilterMenu(null)}
+        groupName={menuBlock.group.name} fields={menuBlock.fields} filter={menuBlock.filter} onChange={(change) => changeFilter(filterMenu.gid, change)}
+        items={menuBlock.every} ctx={filterCtx} shown={menuBlock.top.length} total={menuBlock.every.length} word={word}
+      />
     )}
     {ctx && (() => {
       const t = items.find((x) => x.id === ctx.id);
