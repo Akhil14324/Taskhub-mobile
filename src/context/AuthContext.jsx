@@ -27,6 +27,14 @@ export function AuthProvider({ children }) {
     const timeoutId = setTimeout(() => controller.abort(), 8000);
     try {
       const res = await api.get('/auth/me', { signal: controller.signal, __skipOops: true });
+      // The server renews a sign-in older than a day (sliding session): keep the new token, unless another
+      // sign-in replaced the one this check was made with.
+      if (res.data.token) {
+        try {
+          const now = await SecureStore.getItemAsync('token');
+          if (now === token) await SecureStore.setItemAsync('token', res.data.token);
+        } catch {}
+      }
       setUser(res.data.user);
       try {
         await SecureStore.setItemAsync('user', JSON.stringify(res.data.user));
@@ -67,11 +75,13 @@ export function AuthProvider({ children }) {
       }
     };
 
+    // A slow storage read (a busy phone at start-up) used to count as "no session" and sent people to the
+    // sign-in screen; it now waits for the read, which finishes on its own, instead of guessing.
     const timeout = new Promise((resolve) =>
-      setTimeout(() => resolve({ token: null, user: null }), STORAGE_READ_MS)
+      setTimeout(() => resolve(null), STORAGE_READ_MS)
     );
 
-    let { token, user: storedUser } = await Promise.race([readStorage(), timeout]);
+    let { token, user: storedUser } = (await Promise.race([readStorage(), timeout])) || (await readStorage());
     // A super admin looking at the app as someone else keeps their own session aside (see loginAs below).
     let adminName = null;
     try {
@@ -109,6 +119,20 @@ export function AuthProvider({ children }) {
     restoreSession();
   }, [restoreSession]);
 
+  // A tab left open for days still renews its sign-in: check every 6 hours and whenever the app comes back
+  // into view (at most once an hour), so the 7-day token never runs out under someone using the app.
+  useEffect(() => {
+    if (!user || typeof window === 'undefined') return undefined;
+    let last = Date.now();
+    const check = () => { last = Date.now(); fetchMe(); };
+    const timer = setInterval(check, 6 * 3600 * 1000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible' && Date.now() - last > 3600 * 1000) check();
+    };
+    document.addEventListener?.('visibilitychange', onVisible);
+    return () => { clearInterval(timer); document.removeEventListener?.('visibilitychange', onVisible); };
+  }, [user ? user.id : null, fetchMe]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // The server refused the session (see api/client.js): leave the signed-in screens straight away.
   const userRef = useRef(null);
   useEffect(() => { userRef.current = user; }, [user]);
@@ -121,7 +145,14 @@ export function AuthProvider({ children }) {
         return;
       }
     } catch { /* storage not readable: sign out */ }
-    if (userRef.current) showToast('You were signed out. Please sign in again.');
+    if (userRef.current) {
+      showToast('You were signed out. Please sign in again.');
+      // Remember the screen so signing in again brings the person back to it, not to the start page.
+      try {
+        const here = window.location.pathname + window.location.search;
+        if (!/^\/(login|signup|forgot-password|legal|oops)/.test(here)) window.sessionStorage.setItem('taskhub:returnTo', here);
+      } catch { /* not a browser */ }
+    }
     userRef.current = null;
     setUser(null);
   }), []);

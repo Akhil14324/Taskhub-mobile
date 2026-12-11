@@ -1,4 +1,4 @@
-import { createNavigationContainerRef } from '@react-navigation/native';
+import { createNavigationContainerRef, StackActions } from '@react-navigation/native';
 import { emit } from '../utils/events';
 
 export const navigationRef = createNavigationContainerRef();
@@ -27,8 +27,10 @@ export function openTab(name, params) {
   if (name === 'Dashboard') name = 'BoardsTab'; // Home is gone: old links and notifications land on Boards
   const go = () => navigationRef.navigate('Main', { initial: false, screen: name, params });
   if (navigationRef.getCurrentRoute() && navigationRef.getRootState()?.routes?.length > 1) {
-    navigationRef.navigate('Main');
-    setTimeout(go, 60);
+    // Pop to the tab shell and pick the tab in the same tick: container actions apply synchronously, so there is no
+    // timer for a quick second tap or a Back press to race against.
+    navigationRef.dispatch(StackActions.popToTop());
+    go();
   } else go();
 }
 

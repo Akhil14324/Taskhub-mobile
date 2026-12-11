@@ -26,6 +26,7 @@ export default function AccessScreen() {
   const insets = useSafeAreaInsets();
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
+  const [denied, setDenied] = useState(false); // 401/403: the person may not see this, so retrying is pointless
   const [refreshing, setRefreshing] = useState(false);
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(null); // person id with the switches showing
@@ -37,7 +38,7 @@ export default function AccessScreen() {
       setData(res.data);
       setError(null);
     } catch (err) {
-      setError(err.response?.data?.error || 'Could not load');
+      setError(err.response?.data?.error || 'Could not load'); setDenied([401, 403].includes(err.response?.status));
     }
   }, []);
   useFocusEffect(useCallback(() => { load(); }, [load]));
@@ -92,7 +93,7 @@ export default function AccessScreen() {
         keyboardShouldPersistTaps="handled"
       >
         {!data && !error && <SkeletonList count={5} type="notification" />}
-        {!!error && <EmptyHero icon="lock-closed" title="Not available" message={error} />}
+        {!!error && <EmptyHero icon="lock-closed" title={denied ? "Not available" : "Could not load"} message={error} onRetry={denied ? undefined : load} />}
         {!!data && (
           <View {...glass('card')} style={styles.search}>
             <Ionicons name="search" size={16} color={colors.gray[400]} />

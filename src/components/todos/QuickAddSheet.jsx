@@ -420,6 +420,7 @@ export default function QuickAddSheet({ visible, onClose, defaults = {}, initial
       visible={visible}
       onClose={onClose}
       maxHeight={640}
+      wideWidth={597}
       avoidKeyboard
       origin={origin}
       getOrigin={getOrigin}
@@ -489,7 +490,7 @@ export default function QuickAddSheet({ visible, onClose, defaults = {}, initial
           }}
           placeholder={multi ? 'One to-do per line, e.g.\nCall supplier tomorrow\nSend the quote friday p1' : rotateHint ? '' : placeholder}
           placeholderTextColor={colors.gray[400]}
-          style={[styles.input, styles.inputTop]}
+          style={[styles.input, styles.inputTop, desktop && { minHeight: 162 }]}
           multiline
           numberOfLines={1}
           scrollEnabled={false}

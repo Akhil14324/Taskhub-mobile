@@ -10,7 +10,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { execFileSync } = require('child_process');
 
-const PACKAGE = 'com.vgrand.taskhub';
+const PACKAGE = 'com.vgrand.taskhubapp';
 const out = process.env.APK_KEY_DIR || path.join(os.homedir(), '.taskhub-apk-key');
 const links = process.env.ASSETLINKS_FILE || path.join(__dirname, '..', 'public', '.well-known', 'assetlinks.json');
 const keystore = path.join(out, 'release.p12');
