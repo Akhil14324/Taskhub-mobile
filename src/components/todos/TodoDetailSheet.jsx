@@ -243,7 +243,7 @@ export function TodoDetailBody({ todoId, onClose, wide = true }) {
     !todo.parent_id && { id: 'workflow', icon: 'repeat-outline', label: 'Make it a repeating workflow' },
     { id: 'print', icon: 'print-outline', label: 'Print' },
     !!kudosTarget && { id: 'kudos', icon: 'heart-outline', label: `Thank ${firstName(kudosTarget.name)}` },
-    !!perms.can_decline && { id: 'decline', icon: 'arrow-undo-outline', label: 'Decline or hand over' },
+    !!(perms.can_decline || perms.can_hand_over) && { id: 'decline', icon: 'person-add-outline', label: perms.can_decline ? 'Hand over or decline' : 'Hand over' },
     !!deleteLabel && { id: 'delete', icon: 'trash-outline', label: deleteLabel, color: colors.red[600] },
   ].filter(Boolean);
 
