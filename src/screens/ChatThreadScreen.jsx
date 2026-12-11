@@ -1,6 +1,6 @@
 import { memo, useEffect, useState, useMemo, useRef, useCallback } from 'react';
 import {
-  View, Text, FlatList, TextInput, TouchableOpacity, StyleSheet,
+  View, Text, TextInput, TouchableOpacity, StyleSheet,
   Platform, ActivityIndicator,
   Modal, Pressable, Linking, Alert, ScrollView, Dimensions, Keyboard, Image,
 } from 'react-native';
@@ -33,6 +33,10 @@ import { useColors } from '../context/ThemeContext';
 import { useLang } from '../context/LanguageContext';
 import { spacing, radius, fontSize } from '../theme/theme';
 import { Screen } from '../components/UI';
+import MessageScroller from '../components/chat/MessageScroller';
+import useChatPictures from '../hooks/useChatPictures';
+import { picturesFromPaste } from '../utils/chatPicture';
+import useCoveredViewport from '../hooks/useCoveredViewport';
 import SmartImage from '../components/SmartImage';
 import BottomSheet from '../components/BottomSheet';
 import BackCloser from '../components/BackCloser';
@@ -279,8 +283,8 @@ const MessageItem = memo(function MessageItem({ item, prevMsg, nextMsg, isFirst,
           <Text {...glass('inset')} style={styles.unreadText}>{t('unreadMessages')}</Text>
         </View>
       )}
-      <View style={styles.swipeRowWrapper}>
-        <GestureDetector gesture={pan}>
+      <View style={styles.swipeRowWrapper} dataSet={{ msgId: String(item.id) }}>
+        <GestureDetector gesture={pan} touchAction="pan-y">
           <Animated.View
             style={[styles.msgRowAnimated, isOwn ? styles.msgRowOwn : styles.msgRowOther, rowStyle]}
           >
@@ -455,7 +459,9 @@ export default function ChatThreadScreen({ conversationId: openId, embedded = fa
   const [replyTo, setReplyTo] = useState(null);
   const [reactionTarget, setReactionTarget] = useState(null);
   const [editingMessage, setEditingMessage] = useState(null);
-  const [showScrollToBottom, setShowScrollToBottom] = useState(false);
+  // Whether the reader is away from the latest message, and how many have arrived since.
+  const [jump, setJump] = useState({ away: false, count: 0 });
+  const [loaded, setLoaded] = useState(false); // the first page has answered
   const [floatingDate, setFloatingDate] = useState(null);
   const [toast, setToast] = useState(null);
   const toastOpacity = useSharedValue(0);
@@ -481,10 +487,10 @@ export default function ChatThreadScreen({ conversationId: openId, embedded = fa
     transform: [{ scale: scrollBtnScale.value }],
   }));
   useEffect(() => {
-    scrollBtnScale.value = showScrollToBottom
+    scrollBtnScale.value = jump.away
       ? withSpring(1, { damping: 14, stiffness: 300, mass: 0.5 })
       : withSpring(0, { damping: 16, stiffness: 300, mass: 0.5 });
-  }, [showScrollToBottom, scrollBtnScale]);
+  }, [jump.away, scrollBtnScale]);
   const [showForwardModal, setShowForwardModal] = useState(null);
   const [showAttachSheet, setShowAttachSheet] = useState(false);
   const [highlightedMessageId, setHighlightedMessageId] = useState(null);
@@ -574,7 +580,9 @@ export default function ChatThreadScreen({ conversationId: openId, embedded = fa
   }));
   const typingTimerRef = useRef(null);
   const isTypingRef = useRef(false);
-  const flatListRef = useRef(null);
+  const scrollerRef = useRef(null);
+  const loadingOlderRef = useRef(false);
+  const covered = useCoveredViewport();
 
   const styles = useMemo(() => createStyles(colors), [colors]);
   const conversation = conversations.find((c) => String(c.id) === String(conversationId));
@@ -590,9 +598,13 @@ export default function ChatThreadScreen({ conversationId: openId, embedded = fa
 
   useEffect(() => {
     setActiveConversation(conversationId);
-    isFirstLoadRef.current = true;
-    prevMsgCountRef.current = 0;
     setLoadFailed(false);
+    setLoaded(false);
+    setHasMore(false);
+    setLoadingMore(false);
+    loadingOlderRef.current = false;
+    setJump({ away: false, count: 0 });
+    setFloatingDate(null);
     let alive = true;
     // A failed first page is asked again twice before the "Try again" line shows, so opening a chat
     // never depends on a new message arriving to fill it.
@@ -605,6 +617,7 @@ export default function ChatThreadScreen({ conversationId: openId, embedded = fa
         return;
       }
       setHasMore(!!more);
+      setLoaded(true);
     };
     first();
     fetchPinnedMessage(conversationId);
@@ -624,7 +637,7 @@ export default function ChatThreadScreen({ conversationId: openId, embedded = fa
   const retryLoad = useCallback(async () => {
     setLoadFailed(false);
     const more = await loadMessages(conversationId);
-    if (more === null) setLoadFailed(true); else setHasMore(!!more);
+    if (more === null) setLoadFailed(true); else { setHasMore(!!more); setLoaded(true); }
   }, [conversationId, loadMessages]);
 
   // Translate messages and conversation titles when in Telugu
@@ -650,27 +663,6 @@ export default function ChatThreadScreen({ conversationId: openId, embedded = fa
     }
   }, [messages, user.id, conversationId, markRead]);
 
-  const prevMsgCountRef = useRef(0);
-  const isFirstLoadRef = useRef(true);
-  const shouldScrollToBottomRef = useRef(false);
-
-  useEffect(() => {
-    const grew = messages.length > prevMsgCountRef.current;
-    prevMsgCountRef.current = messages.length;
-    if (grew && messages.length > 0) {
-      shouldScrollToBottomRef.current = true;
-    }
-  }, [messages]);
-
-  // Scroll to bottom when content actually renders
-  const handleContentSizeChange = useCallback(() => {
-    if (shouldScrollToBottomRef.current) {
-      shouldScrollToBottomRef.current = false;
-      flatListRef.current?.scrollToEnd({ animated: !isFirstLoadRef.current });
-      isFirstLoadRef.current = false;
-    }
-  }, []);
-
   const conversationTitle = useMemo(() => {
     if (!conversation) return t('chat');
     if (conversation.type === 'group') return getDynamic(conversation.name);
@@ -690,41 +682,28 @@ export default function ChatThreadScreen({ conversationId: openId, embedded = fa
   ];
   const isOtherOnline = otherParticipants.length > 0 && otherParticipants.some((p) => onlineUsers.has(p.id));
 
-  // ---- pasted pictures (Ctrl+V / Cmd+V, or dropped on the chat) -------------------------------------
+  // ---- pasted pictures (Ctrl+V / Cmd+V, the phone's Paste, or dropped on the chat) --------------------
   // They wait in a strip above the box (remove one with its cross); Send uploads them in order and the
   // typed text goes with the first one as its caption.
-  const [pasted, setPasted] = useState([]); // [{ key, url, file }]
-  const pastedRef = useRef([]);
-  pastedRef.current = pasted;
+  const refusePicture = useCallback((why) => Alert.alert('Picture not added', why), []);
+  const { pictures, add: addPictures, remove: removePicture, send: sendPictures } = useChatPictures({
+    conversationId, uploadFile, sendMessage, onRefused: refusePicture,
+  });
+  const waiting = pictures.filter((p) => p.status !== 'sending').length;
+  const failed = pictures.some((p) => p.status === 'failed');
   const isFocusedRef = useRef(true);
+  const openChatRef = useRef(conversationId);
+  openChatRef.current = conversationId;
   useEffect(() => {
     const on = navigation.addListener?.('focus', () => { isFocusedRef.current = true; });
     const off = navigation.addListener?.('blur', () => { isFocusedRef.current = false; });
     return () => { on?.(); off?.(); };
   }, [navigation]);
-  const addPictures = useCallback((files) => {
-    const pics = files.filter((f) => f && /^image\//.test(f.type));
-    if (!pics.length) return false;
-    const big = pics.find((f) => f.size > 5 * 1024 * 1024); // the server's limit (UPLOAD_MAX_SIZE)
-    if (big) { Alert.alert('Picture too large', 'Pictures up to 5 MB can be sent.'); return true; }
-    setPasted((list) => [...list, ...pics.map((file, i) => ({ key: `${Date.now()}_${i}`, url: URL.createObjectURL(file), file }))].slice(0, 10));
-    return true;
-  }, []);
-  const removePasted = useCallback((key) => {
-    setPasted((list) => {
-      const gone = list.find((p) => p.key === key);
-      if (gone) URL.revokeObjectURL(gone.url);
-      return list.filter((p) => p.key !== key);
-    });
-  }, []);
-  useEffect(() => () => { pastedRef.current.forEach((p) => URL.revokeObjectURL(p.url)); }, []);
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return undefined;
     const onPaste = (e) => {
       if (!isFocusedRef.current || editingMessage) return;
-      const items = Array.from(e.clipboardData?.items || []);
-      const files = items.filter((it) => it.kind === 'file').map((it) => it.getAsFile());
-      if (addPictures(files)) e.preventDefault(); // plain text pastes as usual
+      if (addPictures(picturesFromPaste(e.clipboardData))) e.preventDefault(); // plain text pastes as usual
     };
     const onDragOver = (e) => {
       if (isFocusedRef.current && Array.from(e.dataTransfer?.types || []).includes('Files')) e.preventDefault();
@@ -742,31 +721,38 @@ export default function ChatThreadScreen({ conversationId: openId, embedded = fa
       document.removeEventListener('drop', onDrop);
     };
   }, [addPictures, editingMessage]);
+  // For phones, where there is no Ctrl+V: reads the clipboard when the browser allows it.
+  const pasteFromClipboard = async () => {
+    try {
+      const files = [];
+      for (const item of await navigator.clipboard.read()) {
+        const type = item.types.find((x) => x.startsWith('image/'));
+        if (type) files.push(new File([await item.getType(type)], 'image.png', { type }));
+      }
+      if (!addPictures(files)) showToast('No picture on the clipboard');
+    } catch {
+      showToast('Could not read the clipboard. Use Photos instead.');
+    }
+  };
   const sendPasted = async (caption) => {
-    const list = pastedRef.current;
-    if (!list.length) return;
-    const replyId = replyTo?.id || null;
-    setPasted([]);
+    const reply = replyTo;
     setText('');
     setReplyTo(null);
     setUploading(true);
-    try {
-      for (const [i, p] of list.entries()) {
-        const ext = (p.file.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
-        const up = await uploadFile(p.url, p.file.type, p.file.name && p.file.name !== 'image.png' ? p.file.name : `pasted_${Date.now()}_${i}.${ext}`);
-        await sendMessage(conversationId, i === 0 && caption ? caption : null, up.url, up.type, i === 0 ? replyId : null);
-      }
-    } catch (err) {
-      Alert.alert(t('somethingWentWrong'), err?.response?.data?.error || 'The picture could not be sent.');
-    } finally {
-      list.forEach((p) => URL.revokeObjectURL(p.url));
-      setUploading(false);
+    const problem = await sendPictures(caption, reply?.id || null);
+    setUploading(false);
+    if (!problem || openChatRef.current !== conversationId) return; // another chat is open by now
+    // Nothing went: give the caption and the reply back, so Send tries again with them.
+    if (!problem.sent) {
+      setText((now) => now || caption);
+      setReplyTo((now) => now || reply);
     }
+    Alert.alert(t('somethingWentWrong'), problem.error?.response?.data?.error || 'The picture could not be sent. Press Send to try again.');
   };
 
   const handleSend = async () => {
     const trimmed = text.trim();
-    if (pasted.length) return sendPasted(trimmed);
+    if (waiting) return uploading ? undefined : sendPasted(trimmed);
     if (!trimmed) return;
     setText('');
     const replyId = replyTo?.id || null;
@@ -848,13 +834,15 @@ export default function ChatThreadScreen({ conversationId: openId, embedded = fa
   };
 
   const onLoadMore = useCallback(async () => {
-    if (messages.length === 0 || loadingMore || !hasMore) return;
+    if (messages.length === 0 || loadingOlderRef.current || !hasMore) return;
+    loadingOlderRef.current = true;
     setLoadingMore(true);
     const firstId = messages[0].id;
     const more = await loadMessages(conversationId, firstId);
     if (more !== null) setHasMore(!!more);
+    loadingOlderRef.current = false;
     setLoadingMore(false);
-  }, [messages, loadingMore, hasMore, conversationId, loadMessages]);
+  }, [messages, hasMore, conversationId, loadMessages]);
 
   const formatTime = useCallback((dateStr) => {
     const d = new Date(dateStr);
@@ -968,38 +956,27 @@ export default function ChatThreadScreen({ conversationId: openId, embedded = fa
   };
 
   const scrollToBottom = useCallback(() => {
-    if (flatListRef.current && messages.length > 0) {
-      flatListRef.current.scrollToEnd({ animated: true });
-    }
-  }, [messages.length]);
+    scrollerRef.current?.jumpToLatest();
+  }, []);
 
   const scrollToMessage = useCallback((messageId) => {
-    const idx = messages.findIndex((m) => m.id === messageId);
-    if (idx < 0) return;
-    flatListRef.current?.scrollToIndex({ index: idx, animated: true, viewPosition: 0.5 });
+    if (!scrollerRef.current?.showMessage(messageId)) return;
     setHighlightedMessageId(messageId);
     setTimeout(() => setHighlightedMessageId(null), 1500);
-  }, [messages]);
+  }, []);
 
-  const showScrollRef = useRef(false);
-  const handleScroll = useCallback((event) => {
-    const layoutHeight = event.nativeEvent.layoutMeasurement.height;
-    const contentOffsetY = event.nativeEvent.contentOffset.y;
-    const contentHeight = event.nativeEvent.contentSize.height;
-    const isNearBottom = contentOffsetY + layoutHeight >= contentHeight - 100;
-    const shouldShow = !isNearBottom && messages.length > 10;
-    if (showScrollRef.current === shouldShow) return;
-    showScrollRef.current = shouldShow;
-    setShowScrollToBottom(shouldShow);
-  }, [messages.length]);
+  const onTopMessage = useCallback((m) => {
+    setFloatingDate(formatDateLabel(m.createdAt, lang, t));
+  }, [lang, t]);
 
-  const viewabilityConfigRef = useRef({ viewAreaCoveragePercentThreshold: 50 });
-  const onViewableItemsChangedRef = useRef(({ viewableItems }) => {
-    if (viewableItems.length > 0) {
-      const first = viewableItems[0].item;
-      setFloatingDate(formatDateLabel(first.createdAt, lang, t));
-    }
-  });
+  const listHeader = useMemo(() => (
+    <View style={styles.listHeader}>
+      {(loadingMore || (!loaded && !loadFailed && messages.length === 0)) && <ActivityIndicator size="small" color={colors.gray[400]} />}
+      {loaded && messages.length === 0 && !loadingMore && (
+        <Text style={styles.noMessages}>{t('noMessagesYet')}</Text>
+      )}
+    </View>
+  ), [loadingMore, loaded, loadFailed, messages.length, styles, colors, t]);
 
   const handlePickMultipleImages = async () => {
     try {
@@ -1233,7 +1210,7 @@ export default function ChatThreadScreen({ conversationId: openId, embedded = fa
     : '';
 
   return (
-    <Screen style={styles.container} bottomOffset={-insets.bottom}>
+    <Screen style={[styles.container, covered && { paddingTop: insets.top + covered.top, paddingBottom: covered.bottom }]}>
       <View style={styles.inner}>
       <View style={styles.header}>
         {leading}
@@ -1282,10 +1259,7 @@ export default function ChatThreadScreen({ conversationId: openId, embedded = fa
         <AnimatedPressable
           style={styles.pinnedBanner}
           onPress={() => {
-            const idx = messages.findIndex((m) => m.id === pinnedMessage.id);
-            if (idx >= 0) {
-              flatListRef.current?.scrollToIndex({ index: idx, animated: true, viewPosition: 0.5 });
-            }
+            scrollerRef.current?.showMessage(pinnedMessage.id);
           }}
           haptic="light"
         >
@@ -1309,54 +1283,33 @@ export default function ChatThreadScreen({ conversationId: openId, embedded = fa
           <Text style={{ color: colors.gray[700], fontSize: 14 }}>Could not load the messages. Tap to try again.</Text>
         </Pressable>
       )}
-      <FlatList
-        ref={flatListRef}
-        data={messages}
-        keyExtractor={(item) => item.id.toString()}
-        renderItem={renderMessage}
-        extraData={lang}
-        inverted={false}
-        style={{ flex: 1 }}
-        contentContainerStyle={styles.messagesList}
-        onEndReached={onLoadMore}
-        onEndReachedThreshold={0.1}
-        onScroll={handleScroll}
-        scrollEventThrottle={16}
-        onContentSizeChange={handleContentSizeChange}
-        onScrollToIndexFailed={(info) => {
-          flatListRef.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: true });
-        }}
-        onViewableItemsChanged={onViewableItemsChangedRef.current}
-        viewabilityConfig={viewabilityConfigRef.current}
-        initialNumToRender={12}
-        maxToRenderPerBatch={8}
-        windowSize={10}
-        ListHeaderComponent={
-          <View style={styles.listHeader}>
-            {loadingMore && <ActivityIndicator size="small" color={colors.gray[400]} />}
-            {messages.length === 0 && !loadingMore && (
-              <Text style={styles.noMessages}>{t('noMessagesYet')}</Text>
-            )}
-          </View>
-        }
-        ListFooterComponent={null}
-      />
-
-      {showScrollToBottom && (
-        <Animated.View style={[styles.scrollToBottomBtn, scrollBtnStyle]} pointerEvents="auto">
-          <AnimatedPressable onPress={scrollToBottom} haptic="light" style={styles.scrollToBottomInner}>
-            <Ionicons name="arrow-down" size={22} color={colors.gray[700]} />
-            {(() => {
-              const unread = messages.filter((m) => m.senderId !== user.id && m.id > lastReadId).length;
-              return unread > 0 ? (
+      <View style={styles.listArea}>
+        <MessageScroller
+          key={String(conversationId)}
+          ref={scrollerRef}
+          messages={messages}
+          userId={user.id}
+          renderItem={renderMessage}
+          header={listHeader}
+          contentStyle={styles.messagesList}
+          hasMore={hasMore}
+          onLoadOlder={onLoadMore}
+          onJumpState={setJump}
+          onTopMessage={onTopMessage}
+        />
+        {jump.away && (
+          <Animated.View style={[styles.scrollToBottomBtn, scrollBtnStyle]} pointerEvents="auto">
+            <AnimatedPressable onPress={scrollToBottom} haptic="light" style={styles.scrollToBottomInner} accessibilityLabel="Jump to latest">
+              <Ionicons name="arrow-down" size={22} color={colors.gray[700]} />
+              {jump.count > 0 && (
                 <View style={styles.scrollToBottomBadge}>
-                  <Text style={styles.scrollToBottomBadgeText}>{unread > 99 ? '99+' : unread}</Text>
+                  <Text style={styles.scrollToBottomBadgeText}>{jump.count > 99 ? '99+' : jump.count}</Text>
                 </View>
-              ) : null;
-            })()}
-          </AnimatedPressable>
-        </Animated.View>
-      )}
+              )}
+            </AnimatedPressable>
+          </Animated.View>
+        )}
+      </View>
 
       {toast && (
         <Animated.View pointerEvents="none" style={[styles.toast, toastStyle]}>
@@ -1364,19 +1317,37 @@ export default function ChatThreadScreen({ conversationId: openId, embedded = fa
         </Animated.View>
       )}
 
-      {pasted.length > 0 && (
+      {pictures.length > 0 && (
         <View style={styles.pastedStrip}>
           <ScrollView horizontal contentContainerStyle={{ gap: 8, alignItems: 'center' }} showsHorizontalScrollIndicator={false}>
-            {pasted.map((p) => (
+            {pictures.map((p) => (
               <View key={p.key} style={styles.pastedThumbWrap}>
                 <Image source={{ uri: p.url }} style={styles.pastedThumb} resizeMode="cover" />
-                <Pressable onPress={() => removePasted(p.key)} accessibilityLabel="Remove this picture" hitSlop={6} style={styles.pastedRemove}>
-                  <Ionicons name="close" size={14} color="#fff" />
-                </Pressable>
+                {p.status === 'sending' && (
+                  <View style={styles.pastedCover}>
+                    {p.progress > 0 && p.progress < 100
+                      ? <Text style={styles.pastedPercent}>{p.progress}%</Text>
+                      : <ActivityIndicator size="small" color="#fff" />}
+                  </View>
+                )}
+                {p.status === 'failed' && (
+                  <Pressable onPress={handleSend} accessibilityLabel="Try sending again" style={styles.pastedCover}>
+                    <Ionicons name="refresh" size={22} color="#fff" />
+                  </Pressable>
+                )}
+                {p.status !== 'sending' && (
+                  <Pressable onPress={() => removePicture(p.key)} accessibilityLabel="Remove this picture" hitSlop={6} style={styles.pastedRemove}>
+                    <Ionicons name="close" size={14} color="#fff" />
+                  </Pressable>
+                )}
               </View>
             ))}
           </ScrollView>
-          <Text style={styles.pastedHint}>{pasted.length === 1 ? '1 picture' : `${pasted.length} pictures`} ready. Add a caption and press Send.</Text>
+          <Text style={styles.pastedHint}>
+            {failed ? 'Not sent. Press Send to try again.'
+              : waiting ? `${waiting === 1 ? '1 picture' : `${waiting} pictures`} ready. Add a caption and press Send.`
+                : 'Sending...'}
+          </Text>
         </View>
       )}
 
@@ -1410,7 +1381,7 @@ export default function ChatThreadScreen({ conversationId: openId, embedded = fa
         </View>
       )}
 
-      <Animated.View style={[styles.inputBar, { paddingBottom: spacing.sm + insets.bottom }, keyboardBarStyle]}>
+      <Animated.View style={[styles.inputBar, { paddingBottom: spacing.sm + (covered ? 0 : insets.bottom) }, keyboardBarStyle]}>
         <View {...glass('capsule')} style={styles.inputPill}>
           {editingMessage ? (
             <AnimatedPressable onPress={() => { setEditingMessage(null); setText(''); }} style={styles.pillBtn} haptic="light" accessibilityLabel="Cancel edit">
@@ -1445,12 +1416,12 @@ export default function ChatThreadScreen({ conversationId: openId, embedded = fa
                 const k = e.nativeEvent;
                 if (Platform.OS === 'web' && k.key === 'Enter' && !k.shiftKey && !k.isComposing) {
                   e.preventDefault();
-                  if (editingMessage) { if (text.trim()) handleSaveEdit(); } else if (text.trim() || pasted.length) handleSend();
+                  if (editingMessage) { if (text.trim()) handleSaveEdit(); } else if (text.trim() || waiting) handleSend();
                 }
               }}
             />
           )}
-          {!recording && !editingMessage && !text.trim() && !pasted.length && (
+          {!recording && !editingMessage && !text.trim() && !waiting && (
             <AnimatedPressable onPress={handleTakePhoto} disabled={uploading} style={styles.pillBtn} haptic="light" accessibilityLabel="Camera">
               <Ionicons name="camera-outline" size={24} color={colors.gray[500]} />
             </AnimatedPressable>
@@ -1460,8 +1431,8 @@ export default function ChatThreadScreen({ conversationId: openId, embedded = fa
           <AnimatedPressable onPress={handleSaveEdit} disabled={!text.trim()} style={[styles.sendBtn, !text.trim() && { opacity: 0.5 }]} haptic="light">
             <Ionicons name="checkmark" size={22} color="#fff" />
           </AnimatedPressable>
-        ) : (text.trim() || pasted.length) ? (
-          <AnimatedPressable onPress={handleSend} disabled={uploading} style={styles.sendBtn} haptic="light" accessibilityLabel="Send">
+        ) : (text.trim() || waiting) ? (
+          <AnimatedPressable onPress={handleSend} disabled={uploading && waiting > 0} style={styles.sendBtn} haptic="light" accessibilityLabel="Send">
             <Ionicons name="send" size={20} color="#fff" />
           </AnimatedPressable>
         ) : (
@@ -1625,6 +1596,16 @@ export default function ChatThreadScreen({ conversationId: openId, embedded = fa
           <Ionicons name="images-outline" size={20} color={colors.gray[700]} />
           <Text style={styles.sheetItemText}>{t('photos')}</Text>
         </AnimatedPressable>
+        {Platform.OS === 'web' && typeof navigator !== 'undefined' && !!navigator.clipboard?.read && !editingMessage && (
+          <AnimatedPressable
+            style={styles.sheetItem}
+            onPress={() => { setShowAttachSheet(false); pasteFromClipboard(); }}
+            haptic="light"
+          >
+            <Ionicons name="clipboard-outline" size={20} color={colors.gray[700]} />
+            <Text style={styles.sheetItemText}>Paste picture</Text>
+          </AnimatedPressable>
+        )}
         <AnimatedPressable
           style={styles.sheetItem}
           onPress={() => { setShowAttachSheet(false); handlePickAttachment(); }}
@@ -1648,6 +1629,7 @@ export default function ChatThreadScreen({ conversationId: openId, embedded = fa
 const createStyles = (colors) => StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.page },
   inner: { flex: 1 },
+  listArea: { flex: 1, minHeight: 0 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1751,6 +1733,8 @@ const createStyles = (colors) => StyleSheet.create({
   pastedThumbWrap: { width: 72, height: 72, borderRadius: 10, overflow: 'hidden', backgroundColor: colors.gray[100] },
   pastedThumb: { width: 72, height: 72 },
   pastedRemove: { position: 'absolute', top: 4, right: 4, width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.6)' },
+  pastedCover: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.45)' },
+  pastedPercent: { color: '#fff', fontSize: 13, fontWeight: '700' },
   pastedHint: { fontSize: 12, color: colors.gray[600] },
   msgActions: { flexDirection: 'row', alignSelf: 'center', flexShrink: 0, gap: 2, marginHorizontal: 6 },
   msgActionBtn: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.gray[100] },
@@ -2169,7 +2153,7 @@ const createStyles = (colors) => StyleSheet.create({
   },
   scrollToBottomBtn: {
     position: 'absolute',
-    bottom: 80,
+    bottom: 12,
     right: 16,
     width: 44,
     height: 44,
