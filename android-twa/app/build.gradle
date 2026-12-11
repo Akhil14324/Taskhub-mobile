@@ -53,4 +53,6 @@ android {
 
 dependencies {
     implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.7.4'
+    // Reminders at a place: Android watches the spot while the app is closed.
+    implementation 'com.google.android.gms:play-services-location:21.3.0'
 }

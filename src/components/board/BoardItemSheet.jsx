@@ -30,6 +30,7 @@ import { formatDue, formatTime, RECURRENCE_LABELS, todayYmd } from '../../utils/
 import PlacementField from '../departments/PlacementField';
 import ReviewAction from '../review/ReviewAction';
 import TaskReview from '../review/TaskReview';
+import PlaceReminder from '../todos/PlaceReminder';
 
 // Task fields that are not columns on every board. They are always in the window; the first time one is set
 // the board gets that column too (see BoardScreen `editActions`).
@@ -261,6 +262,9 @@ export default function BoardItemSheet({ item, board, people, actions, onClose, 
       </Row>
       <Row icon="git-network-outline" label="Dept." hint="Which business and department this task belongs to. Moving it keeps all its history.">
         <PlacementField todoId={item.id} />
+      </Row>
+      <Row icon="location-outline" label="Place" hint="Get a reminder when you reach a place. Only you see it.">
+        <PlaceReminder todoId={item.id} title={item.title} />
       </Row>
       <Row icon="text-outline" label="Name">
         <TextInput

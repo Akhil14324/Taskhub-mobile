@@ -43,6 +43,7 @@ import { printTodo } from '../../utils/printTodo';
 import PlacementField from '../departments/PlacementField';
 import ReviewAction from '../review/ReviewAction';
 import TaskReview from '../review/TaskReview';
+import PlaceReminder from './PlaceReminder';
 import { firstName } from '../../utils/names';
 
 const REPEATS = [
@@ -499,6 +500,10 @@ export function TodoDetailBody({ todoId, onClose, wide = true }) {
             ))}
           </View>
         )}
+      </Prop>
+
+      <Prop icon="location-outline" label="At a place">
+        <PlaceReminder todoId={todo.id} title={todo.title} />
       </Prop>
 
       <Prop hidden={!showTime} icon="time-outline" label="Time needed">
