@@ -436,7 +436,7 @@ export function ChatProvider({ children }) {
       // The person may have opened another chat while this request was in flight: drop the answer.
       if (Number(activeConversationIdRef.current) !== Number(conversationId)) return false;
       if (before) {
-        setMessages((prev) => [...normalized.reverse(), ...prev.filter((m) => m.conversationId === Number(conversationId))]);
+        setMessages((prev) => [...normalized, ...prev.filter((m) => m.conversationId === Number(conversationId))]);
       } else {
         setMessages(normalized);
       }
@@ -641,12 +641,12 @@ export function ChatProvider({ children }) {
     });
   }, []);
 
-  const uploadFile = useCallback(async (fileUri, mimeType, fileName) => {
+  const uploadFile = useCallback(async (fileUri, mimeType, fileName, onProgress) => {
     const formData = new FormData();
     const name = fileName || `upload_${Date.now()}`;
     if (Platform.OS === 'web') {
       // Browsers need a real Blob; pickers give blob:/data: URIs we can fetch.
-      const blob = await (await fetch(fileUri)).blob();
+      const blob = typeof fileUri === 'string' ? await (await fetch(fileUri)).blob() : fileUri;
       const typed = mimeType && blob.type !== mimeType ? new Blob([blob], { type: mimeType }) : blob;
       formData.append('file', typed, name);
     } else {
@@ -657,8 +657,10 @@ export function ChatProvider({ children }) {
       });
     }
     // On web the browser must set the multipart boundary itself.
-    const res = await api.post('/chat/upload', formData, Platform.OS === 'web' ? undefined : {
-      headers: { 'Content-Type': 'multipart/form-data' },
+    const res = await api.post('/chat/upload', formData, {
+      ...(Platform.OS === 'web' ? null : { headers: { 'Content-Type': 'multipart/form-data' } }),
+      timeout: 120000, // a photo on a slow phone connection takes longer than an ordinary request
+      onUploadProgress: onProgress ? (e) => { if (e.total) onProgress(Math.round((e.loaded / e.total) * 100)); } : undefined,
     });
     return res.data;
   }, []);

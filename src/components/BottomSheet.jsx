@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, useRef } from 'react';
-import { View, Modal, StyleSheet, Dimensions, Pressable, Platform, useWindowDimensions } from 'react-native';
+import { View, Modal, StyleSheet, Pressable, Platform } from 'react-native';
+import { useViewport } from '../utils/viewport';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, {
   useSharedValue,
@@ -20,7 +21,6 @@ import useIsDesktop from '../hooks/useBreakpoint';
 import useBackClose from '../hooks/useBackClose';
 import { holdKeyboardOverlay, overlayActive, expectedKeyboard } from '../utils/keyboardMode';
 
-const SCREEN_HEIGHT = Dimensions.get('window').height;
 // Open with a slightly lively spring; close with a critically damped one (nothing to overshoot while leaving).
 const CLOSE_SPRING = { ...SPRING.smooth, overshootClamping: true };
 const CLOSE_MORPH = { ...apple(0.5, 0.96), overshootClamping: true }; // leaving never undershoots the control it returns to
@@ -42,12 +42,13 @@ const CLOSE_DURATION = 300; // how long the exit spring is given before the Moda
  * - wideWidth: widest the desktop dialog may be (default 620); the quick-add box asks for more so it uses the free space.
  * - onOpened / onClosed: after the arrival spring settles / after the sheet has fully left.
  */
-export default function BottomSheet({ visible, onClose, children, maxHeight: requestedMaxHeight = SCREEN_HEIGHT * 0.6, avoidKeyboard = false, origin = null, getOrigin, onMorphStart, onOpened, onClosed, wideWidth = 620 }) {
+export default function BottomSheet({ visible, onClose, children, maxHeight: givenMaxHeight, avoidKeyboard = false, origin = null, getOrigin, onMorphStart, onOpened, onClosed, wideWidth = 620 }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const styles = useMemo(() => createStyles(colors, insets), [colors, insets]);
   const keyboardInset = useKeyboardInset();
-  const { height: windowHeight, width: windowWidth } = useWindowDimensions();
+  const { height: windowHeight, width: windowWidth } = useViewport();
+  const requestedMaxHeight = givenMaxHeight ?? windowHeight * 0.6;
   const desktop = useIsDesktop();
   const liftBy = avoidKeyboard ? keyboardInset : 0;
   // A form sheet that grows out of a control on a phone is a floating dialog resting just above the keyboard.
