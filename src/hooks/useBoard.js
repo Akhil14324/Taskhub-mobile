@@ -5,6 +5,7 @@ import { showToast } from '../utils/events';
 import { refreshBoards } from './useBoards';
 import { useAuth } from '../context/AuthContext';
 import { gateFinish } from '../utils/reviewGate';
+import { ownersOf, ownersPatch } from '../utils/owners';
 
 /**
  * One board (GET /api/boards/:id) kept live: board:changed reloads its shape, todo:changed for one of its
@@ -195,6 +196,52 @@ export default function useBoard(boardId, { monitorPersonId = null } = {}) {
     } catch (err) { fail(err); }
   }, [patchItem, putItem, fail, remember]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /**
+   * Set who owns a business task (the whole list, first = accountable). The task on screen changes at once; the
+   * list is saved behind it. Ticks that come while a save is on its way are not lost and do not race it: only the
+   * newest list is sent next, and an answer is shown only when nothing newer has been ticked since. A refusal puts
+   * back the last list the server confirmed.
+   */
+  const ownerSync = useRef({});
+  const setOwners = useCallback(async (item, owners) => {
+    const id = item.id;
+    const cur = dataRef.current?.items.find((t) => t.id === id) || item;
+    let st = ownerSync.current[id];
+    if (!st) st = ownerSync.current[id] = { sending: false, want: null, confirmed: ownersOf(cur) };
+    const before = ownersOf(cur);
+    // Business work: the first owner is the accountable one. A personal to-do: its owners are the people on it.
+    const patchFor = (list) => (cur.business_id ? ownersPatch(list) : { owners: list, members: [...(cur.members || []).filter((m) => !before.some((o) => o.id === m.id)), ...list] });
+    st.patchFor = patchFor;
+    remember(item.title, () => setOwners(item, before));
+    st.want = owners;
+    patchItem(id, patchFor(owners));
+    if (st.sending) return;
+    st.sending = true;
+    inflight.current += 1;
+    version.current += 1;
+    try {
+      while (st.want) {
+        const sent = st.want;
+        st.want = null;
+        try {
+          const res = await api.put(`/todos/${id}/owners`, { user_ids: sent.map((o) => o.id) });
+          st.confirmed = ownersOf(res.data.todo);
+          if (!st.want) putItem(res.data.todo);
+        } catch (err) {
+          st.want = null;
+          patchItem(id, st.patchFor(st.confirmed));
+          fail(err, 'Could not change the owners');
+        }
+      }
+    } finally {
+      st.sending = false;
+      inflight.current -= 1;
+      version.current += 1;
+      delete ownerSync.current[id];
+      reloadSoon(0);
+    }
+  }, [patchItem, putItem, fail, remember, reloadSoon]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const setValue = useCallback(async (item, column, value) => {
     const before = dataRef.current?.values?.[item.id]?.[column.id];
     remember(`${column.title} of ${item.title}`, () => setValue(item, column, before ?? null));
@@ -338,6 +385,7 @@ export default function useBoard(boardId, { monitorPersonId = null } = {}) {
     setDepends: saving('Saving…', setDepends),
     setWaitingOn,
     assign: saving('Saving…', assign),
+    setOwners,
     setValue: saving('Saving…', setValue),
     vote: saving('Saving…', vote),
     aiFill,

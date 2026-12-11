@@ -44,18 +44,18 @@ export default function BoardTabs({ views, activeId, icons, onSelect, onAdd, onR
             </Pressable>
           );
         })}
-        <Pressable onPress={(e) => onAdd(anchorOf(e))} accessibilityLabel="Add a view" style={({ hovered }) => ({ padding: 8, borderRadius: radius.md, backgroundColor: hovered ? colors.gray[100] : 'transparent' })}>
+        <Pressable hitSlop={4} onPress={(e) => onAdd(anchorOf(e))} accessibilityLabel="Add a view" style={({ hovered }) => ({ padding: 8, borderRadius: radius.md, backgroundColor: hovered ? colors.gray[100] : 'transparent' })}>
           <Ionicons name="add" size={18} color={colors.gray[600]} />
         </Pressable>
       </ScrollView>
       {menu?.mode === 'menu' && (
         <Popover visible anchor={menu.anchor} onClose={() => setMenu(null)} width={220}>
-          <Pressable onPress={() => setMenu({ ...menu, mode: 'rename' })} style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 8, borderRadius: radius.md, backgroundColor: hovered ? colors.gray[100] : 'transparent' })}>
+          <Pressable hitSlop={4} onPress={() => setMenu({ ...menu, mode: 'rename' })} style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 8, borderRadius: radius.md, backgroundColor: hovered ? colors.gray[100] : 'transparent' })}>
             <Ionicons name="pencil-outline" size={16} color={colors.gray[600]} />
             <Text style={{ fontSize: 14, color: colors.gray[900] }}>Rename</Text>
           </Pressable>
           {canClose(menu.view) ? (
-            <Pressable onPress={() => { const v = menu.view; setMenu(null); onClose(v); }} style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 8, borderRadius: radius.md, backgroundColor: hovered ? colors.gray[100] : 'transparent' })}>
+            <Pressable hitSlop={4} onPress={() => { const v = menu.view; setMenu(null); onClose(v); }} style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 8, borderRadius: radius.md, backgroundColor: hovered ? colors.gray[100] : 'transparent' })}>
               <Ionicons name="close-circle-outline" size={16} color={colors.red[600]} />
               <Text style={{ fontSize: 14, color: colors.red[600] }}>Close this tab</Text>
             </Pressable>
