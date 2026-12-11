@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
-import { Modal, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { Modal, Pressable, ScrollView } from 'react-native';
+import { layoutRect, useViewport } from '../../utils/viewport';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import useIsDesktop from '../../hooks/useBreakpoint';
 import useKeyboardInset, { layoutHeight } from '../../hooks/useKeyboardInset';
@@ -10,8 +11,7 @@ import { radius, spacing } from '../../theme/theme';
 /** Where a pressed element is on screen, so its editor opens right there. */
 export function anchorOf(e) {
   const el = e?.currentTarget || e?.target;
-  const r = el?.getBoundingClientRect?.();
-  return r ? { x: r.left, y: r.top, width: r.width, height: r.height } : null;
+  return layoutRect(el);
 }
 
 /**
@@ -23,7 +23,7 @@ export default function Popover({ visible, anchor, onClose, width = 280, childre
   const desktop = useIsDesktop();
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const win = useWindowDimensions();
+  const win = useViewport();
   const keyboard = useKeyboardInset();
   const fullHeight = layoutHeight(win.height);
 
@@ -43,7 +43,11 @@ export default function Popover({ visible, anchor, onClose, width = 280, childre
     const below = win.height - (anchor.y + anchor.height);
     const top = below > 300 || below > anchor.y ? anchor.y + anchor.height + 6 : undefined;
     const bottom = top === undefined ? win.height - anchor.y + 6 : undefined;
-    place = { position: 'absolute', left, top, bottom, width: w, maxHeight: Math.max(220, (top !== undefined ? below : anchor.y) - 16) };
+    const room = (top !== undefined ? below : anchor.y) - 16;
+    // Too little room on both sides (a very short window): use the whole height instead of running off the screen.
+    place = room < 220
+      ? { position: 'absolute', left, top: 8, width: w, maxHeight: win.height - 16 }
+      : { position: 'absolute', left, top, bottom, width: w, maxHeight: room };
   } else {
     place = {
       position: 'absolute', left: spacing.md, right: spacing.md, bottom: (keyboard || insets.bottom) + spacing.md,
@@ -60,10 +64,8 @@ export default function Popover({ visible, anchor, onClose, width = 280, childre
           onPress={(e) => e.stopPropagation?.()}
           style={[place, { backgroundColor: colors.white, borderRadius: radius.lg, overflow: 'hidden' }]}
         >
-          {/* A list taller than the card scrolls on a phone instead of being cut off. */}
-          {desktop
-            ? <View style={{ padding: spacing.sm }}>{children}</View>
-            : <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} contentContainerStyle={{ padding: spacing.sm }} keyboardShouldPersistTaps="handled">{children}</ScrollView>}
+          {/* A list taller than the card scrolls instead of being cut off. */}
+          <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} contentContainerStyle={{ padding: spacing.sm }} keyboardShouldPersistTaps="handled">{children}</ScrollView>
         </Pressable>
       </Pressable>
     </Modal>

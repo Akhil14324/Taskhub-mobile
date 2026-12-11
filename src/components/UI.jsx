@@ -1,5 +1,6 @@
 import { memo, useMemo, useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, Modal, Pressable, ScrollView, useWindowDimensions } from 'react-native';
+import { View, Text, StyleSheet, Modal, Pressable, ScrollView } from 'react-native';
+import { useViewport } from '../utils/viewport';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
@@ -108,11 +109,11 @@ function groupItems(items) {
 }
 
 export function MoreMenu({ visible, onClose, title, items, onItemPress }) {
+  const { height: windowHeight } = useViewport();
   const desktop = useIsDesktop();
   const { colors, styles } = useThemedStyles();
   const { t } = useLang();
   const insets = useSafeAreaInsets();
-  const { height: windowHeight } = useWindowDimensions();
   const sheetTranslateY = useSharedValue(400);
   const overlayOpacity = useSharedValue(0);
   // Stays mounted while the sheet slides away: the scrim then still catches the tap that closed it (and its
