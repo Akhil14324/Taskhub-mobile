@@ -66,6 +66,7 @@ export default function CommandPalette({ visible, onClose }) {
     { id: 'template', group: 'Actions', icon: 'copy-outline', label: 'New from template', run: () => openTemplates() },
     { id: 'theme', group: 'Actions', icon: theme === 'dark' ? 'sunny-outline' : 'moon-outline', label: theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode', run: toggleTheme },
     { id: 'mywork', group: 'Go to', icon: 'briefcase-outline', label: 'My work: overdue, today and waiting on you', run: () => go('MyWork') },
+    { id: 'assistant', group: 'Go to', icon: 'sparkles-outline', label: 'AI Assistant: your overview, suggestions, reports and chat', run: () => go('Assistant') },
     { id: 'timebox', group: 'Go to', icon: 'hourglass-outline', label: 'Timebox: plan the day in half hours, send it at night', hint: hint('nav.timebox'), run: () => openTimebox() },
     { id: 'boards', group: 'Go to', icon: 'grid-outline', label: 'Boards: every board you can open', run: () => go('BoardsTab') },
     { id: 'departments', group: 'Go to', icon: 'git-branch-outline', label: 'Departments: business and department overview', run: () => go('Departments') },

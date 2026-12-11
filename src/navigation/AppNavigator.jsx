@@ -43,7 +43,6 @@ import TodosScreen from '../screens/TodosScreen';
 import OrganizationScreen from '../screens/OrganizationScreen';
 import TeamMonitorScreen from '../screens/TeamMonitorScreen';
 import AssistantScreen from '../screens/AssistantScreen';
-import useAi from '../hooks/useAi';
 import LeaderboardScreen from '../screens/LeaderboardScreen';
 import AutomationScreen from '../screens/AutomationScreen';
 import BoardScreen from '../screens/BoardScreen';
@@ -105,7 +104,7 @@ const FramedChatList = ChatListEntry;
 const FramedGroupInfo = framed(GroupInfoScreen, 1000);
 const FramedOrganization = framed(OrganizationScreen, WIDE);
 const FramedTeamMonitor = framed(TeamMonitorScreen, WIDE);
-const FramedAssistant = framed(AssistantScreen, 760);
+// The Assistant lays out its own dashboard and chat, so it takes the full width (not framed).
 const FramedLeaderboard = framed(LeaderboardScreen, 1400);
 const FramedAutomation = framed(AutomationScreen, 1500);
 const FramedMeetingNotes = framed(MeetingNotesScreen, 1500);
@@ -127,7 +126,7 @@ const PushChatThread = T(FramedChatThread);
 const PushGroupInfo = T(FramedGroupInfo);
 const PushOrganization = T(FramedOrganization);
 const PushTeamMonitor = T(FramedTeamMonitor);
-const PushAssistant = T(FramedAssistant);
+const PushAssistant = T(AssistantScreen);
 const PushLeaderboard = T(FramedLeaderboard);
 const PushAutomation = T(FramedAutomation);
 const PushBoard = T(BoardScreen);
@@ -248,7 +247,6 @@ function GlassTabBar({ state, descriptors, navigation, onMore }) {
   return (
     <View
       {...glass('capsule')}
-      dataSet={{ buddyFloor: '1' }}
       style={{ height: 66, marginHorizontal: 14, marginBottom: Math.max(insets.bottom, 10), borderRadius: 33, backgroundColor: colors.white }}
     >
       <SlideGroup style={{ flex: 1, flexDirection: 'row', padding: 5, alignItems: 'stretch' }} pillStyle={{ borderRadius: 28 }}>
@@ -354,9 +352,8 @@ function MainTabs() {
   const today = todayYmd();
   const todoBadge = todos.filter((td) => !td.is_done && td.due_date && td.due_date <= today && (!td.business_id || td.assignee_id === user?.id)).length;
 
-  const ai = useAi();
   const moreItems = [
-    ...(ai ? [{ group: 'Work', label: 'Assistant', icon: 'sparkles-outline', route: 'Assistant' }] : []),
+    { group: 'Work', label: 'AI Assistant', icon: 'sparkles-outline', route: 'Assistant' },
     { group: 'Work', label: 'My work', icon: 'briefcase-outline', route: 'MyWork' },
     { group: 'Work', label: 'Review', icon: 'checkmark-done-circle-outline', route: 'Review' },
     { group: 'Work', label: 'Departments', icon: 'git-branch-outline', route: 'Departments' },

@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react';
-import useAi from '../hooks/useAi';
 import { View, Text, StyleSheet, ScrollView } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import BrandMark from './BrandMark';
@@ -109,7 +108,6 @@ function Entry({ icon, activeIcon, label, badge, active, onPress, hint, p }) {
  * "go to" keyboard shortcuts (G then H / T / C / A / M / N / O / P) and the "?" help.
  */
 export default function AppSidebar({ routeName }) {
-  const ai = useAi();
   const colors = useColors();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const { theme, toggleTheme } = useTheme();
@@ -149,7 +147,7 @@ export default function AppSidebar({ routeName }) {
     { id: 'search', node: (
 <Entry p={p} icon="search-outline" label="Search" hint={hint('app.palette')} onPress={openPalette} />
     ) },
-    ...(ai ? [{ id: 'assistant', node: (<Entry p={p} icon="sparkles-outline" activeIcon="sparkles" label="Assistant" active={section === 'assistant'} onPress={() => go('Assistant')} />) }] : []),
+    { id: 'assistant', node: (<Entry p={p} icon="sparkles-outline" activeIcon="sparkles" label="AI Assistant" active={section === 'assistant'} onPress={() => go('Assistant')} />) },
     { id: 'addtask', node: (
 <Entry p={p} icon="add-circle-outline" label="Add task" onPress={() => openQuickAdd()} hint={hint('todo.quickAdd')} />
     ) },
@@ -206,7 +204,7 @@ export default function AppSidebar({ routeName }) {
     const rank = (id) => { const i = order.indexOf(id); return i < 0 ? 1e6 : i; };
     return [...all].sort((a, b) => rank(a.id) - rank(b.id));
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [order, section, totalUnread, dueCount, unreadCount, user, ai]);
+  }, [order, section, totalUnread, dueCount, unreadCount, user]);
   const move = (id, dir) => {
     const ids = ordered.map((e) => e.id);
     const i = ids.indexOf(id); const j = i + dir;

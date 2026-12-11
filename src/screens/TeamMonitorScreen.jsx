@@ -15,14 +15,15 @@ import { healthColor } from '../utils/timeline';
 import { glass } from '../theme/glass';
 import useIsDesktop from '../hooks/useBreakpoint';
 import AskWhy from '../components/todos/AskWhy';
-import PeriodChips, { periodParams } from '../components/todos/PeriodChips';
+import { periodParams } from '../components/todos/PeriodChips';
+import DateFilterBar, { DEFAULT_RANGE } from '../components/monitor/DateFilterBar';
+import PeriodReport from '../components/monitor/PeriodReport';
 import Modal from '../components/Modal';
 import MonitorFilter, { monitorModel, passesMonitor, activeCols } from '../components/monitor/MonitorFilter';
 import MonitorTodoSheet from '../components/todos/MonitorTodoSheet';
 import { todayYmd, addDays, toYmd, formatDue } from '../utils/dates';
 import { firstName } from '../utils/names';
 
-const RANGES = [7, 30, 90];
 /** First name, unless that is just an initial ("V Akhil"). */
 // One filter for the whole screen, the same Excel-style one a board has (Person, Business, Status, Due date, Entered
 // date, Priority). "Needs attention" judges a person, not a task, so it sits beside it as a quick switch.
@@ -48,9 +49,27 @@ export function HealthBar({ health, height = 8 }) {
   );
 }
 
-/** First and last day (YYYY-MM-DD) of the chosen period. */
+const mondayOf = (ymd) => addDays(ymd, -((new Date(`${ymd}T00:00:00Z`).getUTCDay() + 6) % 7));
+const firstOfMonth = (ymd) => `${ymd.slice(0, 8)}01`;
+/**
+ * First and last day (YYYY-MM-DD) of the chosen period: a date filter value ({ preset } or { preset: 'custom', from,
+ * to }, the same days as the server's resolvePeriod in services/monitorReport.js), a day, or a number of days back.
+ */
 function rangeOf(value) {
   const today = todayYmd();
+  if (value && typeof value === 'object') {
+    switch (value.preset) {
+      case 'custom': return { from: value.from, to: value.to };
+      case 'today': return { from: today, to: today };
+      case 'yesterday': return { from: addDays(today, -1), to: addDays(today, -1) };
+      case 'last7': return { from: addDays(today, -6), to: today };
+      case 'this_week': return { from: mondayOf(today), to: today };
+      case 'last_week': { const m = addDays(mondayOf(today), -7); return { from: m, to: addDays(m, 6) }; }
+      case 'this_month': return { from: firstOfMonth(today), to: today };
+      case 'last_month': { const prev = addDays(firstOfMonth(today), -1); return { from: firstOfMonth(prev), to: prev }; }
+      default: return { from: addDays(today, -29), to: today }; // last30
+    }
+  }
   return typeof value === 'string' ? { from: value, to: value } : { from: addDays(today, -value), to: today };
 }
 const dayOf = (iso) => (iso ? toYmd(new Date(iso)) : null);
@@ -70,7 +89,9 @@ export default function TeamMonitorScreen() {
   const styles = useMemo(() => createStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
-  const [days, setDays] = useState(30);
+  // The date filter ({ preset } or a custom { from, to }) applies to every number and list on this screen.
+  const [days, setDays] = useState(DEFAULT_RANGE);
+  const [resolved, setResolved] = useState(null); // the days the server resolved for the period report
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [denied, setDenied] = useState(false); // 401/403: the person may not see this, so retrying is pointless
@@ -251,15 +272,10 @@ export default function TeamMonitorScreen() {
             <BackTitle title="Team monitor" style={styles.title} />
             <Text style={styles.subtitle}>The people below you: what is open, late, stuck, entered and done</Text>
           </View>
-          {desktop ? (
-            <View style={[styles.ranges, { paddingHorizontal: 0, paddingVertical: 0 }]}>
-              <PeriodChips value={days} ranges={[7, 30, 90]} onChange={(v) => { setDays(v); load(v); }} />
-            </View>
-          ) : (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.ranges} style={{ flexGrow: 0 }}>
-              <PeriodChips value={days} ranges={[7, 30, 90]} onChange={(v) => { setDays(v); load(v); }} />
-            </ScrollView>
-          )}
+        </View>
+
+        <View style={{ paddingHorizontal: desktop ? 0 : spacing.lg, paddingBottom: spacing.sm }}>
+          <DateFilterBar value={days} resolved={resolved} onChange={(v) => { setDays(v); setTasks(null); }} />
         </View>
 
         {!data && !error && <SkeletonList count={5} type="notification" />}
@@ -288,6 +304,12 @@ export default function TeamMonitorScreen() {
               <View style={{ marginTop: spacing.md, gap: spacing.md, paddingHorizontal: desktop ? 0 : spacing.lg }}>{attention}{workload}</View>
             </View>
           )
+        )}
+
+        {data && !error && (
+          <View style={{ marginTop: spacing.lg, paddingHorizontal: desktop ? 0 : spacing.lg }}>
+            <PeriodReport value={days} personId={people.length === 1 ? people[0].id : null} people={data.people} onResolved={setResolved} />
+          </View>
         )}
       </ScrollView>
 

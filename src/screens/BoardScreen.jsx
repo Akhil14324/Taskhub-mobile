@@ -23,7 +23,6 @@ import BoardProcess from '../components/board/BoardProcess';
 import TimeboxPanel from '../components/timebox/TimeboxPanel';
 import DayReportLauncher from '../components/timebox/DayReportLauncher';
 import Modal from '../components/Modal';
-import WorkflowsScreen from './WorkflowsScreen';
 import { todayYmd, addDays } from '../utils/dates';
 import CellEditorHost from '../components/board/CellEditorHost';
 import Popover from '../components/board/Popover';
@@ -122,7 +121,6 @@ export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, 
   const [menu, setMenu] = useState(null); // { type: 'addColumn' | 'column' | 'group' | 'rename' | 'newItem' | 'newGroup', anchor, ... }
   const [openTodoId, setOpenTodoId] = useState(null);
   const [automate, setAutomate] = useState(false);
-  const [workflows, setWorkflows] = useState(false);
   const [meetings, setMeetings] = useState(false); // the project's Google Meet meetings
   useShortcuts({ 'todo.quickAdd': () => openQuickAdd() }, !monitor);
   const [importing, setImporting] = useState(false); // true, or { text, groupId } when cells were pasted on the board
@@ -443,12 +441,6 @@ export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, 
           )}
           {!monitor && <DayReportLauncher desktop={roomy} />}
           {desktop && !monitor && (
-            <Pressable onPress={() => setWorkflows(true)} dataSet={{ tip: 'Workflows' }} accessibilityLabel="Workflows. Work that starts itself on a schedule." style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: spacing.sm, paddingVertical: 7, borderRadius: radius.md, backgroundColor: hovered ? colors.gray[100] : 'transparent' })}>
-              <Ionicons name="repeat-outline" size={16} color={colors.gray[700]} />
-              {roomy && <Text style={{ fontSize: 14, color: colors.gray[800] }}>Workflows</Text>}
-            </Pressable>
-          )}
-          {desktop && !monitor && (
             <Pressable onPress={() => setAutomate(true)} dataSet={{ tip: 'Automate' }} accessibilityLabel="Automate. Rules that act for you, like notifying someone when a task is late." style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: spacing.sm, paddingVertical: 7, borderRadius: radius.md, backgroundColor: hovered ? colors.gray[100] : 'transparent' })}>
               <Ionicons name="flash-outline" size={16} color={colors.gray[700]} />
               {roomy && <Text style={{ fontSize: 14, color: colors.gray[800] }}>Automate</Text>}
@@ -619,7 +611,6 @@ export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, 
           anchor={menu.anchor} data={data} onClose={() => setMenu(null)}
           onAutomate={() => setAutomate(true)}
           onMeetings={() => setMeetings(true)}
-          onWorkflows={() => setWorkflows(true)}
           onClassic={() => openTab('Todos', b.business_id ? { business_id: b.business_id } : undefined)}
           onImport={() => setImporting(true)}
           onExport={exportCsv}
@@ -636,7 +627,6 @@ export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, 
           {meetings && <MeetingSection key={b.id} projectId={b.id} about={b.name} canSchedule={!!data.access.add} empty="No meetings for this board yet." />}
         </ScrollView>
       </Modal>
-      <Modal open={workflows} onClose={() => setWorkflows(false)} title="Workflows" width={820}><View style={{ height: 600 }}><WorkflowsScreen embedded /></View></Modal>
       <BoardImport
         visible={!!importing} board={data} onClose={() => setImporting(false)} onDone={board.reload}
         initialText={importing?.text} initialGroupId={importing?.groupId}
