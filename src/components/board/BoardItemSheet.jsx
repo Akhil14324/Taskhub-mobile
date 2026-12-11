@@ -414,13 +414,13 @@ export default function BoardItemSheet({ item, board, people, actions, onClose, 
                 </View>
               )}
             </View>
-            {!!item.permissions?.can_decline && (
+            {!!(item.permissions?.can_decline || item.permissions?.can_hand_over) && (
               <Pressable
-                onPress={() => setDeclineOpen(true)} accessibilityLabel="Decline or hand over this task"
+                onPress={() => setDeclineOpen(true)} accessibilityLabel="Hand over this task"
                 style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 8, paddingHorizontal: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.gray[300], backgroundColor: hovered ? colors.gray[100] : 'transparent' })}
               >
-                <Ionicons name="arrow-undo-outline" size={16} color={colors.gray[800]} />
-                {desktop && <Text style={{ fontSize: 14, fontWeight: '600', color: colors.gray[800] }}>Not mine</Text>}
+                <Ionicons name="person-add-outline" size={16} color={colors.gray[800]} />
+                {desktop && <Text style={{ fontSize: 14, fontWeight: '600', color: colors.gray[800] }}>Hand over</Text>}
               </Pressable>
             )}
             {!!item.permissions?.can_delete && (
