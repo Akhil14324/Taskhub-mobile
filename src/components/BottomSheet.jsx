@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, useRef } from 'react';
-import { View, Modal, StyleSheet, Pressable, Platform, useWindowDimensions } from 'react-native';
+import { View, Modal, StyleSheet, Pressable, Platform } from 'react-native';
+import { useViewport } from '../utils/viewport';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, {
   useSharedValue,
@@ -46,7 +47,7 @@ export default function BottomSheet({ visible, onClose, children, maxHeight: giv
   const insets = useSafeAreaInsets();
   const styles = useMemo(() => createStyles(colors, insets), [colors, insets]);
   const keyboardInset = useKeyboardInset();
-  const { height: windowHeight, width: windowWidth } = useWindowDimensions();
+  const { height: windowHeight, width: windowWidth } = useViewport();
   const desktop = useIsDesktop();
   const fullHeight = layoutHeight(windowHeight);
   // Measured now, not when the app was loaded: a phone that was on its side then kept every sheet tiny afterwards.

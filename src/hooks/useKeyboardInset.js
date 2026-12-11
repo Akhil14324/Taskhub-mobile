@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Keyboard, Platform } from 'react-native';
 import { overlayKeyboardHeight, rememberKeyboard } from '../utils/keyboardMode';
+import { appZoom } from '../utils/viewport';
 
 /**
  * The height to subtract the inset from. On the web react-native's window height is the *visual* viewport, which the
- * keyboard has already shortened, so taking the inset off that counts the keyboard twice. Use this instead.
+ * keyboard has already shortened, so taking the inset off that counts the keyboard twice. Use this instead. In style
+ * pixels, like useViewport (the app's own zoom, utils/viewport).
  */
-export const layoutHeight = (fallback) => (Platform.OS === 'web' && typeof window !== 'undefined' ? window.innerHeight : fallback);
+export const layoutHeight = (fallback) => (Platform.OS === 'web' && typeof window !== 'undefined' ? window.innerHeight / appZoom() : fallback);
 
 /**
  * Height of the on-screen keyboard overlapping the bottom of the window.
@@ -26,7 +28,7 @@ export default function useKeyboardInset() {
         // In overlay mode (see utils/keyboardMode.js) the page does not shrink, so the keyboard's own rectangle is the truth.
         const gap = Math.max(window.innerHeight - vv.height - vv.offsetTop, overlayKeyboardHeight());
         if (gap > 60) rememberKeyboard(gap);
-        setInset(gap > 60 ? Math.round(gap) : 0);
+        setInset(gap > 60 ? Math.round(gap / appZoom()) : 0);
       };
       vv.addEventListener('resize', update);
       vv.addEventListener('scroll', update);

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { View, Text, TextInput, Pressable, ScrollView, Modal, ActivityIndicator, useWindowDimensions } from 'react-native';
+import { View, Text, TextInput, Pressable, ScrollView, Modal, ActivityIndicator } from 'react-native';
+import { useViewport } from '../../utils/viewport';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '../../context/ThemeContext';
@@ -29,7 +30,9 @@ import { PickerSheet } from '../todos/Pickers';
 import { formatDue, formatTime, RECURRENCE_LABELS, todayYmd } from '../../utils/dates';
 import PlacementField from '../departments/PlacementField';
 import ReviewAction from '../review/ReviewAction';
+import DescriptionInput from '../todos/DescriptionInput';
 import TaskReview from '../review/TaskReview';
+import PlaceReminder from '../todos/PlaceReminder';
 
 // Task fields that are not columns on every board. They are always in the window; the first time one is set
 // the board gets that column too (see BoardScreen `editActions`).
@@ -49,14 +52,14 @@ const COLUMN_ICONS = {
   checkbox: 'checkbox-outline', link: 'link-outline', rating: 'star-outline', progress: 'speedometer-outline',
 };
 
-function Row({ icon, label, hint, children }) {
+function Row({ icon, label, hint, top, children }) {
   const colors = useColors();
   const phone = !useIsDesktop();
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: phone ? spacing.sm : spacing.md, minHeight: phone ? 40 : 44 }}>
-      <View style={{ width: phone ? 96 : 150, flexDirection: 'row', alignItems: 'center', gap: phone ? 6 : 8 }}>
+    <View style={{ flexDirection: 'row', alignItems: top ? 'flex-start' : 'center', gap: phone ? spacing.sm : spacing.md, minHeight: phone ? 40 : 44 }}>
+      <View style={{ width: phone ? 96 : 150, flexDirection: 'row', alignItems: 'center', gap: phone ? 6 : 8, paddingTop: top ? 12 : 0 }}>
         <Ionicons name={icon} size={phone ? 15 : 17} color={colors.gray[700]} />
-        <Text numberOfLines={1} style={{ fontSize: phone ? 12.5 : 14, color: colors.gray[800], flexShrink: 1 }}>{label}</Text>
+        <Text style={{ fontSize: phone ? 12.5 : 14, color: colors.gray[800], flexShrink: 1 }}>{label}</Text>
         {!!hint && <Hint text={hint} size={14} />}
       </View>
       <View style={{ flex: 1 }}>{children}</View>
@@ -74,7 +77,7 @@ function Field({ onPress, children, tall, stretch }) {
       onPress={onPress}
       style={({ hovered }) => ({
         minHeight: tall ? 64 : phone ? 38 : 40, borderRadius: radius.sm, backgroundColor: hovered && onPress ? colors.gray[200] : colors.gray[100],
-        justifyContent: 'center', alignItems: stretch ? 'stretch' : 'center', paddingHorizontal: stretch ? 0 : phone ? spacing.sm : spacing.md, overflow: 'hidden',
+        justifyContent: 'center', alignItems: stretch ? 'stretch' : 'center', paddingVertical: stretch ? 0 : 4, paddingHorizontal: stretch ? 0 : phone ? spacing.sm : spacing.md, overflow: 'hidden',
         cursor: onPress ? 'pointer' : 'default',
       })}
     >
@@ -110,7 +113,7 @@ function SubRow({ t, depth, editing, actions, onOpen, onDeleted }) {
         />
       ) : (
         <Pressable onPress={onOpen} style={{ flex: 1, minHeight: 38, justifyContent: 'center' }}>
-          <Text numberOfLines={2} style={{ fontSize: 14, color: t.is_done ? colors.gray[400] : colors.gray[900], textDecorationLine: t.is_done ? 'line-through' : 'none' }}>{t.title}</Text>
+          <Text style={{ fontSize: 14, color: t.is_done ? colors.gray[400] : colors.gray[900], textDecorationLine: t.is_done ? 'line-through' : 'none' }}>{t.title}</Text>
         </Pressable>
       )}
       {editing && !!t.permissions?.can_delete && (
@@ -130,7 +133,7 @@ function SubRow({ t, depth, editing, actions, onOpen, onDeleted }) {
 export default function BoardItemSheet({ item, board, people, actions, onClose, onOpenCell, onOpenFull, onOpenItem, initialTab = 'details' }) {
   const colors = useColors();
   const desktop = useIsDesktop();
-  const win = useWindowDimensions();
+  const win = useViewport();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const { fetchTimeline } = useTodos();
@@ -216,9 +219,11 @@ export default function BoardItemSheet({ item, board, people, actions, onClose, 
     } finally { setUploading(false); }
   };
 
-  // A panel that slides in from the right edge, full height; a phone gets the whole screen.
+  // A panel that slides in from the right edge, full height; a phone gets the whole screen. It may grow past 1040 px
+  // when there is a lot of room (zoomed far out, or a very large monitor), so it does not shrink into a thin strip.
   // Two columns need about 880 px: on a small laptop two thirds of the window cut the tabs and squeezed the comment box.
-  const width = desktop ? Math.min(1040, Math.max(Math.round(win.width * 0.66), Math.min(880, win.width - 80))) : win.width;
+  const maxWidth = Math.max(1040, Math.min(1400, Math.round(win.width * 0.45)));
+  const width = desktop ? Math.min(maxWidth, Math.max(Math.round(win.width * 0.66), Math.min(880, win.width - 80))) : win.width;
   const height = win.height;
 
   const Left = desktop ? ScrollView : View;
@@ -265,18 +270,22 @@ export default function BoardItemSheet({ item, board, people, actions, onClose, 
           <PlacementField todoId={item.id} />
         </Row>
       )}
+      <Row icon="location-outline" label="Place" hint="Get a reminder when you reach a place. Only you see it.">
+        <PlaceReminder todoId={item.id} title={item.title} />
+      </Row>
       <Row icon="text-outline" label="Name">
-        <TextInput
-          value={name} onChangeText={setName} onBlur={saveName} onSubmitEditing={saveName} editable={canEdit}
-          style={{ minHeight: 40, borderRadius: radius.sm, backgroundColor: colors.gray[100], paddingHorizontal: spacing.md, fontSize: 14, color: colors.gray[900], outlineStyle: 'none' }}
+        <DescriptionInput
+          value={name} onChangeText={(v) => setName(v.replace(/\n/g, ' '))} onBlur={saveName} onSubmitEditing={saveName} blurOnSubmit editable={canEdit}
+          accessibilityLabel="Name" minHeight={40}
+          style={{ borderRadius: radius.sm, backgroundColor: colors.gray[100], paddingHorizontal: spacing.md, fontSize: 14, color: colors.gray[900] }}
         />
       </Row>
-      <Row icon="document-text-outline" label="Description">
-        <TextInput
-          value={desc} onChangeText={setDesc} editable={canEdit} multiline placeholder={canEdit ? 'Add a description' : 'No description'}
+      <Row icon="document-text-outline" label="Description" top>
+        <DescriptionInput
+          value={desc} onChangeText={setDesc} editable={canEdit} placeholder={canEdit ? 'Add a description' : 'No description'}
           accessibilityLabel="Task description"
           onBlur={() => { if (desc !== (item.notes || '')) actions.updateFields(item, { notes: desc }); }}
-          style={{ minHeight: 72, borderRadius: radius.sm, backgroundColor: colors.gray[100], paddingHorizontal: spacing.md, paddingVertical: 10, fontSize: 14, lineHeight: 20, color: colors.gray[900], outlineStyle: 'none', textAlignVertical: 'top' }}
+          style={{ borderRadius: radius.sm, backgroundColor: colors.gray[100], paddingHorizontal: spacing.md, fontSize: 14, color: colors.gray[900] }}
         />
       </Row>
       {fieldList.map((c) => {
@@ -286,7 +295,7 @@ export default function BoardItemSheet({ item, board, people, actions, onClose, 
         return (
           <Row key={c.id} icon={COLUMN_ICONS[c.kind] || 'ellipse-outline'} label={c.title} hint={hint}>
             <Field stretch={stretch} tall={c.kind === 'long_text'} onPress={editable ? (e) => onOpenCell(anchorOf(e), item, c) : undefined}>
-              <CellView item={item} column={c} values={board.values} people={people} />
+              <CellView item={item} column={c} values={board.values} people={people} full />
             </Field>
           </Row>
         );
@@ -297,8 +306,8 @@ export default function BoardItemSheet({ item, board, people, actions, onClose, 
           {board.backlinks[item.id].map((l) => (
             <Pressable key={`${l.id}-${l.column}`} onPress={() => onOpenFull(l.id)} style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 38, paddingHorizontal: 8, borderRadius: radius.sm, backgroundColor: hovered ? colors.gray[100] : 'transparent' })}>
               <Ionicons name="link-outline" size={15} color={colors.gray[500]} />
-              <Text numberOfLines={1} style={{ flex: 1, fontSize: 14, color: colors.gray[900], textDecorationLine: l.is_done ? 'line-through' : 'none' }}>{l.title}</Text>
-              <Text numberOfLines={1} style={{ maxWidth: '45%', fontSize: 12, color: colors.gray[500] }}>{l.board_name} · {l.column}</Text>
+              <Text style={{ flex: 1, fontSize: 14, color: colors.gray[900], textDecorationLine: l.is_done ? 'line-through' : 'none' }}>{l.title}</Text>
+              <Text style={{ maxWidth: '45%', fontSize: 12, color: colors.gray[500] }}>{l.board_name} · {l.column}</Text>
             </Pressable>
           ))}
         </View>
@@ -397,16 +406,20 @@ export default function BoardItemSheet({ item, board, people, actions, onClose, 
           style={{ width, height, backgroundColor: colors.page, borderLeftWidth: 1, borderColor: colors.gray[200], overflow: 'hidden' }}
         >
           <View style={{ flexDirection: 'row', alignItems: 'flex-start', paddingHorizontal: desktop ? spacing.xl : spacing.md, paddingTop: desktop ? spacing.lg : insets.top + spacing.sm, paddingBottom: spacing.sm, gap: desktop ? spacing.md : spacing.sm }}>
-            <View style={{ flex: 1 }}>
-              {editing && canEdit ? (
-                <TextInput
-                  value={name} onChangeText={setName} onBlur={saveName} onSubmitEditing={saveName} accessibilityLabel="Task name" autoFocus
-                  style={{ fontSize: desktop ? 24 : 18, fontWeight: '700', color: colors.gray[900], minHeight: desktop ? 44 : 38, borderRadius: radius.sm, backgroundColor: colors.gray[100], paddingHorizontal: spacing.sm, outlineStyle: 'none' }}
-                />
-              ) : (
-                <Text numberOfLines={2} style={{ fontSize: desktop ? 24 : 18, lineHeight: desktop ? undefined : 23, fontWeight: '700', color: colors.gray[900] }}>{item.title}</Text>
-              )}
-              <Text numberOfLines={1} style={{ fontSize: 12, color: colors.gray[600], marginTop: 2 }}>in <Ionicons name="arrow-forward" size={11} /> {board.board.name}</Text>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              {/* The whole name, however long: past a quarter of the window it scrolls, so the task below keeps its room. */}
+              <ScrollView style={{ flexGrow: 0, maxHeight: Math.max(64, Math.round(height * 0.25)) }} keyboardShouldPersistTaps="handled">
+                {editing && canEdit ? (
+                  <DescriptionInput
+                    value={name} onChangeText={(v) => setName(v.replace(/\n/g, ' '))} onBlur={saveName} onSubmitEditing={saveName} blurOnSubmit accessibilityLabel="Task name" autoFocus
+                    minHeight={desktop ? 44 : 38} lineHeight={desktop ? 31 : 23}
+                    style={{ fontSize: desktop ? 24 : 18, fontWeight: '700', color: colors.gray[900], borderRadius: radius.sm, backgroundColor: colors.gray[100], paddingHorizontal: spacing.sm }}
+                  />
+                ) : (
+                  <Text style={{ fontSize: desktop ? 24 : 18, lineHeight: desktop ? undefined : 23, fontWeight: '700', color: colors.gray[900] }}>{item.title}</Text>
+                )}
+              </ScrollView>
+              <Text style={{ fontSize: 12, color: colors.gray[600], marginTop: 2 }}>in <Ionicons name="arrow-forward" size={11} /> {board.board.name}</Text>
               {!!prog && (
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 }}>
                   <ProgressDot pct={prog.pct} size={22} />
@@ -458,7 +471,7 @@ export default function BoardItemSheet({ item, board, people, actions, onClose, 
               <Ionicons name="close" size={22} color={colors.gray[700]} />
             </Pressable>
           </View>
-          <View style={{ flex: 1, flexDirection: desktop ? 'row' : 'column' }}>
+          <View style={{ flex: 1, minHeight: 0, flexDirection: desktop ? 'row' : 'column' }}>
             {desktop ? <>{left}{right}</> : right}
           </View>
         </Pressable>

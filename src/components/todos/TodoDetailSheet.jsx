@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import autoGrow from '../../utils/autoGrow';
+import DescriptionInput from './DescriptionInput';
 import { View, Text, TextInput, StyleSheet, ScrollView, Modal as RNModal, Pressable } from 'react-native';
 import Animated, { useSharedValue, useAnimatedStyle, withSpring, withTiming } from 'react-native-reanimated';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -34,6 +35,7 @@ import { Avatar, Chip, PRIORITY, TodoCheckbox, DueChip } from '../kit';
 import useDirectory, { filterPeople } from '../../hooks/useDirectory';
 import useIsDesktop from '../../hooks/useBreakpoint';
 import useBackClose from '../../hooks/useBackClose';
+import { useViewport } from '../../utils/viewport';
 import { RECURRENCE_LABELS, timeAgo, formatDue, formatTime } from '../../utils/dates';
 import { DURATION_PRESETS, REMINDER_CHOICES, formatDuration, cleanLabel, subtaskProgress } from '../../utils/todoMeta';
 import { STATUS } from '../../utils/timeline';
@@ -43,6 +45,7 @@ import { printTodo } from '../../utils/printTodo';
 import PlacementField from '../departments/PlacementField';
 import ReviewAction from '../review/ReviewAction';
 import TaskReview from '../review/TaskReview';
+import PlaceReminder from './PlaceReminder';
 import { firstName } from '../../utils/names';
 
 const REPEATS = [
@@ -59,9 +62,9 @@ function Prop({ icon, label, children, onPress, last, hidden }) {
   const Wrapper = onPress ? AnimatedPressable : View;
   return (
     <Wrapper onPress={onPress} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingVertical: 9, borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth, borderBottomColor: colors.gray[200] }}>
-      <View style={{ width: 88, flexDirection: 'row', alignItems: 'center', gap: 6, paddingTop: 2 }}>
+      <View style={{ width: 96, flexDirection: 'row', alignItems: 'center', gap: 6, paddingTop: 2 }}>
         <Ionicons name={icon} size={15} color={colors.gray[400]} />
-        <Text style={{ fontSize: 13, fontWeight: '500', color: colors.gray[500] }} numberOfLines={1}>{label}</Text>
+        <Text style={{ fontSize: 13, fontWeight: '500', color: colors.gray[500], flexShrink: 1 }}>{label}</Text>
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>{children}</View>
     </Wrapper>
@@ -111,15 +114,14 @@ export function TodoDetailBody({ todoId, onClose, wide = true }) {
   const [title, setTitle] = useState('');
   const [notes, setNotes] = useState('');
   const titleRef = useRef(null);
-  const notesRef = useRef(null);
   useEffect(() => {
     if (typeof document === 'undefined') return undefined;
-    const grow = () => { autoGrow(titleRef.current); autoGrow(notesRef.current); };
+    const grow = () => autoGrow(titleRef.current);
     const id = requestAnimationFrame(grow);
     const late = setTimeout(grow, 350);
     window.addEventListener('resize', grow);
     return () => { cancelAnimationFrame(id); clearTimeout(late); window.removeEventListener('resize', grow); };
-  }, [title, notes]);
+  }, [title]);
 
   const [dateOpen, setDateOpen] = useState(false);
   const [deadlineOpen, setDeadlineOpen] = useState(false);
@@ -305,18 +307,14 @@ export function TodoDetailBody({ todoId, onClose, wide = true }) {
             placeholder="Task name"
             placeholderTextColor={colors.gray[400]}
           />
-          <TextInput
+          <DescriptionInput
             value={notes}
             onChangeText={setNotes}
             onBlur={() => notes !== (todo.notes || '') && save({ notes })}
-            ref={notesRef}
             style={styles.notes}
             editable={editable}
             placeholder={editable ? 'Description' : ''}
             placeholderTextColor={colors.gray[400]}
-            multiline
-            numberOfLines={1}
-            scrollEnabled={false}
           />
         </View>
       </View>
@@ -501,6 +499,10 @@ export function TodoDetailBody({ todoId, onClose, wide = true }) {
         )}
       </Prop>
 
+      <Prop icon="location-outline" label="At a place">
+        <PlaceReminder todoId={todo.id} title={todo.title} />
+      </Prop>
+
       <Prop hidden={!showTime} icon="time-outline" label="Time needed">
         <View style={styles.chipRow}>
           {DURATION_PRESETS.map((m) => (
@@ -563,7 +565,7 @@ export function TodoDetailBody({ todoId, onClose, wide = true }) {
             <View key={m.id} style={styles.person}>
               <Avatar name={m.name} uri={m.profile_picture} size={26} />
               <View style={{ flex: 1 }}>
-                <Text style={styles.personName} numberOfLines={1}>{m.id === user?.id ? `${m.name} (you)` : m.name}</Text>
+                <Text style={styles.personName}>{m.id === user?.id ? `${m.name} (you)` : m.name}</Text>
                 <Text style={styles.personMeta}>@{m.username}{m.id === todo.created_by ? ' · made it' : ''}{m.id === todo.assignee_id && m.id !== todo.created_by ? ' · assigned' : ''}</Text>
               </View>
               {isCreator && m.id !== todo.created_by && (
@@ -652,10 +654,10 @@ export function TodoDetailBody({ todoId, onClose, wide = true }) {
 
       {wide ? (
         <View style={styles.cols}>
-          <ScrollView style={styles.colLeft} contentContainerStyle={styles.colLeftInner} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+          <ScrollView style={styles.colLeft} contentContainerStyle={styles.colLeftInner} keyboardShouldPersistTaps="handled">
             {left}
           </ScrollView>
-          <ScrollView style={styles.colRight} contentContainerStyle={{ padding: spacing.lg }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+          <ScrollView style={styles.colRight} contentContainerStyle={{ padding: spacing.lg }} keyboardShouldPersistTaps="handled">
             {right}
           </ScrollView>
         </View>
@@ -750,6 +752,7 @@ export default function TodoDetailSheet({ todoId, onClose }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const desktop = useIsDesktop();
+  const win = useViewport();
   const { todos, dump, watched } = useTodos();
   const exists = todos.some((t) => t.id === todoId) || (dump || []).some((t) => t.id === todoId) || (watched || []).some((t) => t.id === todoId);
   const open = !!todoId && exists;
@@ -801,7 +804,8 @@ export default function TodoDetailSheet({ todoId, onClose }) {
           {...glass('sheet')}
           style={[
             desktop
-              ? { width: '100%', maxWidth: 1000, height: '90%', maxHeight: 780, borderRadius: 24 }
+              // 1000 x 780 on ordinary screens; more when there is a lot of room (zoomed far out, a very large monitor).
+              ? { width: '100%', maxWidth: Math.max(1000, Math.min(1400, win.width * 0.45)), height: '90%', maxHeight: Math.max(780, Math.min(1200, win.height * 0.75)), borderRadius: 24 }
               : { width: '100%', height: '100%', paddingTop: insets.top + 6, paddingBottom: insets.bottom },
             { overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.gray[200] },
             frame,
@@ -838,7 +842,7 @@ const createStyles = (colors) => StyleSheet.create({
   },
   titleDone: { textDecorationLine: 'line-through', color: colors.gray[400] },
   notes: {
-    fontSize: fontSize.base, color: colors.gray[700], paddingVertical: 4, paddingHorizontal: 0, minHeight: 28, outlineStyle: 'none', lineHeight: 21,
+    fontSize: fontSize.base, color: colors.gray[700], paddingHorizontal: 0,
   },
   progressWrap: { marginTop: spacing.md, gap: 4 },
   progressTrack: { height: 6, borderRadius: 3, backgroundColor: colors.gray[200], overflow: 'hidden' },
