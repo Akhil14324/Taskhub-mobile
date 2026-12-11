@@ -1,13 +1,26 @@
 # TaskHub Android app (APK)
 
-A thin Android wrapper (Trusted Web Activity) around the TaskHub website. It has no screens of its own: a website
-deploy updates the app. A new APK is needed only when something in this folder changes. Android only.
+A thin Android wrapper (Trusted Web Activity) around the TaskHub website. Its only screen of its own is the question
+for a reminder at a place: a website deploy updates the app. A new APK is needed only when something in this folder changes. Android only.
+
+## Reminders at a place
+
+The one thing the website cannot do while closed. In a task, "Remind me at a place" hands the spot to the app
+(`taskhub://place`, `PlaceActivity`), which asks first, then asks for location "all the time" and registers a
+geofence. `ArrivalReceiver` rings once (alarm sound, red) and forgets the place; `BootReceiver` restores places
+after a restart. Finishing or deleting the task does not remove the place from the phone: use "Remove" in the task.
 
 ## Get an APK
 
 GitHub > **Actions** > **Android APK** > **Run workflow**. When it finishes, download **TaskHub-apk** from the run
 page, unzip it and open the `.apk` on the phone (allow "install unknown apps" for the app you open it with).
 The "Run workflow" button appears once the workflow file is on `main`.
+
+## For the Play Store
+
+Every run also makes **TaskHub-aab** (an .aab file, signed like the release APK when the secrets exist). The Play Store takes
+this file, not the APK. A debug .aab cannot be uploaded; use the release one. The version number is the run number, so each
+new build is accepted as an update.
 
 ## Debug and release builds
 

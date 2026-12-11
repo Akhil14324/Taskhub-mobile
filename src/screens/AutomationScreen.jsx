@@ -155,6 +155,7 @@ export default function AutomationScreen({ embedded = false }) {
   const [data, setData] = useState(null);
   const [runs, setRuns] = useState(null);
   const [error, setError] = useState(null);
+  const [denied, setDenied] = useState(false); // 401/403: the person may not see this, so retrying is pointless
   const [refreshing, setRefreshing] = useState(false);
   const [profileSheet, setProfileSheet] = useState(null); // { profile } | {}
   const [taskSheet, setTaskSheet] = useState(null);
@@ -169,7 +170,7 @@ export default function AutomationScreen({ embedded = false }) {
       setData(res.data);
       setError(null);
     } catch (err) {
-      setError(err.response?.data?.error || 'Could not load automations');
+      setError(err.response?.data?.error || 'Could not load automations'); setDenied([401, 403].includes(err.response?.status));
     }
   }, []);
   const loadRuns = useCallback(async () => {
@@ -332,7 +333,7 @@ export default function AutomationScreen({ embedded = false }) {
         </ScrollView>
 
         {!data && !error && <SkeletonList count={3} type="notification" />}
-        {!!error && <EmptyHero icon="alert-circle" title="Could not load" message={error} />}
+        {!!error && <EmptyHero icon="alert-circle" title={denied ? "Not available" : "Could not load"} message={error} onRetry={denied ? undefined : () => { load(); loadRuns(); }} />}
 
         {data && tab === 'profiles' && (
           <>

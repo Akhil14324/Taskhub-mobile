@@ -73,6 +73,7 @@ export default function TeamMonitorScreen() {
   const [days, setDays] = useState(30);
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
+  const [denied, setDenied] = useState(false); // 401/403: the person may not see this, so retrying is pointless
   const [refreshing, setRefreshing] = useState(false);
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState({ cols: {} });
@@ -90,7 +91,7 @@ export default function TeamMonitorScreen() {
       setTasks(null);
       setError(null);
     } catch (err) {
-      setError(err.response?.data?.error || 'Could not load the team');
+      setError(err.response?.data?.error || 'Could not load the team'); setDenied([401, 403].includes(err.response?.status));
     }
   }, [days]);
   useFocusEffect(useCallback(() => { load(days); }, [load, days]));
@@ -262,7 +263,7 @@ export default function TeamMonitorScreen() {
         </View>
 
         {!data && !error && <SkeletonList count={5} type="notification" />}
-        {!!error && <EmptyHero icon="lock-closed" title="Not available" message={error} />}
+        {!!error && <EmptyHero icon="lock-closed" title={denied ? "Not available" : "Could not load"} message={error} onRetry={denied ? undefined : () => load(days)} />}
 
         {team && (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, paddingHorizontal: desktop ? 0 : spacing.lg, marginTop: desktop ? spacing.sm : 0 }}>
@@ -281,10 +282,10 @@ export default function TeamMonitorScreen() {
               <View style={{ width: 380, gap: spacing.md }}>{attention}{workload}</View>
             </View>
           ) : (
-            <View style={{ marginTop: spacing.md }}>
-              <View style={{ gap: spacing.md, paddingHorizontal: desktop ? 0 : spacing.lg }}>{attention}</View>
+            // In one column the people come first: tapping one is what a manager opens this screen to do.
+            <View>
               {list}
-              <View style={{ marginTop: spacing.md, paddingHorizontal: desktop ? 0 : spacing.lg }}>{workload}</View>
+              <View style={{ marginTop: spacing.md, gap: spacing.md, paddingHorizontal: desktop ? 0 : spacing.lg }}>{attention}{workload}</View>
             </View>
           )
         )}
@@ -322,9 +323,9 @@ function Kpi({ label, value, alert, onPress, small }) {
   const colors = useColors();
   const Box = onPress ? AnimatedPressable : View;
   return (
-    <Box onPress={onPress} accessibilityLabel={onPress ? `${label}: show the tasks` : undefined} style={{ flexGrow: 1, flexBasis: small ? '30%' : 140, minWidth: small ? 90 : 130, borderRadius: radius.lg, backgroundColor: colors.white, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.gray[200], padding: small ? 10 : spacing.md, gap: 2 }}>
+    <Box onPress={onPress} accessibilityLabel={onPress ? `${label}: show the tasks` : undefined} style={{ flexGrow: 1, flexBasis: small ? '30%' : 140, minWidth: small ? 90 : 130, borderRadius: radius.lg, backgroundColor: colors.white, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.gray[200], padding: small ? 6 : spacing.md, paddingHorizontal: small ? 10 : spacing.md, gap: small ? 0 : 2 }}>
       <Text numberOfLines={1} style={{ fontSize: small ? 11 : fontSize.xs, color: colors.gray[600] }}>{label}</Text>
-      <Text style={{ fontSize: small ? 22 : 28, fontWeight: '700', color: alert ? colors.brand[700] : colors.gray[900] }}>{value}</Text>
+      <Text style={{ fontSize: small ? 17 : 28, fontWeight: '700', color: alert ? colors.brand[700] : colors.gray[900] }}>{value}</Text>
     </Box>
   );
 }

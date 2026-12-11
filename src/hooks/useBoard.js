@@ -5,6 +5,7 @@ import { showToast } from '../utils/events';
 import { refreshBoards } from './useBoards';
 import { useAuth } from '../context/AuthContext';
 import { gateFinish } from '../utils/reviewGate';
+import { ownersOf, ownersPatch } from '../utils/owners';
 
 /**
  * One board (GET /api/boards/:id) kept live: board:changed reloads its shape, todo:changed for one of its
@@ -45,7 +46,16 @@ export default function useBoard(boardId, { monitorPersonId = null } = {}) {
       setData(res.data);
       setError(null);
     } catch (err) {
-      setError(err.response?.status === 404 ? 'This board is not there, or it is not shared with you.' : 'Could not load this board.');
+      const status = err.response?.status;
+      // The first load of a board is asked again (twice, a moment apart) when the server or the connection
+      // stumbles, so a click on a board does not end on an error the person has to work around.
+      const tries = opts?.tries || 0;
+      if (!dataRef.current && status !== 404 && status !== 403 && status !== 401 && tries < 2) {
+        clearTimeout(reloadTimer.current);
+        reloadTimer.current = setTimeout(() => loadRef.current?.({ tries: tries + 1 }), 900 * (tries + 1));
+        return;
+      }
+      setError(status === 404 || status === 403 ? 'This board is not there, or it is not shared with you.' : 'Could not load this board.');
     }
   }, [boardId, monitorPersonId]);
   loadRef.current = load;
@@ -57,6 +67,7 @@ export default function useBoard(boardId, { monitorPersonId = null } = {}) {
 
   useEffect(() => {
     setData(null);
+    setError(null);
     load();
     return () => clearTimeout(reloadTimer.current);
   }, [load]);
@@ -184,6 +195,52 @@ export default function useBoard(boardId, { monitorPersonId = null } = {}) {
       }
     } catch (err) { fail(err); }
   }, [patchItem, putItem, fail, remember]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /**
+   * Set who owns a business task (the whole list, first = accountable). The task on screen changes at once; the
+   * list is saved behind it. Ticks that come while a save is on its way are not lost and do not race it: only the
+   * newest list is sent next, and an answer is shown only when nothing newer has been ticked since. A refusal puts
+   * back the last list the server confirmed.
+   */
+  const ownerSync = useRef({});
+  const setOwners = useCallback(async (item, owners) => {
+    const id = item.id;
+    const cur = dataRef.current?.items.find((t) => t.id === id) || item;
+    let st = ownerSync.current[id];
+    if (!st) st = ownerSync.current[id] = { sending: false, want: null, confirmed: ownersOf(cur) };
+    const before = ownersOf(cur);
+    // Business work: the first owner is the accountable one. A personal to-do: its owners are the people on it.
+    const patchFor = (list) => (cur.business_id ? ownersPatch(list) : { owners: list, members: [...(cur.members || []).filter((m) => !before.some((o) => o.id === m.id)), ...list] });
+    st.patchFor = patchFor;
+    remember(item.title, () => setOwners(item, before));
+    st.want = owners;
+    patchItem(id, patchFor(owners));
+    if (st.sending) return;
+    st.sending = true;
+    inflight.current += 1;
+    version.current += 1;
+    try {
+      while (st.want) {
+        const sent = st.want;
+        st.want = null;
+        try {
+          const res = await api.put(`/todos/${id}/owners`, { user_ids: sent.map((o) => o.id) });
+          st.confirmed = ownersOf(res.data.todo);
+          if (!st.want) putItem(res.data.todo);
+        } catch (err) {
+          st.want = null;
+          patchItem(id, st.patchFor(st.confirmed));
+          fail(err, 'Could not change the owners');
+        }
+      }
+    } finally {
+      st.sending = false;
+      inflight.current -= 1;
+      version.current += 1;
+      delete ownerSync.current[id];
+      reloadSoon(0);
+    }
+  }, [patchItem, putItem, fail, remember, reloadSoon]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const setValue = useCallback(async (item, column, value) => {
     const before = dataRef.current?.values?.[item.id]?.[column.id];
@@ -328,6 +385,7 @@ export default function useBoard(boardId, { monitorPersonId = null } = {}) {
     setDepends: saving('Saving…', setDepends),
     setWaitingOn,
     assign: saving('Saving…', assign),
+    setOwners,
     setValue: saving('Saving…', setValue),
     vote: saving('Saving…', vote),
     aiFill,
@@ -335,6 +393,15 @@ export default function useBoard(boardId, { monitorPersonId = null } = {}) {
     rename: (name) => shape('patch', '', { name }, { refreshList: true, label: 'Renaming…' }),
     updateBoard: (patch) => shape('patch', '', patch, { refreshList: true }),
     addColumn: (spec) => {
+      // Idempotent on this side too: the same column already waiting to save is not sent twice, and when
+      // the server answers with a column the board already has (`existing`), the placeholder just goes away.
+      const norm = (s) => String(s || '').trim().toLowerCase();
+      const sameAs = (c) => (spec.system_key
+        ? c.system_key === spec.system_key
+        : !c.system_key && c.kind === (spec.kind || 'text') && norm(c.title) === norm(spec.title || 'New column')
+          && (c.group_id || null) === (spec.group_id || null));
+      const already = (dataRef.current?.columns || []).find((c) => sameAs(c) && (c.pending || spec.system_key));
+      if (already) return Promise.resolve({ column: already, existing: true });
       const tempId = -Date.now();
       return instant(
         'Creating column…',
@@ -344,7 +411,15 @@ export default function useBoard(boardId, { monitorPersonId = null } = {}) {
           sort_order: (d.columns[d.columns.length - 1]?.sort_order || 0) + 1,
         }] }),
         () => api.post(`/boards/${boardId}/columns`, spec),
-        (d, body) => ({ ...d, columns: d.columns.map((c) => (c.id === tempId ? body.column : c)) }),
+        (d, body) => {
+          const have = d.columns.some((c) => c.id === body.column.id);
+          return {
+            ...d,
+            columns: have
+              ? d.columns.filter((c) => c.id !== tempId)
+              : d.columns.map((c) => (c.id === tempId ? body.column : c)),
+          };
+        },
       );
     },
     updateColumn: (col, patch) => instant(
@@ -356,11 +431,6 @@ export default function useBoard(boardId, { monitorPersonId = null } = {}) {
       'Deleting column…',
       (d) => ({ ...d, columns: d.columns.filter((c) => c.id !== col.id) }),
       () => api.delete(`/boards/${boardId}/columns/${col.id}`),
-    ),
-    orderColumns: (ids) => instant(
-      'Moving column…',
-      (d) => ({ ...d, columns: byOrder(d.columns, ids) }),
-      () => api.put(`/boards/${boardId}/columns/order`, { ids }),
     ),
     addLabel: (col, label) => shape('post', `/columns/${col.id}/labels`, label),
     updateLabel: (col, label, patch) => shape('patch', `/columns/${col.id}/labels/${label.id}`, patch),

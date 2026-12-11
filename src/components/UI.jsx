@@ -1,5 +1,6 @@
 import { memo, useMemo, useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, Modal, Pressable, ScrollView } from 'react-native';
+import { useViewport } from '../utils/viewport';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
@@ -108,6 +109,7 @@ function groupItems(items) {
 }
 
 export function MoreMenu({ visible, onClose, title, items, onItemPress }) {
+  const { height: windowHeight } = useViewport();
   const desktop = useIsDesktop();
   const { colors, styles } = useThemedStyles();
   const { t } = useLang();
@@ -154,7 +156,7 @@ export function MoreMenu({ visible, onClose, title, items, onItemPress }) {
               <Ionicons name="close-outline" size={22} color={colors.gray[400]} />
             </AnimatedPressable>
           </View>
-          <ScrollView style={{ maxHeight: 560 }} contentContainerStyle={styles.sheetItems} showsVerticalScrollIndicator={false}>
+          <ScrollView style={{ maxHeight: Math.min(560, windowHeight - insets.top - insets.bottom - 130) }} contentContainerStyle={styles.sheetItems} showsVerticalScrollIndicator={false}>
             {groupItems(items).map((g, gi) => (
               <View key={gi} style={{ marginBottom: spacing.md }}>
                 {!!g.title && <Text style={styles.groupTitle}>{g.title}</Text>}

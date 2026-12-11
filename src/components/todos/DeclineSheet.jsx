@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { View, Text, TextInput } from 'react-native';
+import { View, Text, TextInput, ScrollView } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useColors } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
@@ -19,10 +19,10 @@ const short = (name) => { const w = String(name || '').trim().split(/\s+/); retu
 const REASONS = ['Not my area', 'I have too much on', 'Someone else is better placed'];
 
 /**
- * "This was not on my plate." For a task someone else gave me (`todo.permissions.can_decline`): Decline sends it back
- * to the person who gave it to me and says why; Hand over gives it to someone else instead. Either way it stops being
- * mine, the person who gave it to me is told and the activity keeps the reason (POST /todos/:id/decline).
- * `onDone(result)` runs after it worked, so the screen behind can drop the task from my lists.
+ * Hand a to-do to someone else, or (for one somebody gave me, `permissions.can_decline`) decline it. Hand over assigns
+ * it to the chosen person as if I had given it to them: a personal one moves off my lists and I follow it under
+ * "Assigned by me" (`permissions.can_hand_over` also covers my own personal to-dos). Decline sends it back with a
+ * reason. Both are POST /todos/:id/decline. `onDone(result)` runs after it worked, so the screen behind can refresh.
  */
 export default function DeclineSheet({ visible, todo, onClose, onDone }) {
   const colors = useColors();
@@ -30,14 +30,15 @@ export default function DeclineSheet({ visible, todo, onClose, onDone }) {
   const { fetchAssignees } = useTodos();
   const { people } = useDirectory();
   const load = useLoad(visible);
-  const [mode, setMode] = useState('decline'); // decline | handover
+  const canDecline = !!todo?.permissions?.can_decline; // false for a to-do I made myself: there is nobody to send it back to
+  const [mode, setMode] = useState('handover'); // handover | decline
   const [reason, setReason] = useState('');
   const [query, setQuery] = useState('');
   const [target, setTarget] = useState(null);
   const [bizPeople, setBizPeople] = useState([]);
   const giver = short(todo?.assigned_by_name);
 
-  useEffect(() => { if (visible) { setMode('decline'); setReason(''); setQuery(''); setTarget(null); } }, [visible]);
+  useEffect(() => { if (visible) { setMode('handover'); setReason(''); setQuery(''); setTarget(null); } }, [visible]);
   // Business work can only go to people in that business.
   useEffect(() => {
     if (!visible || !todo?.business_id) return;
@@ -45,7 +46,7 @@ export default function DeclineSheet({ visible, todo, onClose, onDone }) {
   }, [visible, todo?.business_id, fetchAssignees]);
 
   const pool = (todo?.business_id ? bizPeople : people).filter((p) => p.id !== user?.id);
-  const list = filterPeople(pool, query.trim(), { limit: 8 });
+  const list = filterPeople(pool, query.trim(), { limit: 5 });
   const needReason = mode === 'decline';
   const ready = mode === 'decline' ? !!reason.trim() : !!target;
 
@@ -76,21 +77,24 @@ export default function DeclineSheet({ visible, todo, onClose, onDone }) {
 
   return (
     <BottomSheet visible={visible} onClose={onClose} maxHeight={640} avoidKeyboard>
-      <View style={{ paddingHorizontal: spacing.sm, gap: spacing.md }}>
+      {/* Scrolls on a short screen, so the button is never pushed out of the window. */}
+      <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ paddingHorizontal: spacing.sm, gap: spacing.md }} keyboardShouldPersistTaps="handled">
         <View>
-          <Text style={{ fontSize: fontSize.lg, fontWeight: '800', color: colors.gray[900] }}>Not on your plate?</Text>
+          <Text style={{ fontSize: fontSize.lg, fontWeight: '800', color: colors.gray[900] }}>{canDecline ? 'Hand over or decline' : 'Hand over'}</Text>
           <Text numberOfLines={2} style={{ fontSize: fontSize.sm, color: colors.gray[500], marginTop: 2 }}>{todo?.title}</Text>
         </View>
 
-        <View style={{ flexDirection: 'row', gap: 4, padding: 4, borderRadius: radius.lg, backgroundColor: colors.gray[100] }}>
-          <Seg id="decline" label="Decline" icon="arrow-undo-outline" />
-          <Seg id="handover" label="Hand over" icon="person-add-outline" />
-        </View>
+        {canDecline && (
+          <View style={{ flexDirection: 'row', gap: 4, padding: 4, borderRadius: radius.lg, backgroundColor: colors.gray[100] }}>
+            <Seg id="handover" label="Hand over" icon="person-add-outline" />
+            <Seg id="decline" label="Decline" icon="arrow-undo-outline" />
+          </View>
+        )}
 
         <Text style={{ fontSize: fontSize.sm, color: colors.gray[600] }}>
           {mode === 'decline'
             ? `It goes back to ${giver}, who gave it to you. They are told why.`
-            : `Give it to someone else. They become accountable, and ${giver} is told.`}
+            : `It is assigned to the person you pick.${todo?.business_id ? '' : ' You can follow it under "Assigned by me".'}${canDecline ? ` ${giver} is told.` : ''}`}
         </Text>
 
         {mode === 'handover' && (
@@ -134,7 +138,7 @@ export default function DeclineSheet({ visible, todo, onClose, onDone }) {
 
         <TextInput
           value={reason} onChangeText={setReason} multiline accessibilityLabel="Reason"
-          placeholder={needReason ? `Why can't you take it? ${giver} will see this` : 'A note (optional). It is not on my plate'} placeholderTextColor={colors.gray[400]}
+          placeholder={needReason ? `Why can't you take it? ${giver} will see this` : 'A note (optional)'} placeholderTextColor={colors.gray[400]}
           style={{ minHeight: 70, maxHeight: 130, backgroundColor: colors.gray[100], borderRadius: radius.lg, paddingHorizontal: spacing.md, paddingVertical: 10, fontSize: fontSize.base, color: colors.gray[900], outlineStyle: 'none' }}
         />
 
@@ -146,7 +150,7 @@ export default function DeclineSheet({ visible, todo, onClose, onDone }) {
             {mode === 'decline' ? 'Decline task' : target ? `Hand over to ${short(target.name)}` : 'Pick who gets it'}
           </Text>
         </AnimatedPressable>
-      </View>
+      </ScrollView>
     </BottomSheet>
   );
 }

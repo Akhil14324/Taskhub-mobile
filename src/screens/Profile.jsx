@@ -607,6 +607,7 @@ const createStyles = (colors) => StyleSheet.create({
   },
   headerRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap', // on a phone the Edit button drops under the name instead of squeezing it to three lines
     alignItems: 'center',
     gap: spacing.md,
   },
@@ -623,6 +624,7 @@ const createStyles = (colors) => StyleSheet.create({
   },
   headerInfo: {
     flex: 1,
+    minWidth: 150,
   },
   userName: {
     fontSize: fontSize.xl,

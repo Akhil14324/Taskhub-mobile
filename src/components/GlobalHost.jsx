@@ -18,6 +18,7 @@ import { configureFeedback } from '../utils/feedback';
 import { on, openPalette, showToast } from '../utils/events';
 import { takeSharedText } from '../utils/shareTarget';
 import ReviewHost from './review/ReviewHost';
+import PlaceWatcher from './todos/PlaceWatcher';
 
 /**
  * Sheets that can be opened from anywhere (a chat message, the command palette, the phone's share
@@ -65,6 +66,7 @@ export default function GlobalHost() {
       <FocusMode />
       <AttentionAlert />
       <AutomationHost />
+      <PlaceWatcher />
       <TimeboxMorning userId={user?.id} />
       <CatBuddy />
     </>

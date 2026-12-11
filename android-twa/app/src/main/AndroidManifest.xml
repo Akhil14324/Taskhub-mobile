@@ -5,10 +5,17 @@
     <!-- So the website's push notifications can be shown as this app's (Android 13 and later ask). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Reminders at a place; asked only when somebody saves one. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
+        android:manageSpaceActivity="com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity"
         android:theme="@android:style/Theme.Translucent.NoTitleBar">
 
         <meta-data
@@ -45,11 +52,44 @@
             </intent-filter>
         </activity>
 
+        <!-- The website hands over a place to watch (taskhub://place?...). -->
+        <activity
+            android:name=".PlaceActivity"
+            android:exported="true"
+            android:excludeFromRecents="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:host="place"
+                    android:scheme="taskhub" />
+            </intent-filter>
+        </activity>
+
+        <receiver
+            android:name=".ArrivalReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".BootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
         <activity android:name="com.google.androidbrowserhelper.trusted.FocusActivity" />
 
-        <!-- "Site settings" for the website. The launcher switches this on or off at every start, and on
-             androidbrowserhelper 2.7.4 the app crashes ("keeps stopping") when it is not declared. -->
-        <activity android:name="com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity">
+        <!--
+            The launcher enables this activity (the "site settings" shortcut) every time the app starts, and crashes
+            with "ManageDataLauncherActivity does not exist" when it is not declared. It must stay here.
+        -->
+        <activity
+            android:name="com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <meta-data
                 android:name="android.support.customtabs.trusted.MANAGE_SPACE_URL"
                 android:value="@string/launch_url" />
