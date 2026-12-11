@@ -45,6 +45,7 @@ export default function LeaderboardScreen() {
   const [businessId, setBusinessId] = useState(null);
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
+  const [denied, setDenied] = useState(false); // 401/403: the person may not see this, so retrying is pointless
   const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async (p = period, b = businessId) => {
@@ -53,7 +54,7 @@ export default function LeaderboardScreen() {
       setData(res.data);
       setError(null);
     } catch (err) {
-      setError(err.response?.data?.error || 'Could not load the leaderboard');
+      setError(err.response?.data?.error || 'Could not load the leaderboard'); setDenied([401, 403].includes(err.response?.status));
     }
   }, [period, businessId]);
 
@@ -88,7 +89,7 @@ export default function LeaderboardScreen() {
         )}
 
         {!data && !error && <SkeletonList count={5} type="notification" />}
-        {!!error && <EmptyHero icon="lock-closed" title="Could not load" message={error} onRetry={() => load()} />}
+        {!!error && <EmptyHero icon="lock-closed" title={denied ? "Not available" : "Could not load"} message={error} onRetry={denied ? undefined : () => load()} />}
 
         {!!data && (
           <View {...glass('card')} style={styles.totals}>
@@ -147,7 +148,7 @@ const createStyles = (colors) => StyleSheet.create({
   subtitle: { fontSize: fontSize.sm, color: colors.gray[500], marginTop: 2 },
   chips: { paddingHorizontal: spacing.lg, gap: spacing.sm, paddingVertical: spacing.xs },
   totals: { flexDirection: 'row', justifyContent: 'space-around', marginHorizontal: spacing.lg, marginTop: spacing.md, padding: spacing.md, borderRadius: radius.xl, backgroundColor: colors.white },
-  podium: { flexDirection: 'row', gap: spacing.sm, marginHorizontal: spacing.lg, marginTop: spacing.md, alignItems: 'flex-end' },
+  podium: { flexDirection: 'row', justifyContent: 'center', gap: spacing.sm, marginHorizontal: spacing.lg, marginTop: spacing.md, alignItems: 'flex-end' },
   podiumCard: { flex: 1, maxWidth: 240, alignItems: 'center', gap: 3, paddingVertical: spacing.md, borderRadius: radius.xl, backgroundColor: colors.white },
   podiumFirst: { paddingVertical: spacing.lg },
   medal: { width: 22, height: 22, borderRadius: 11, backgroundColor: colors.brand[600], alignItems: 'center', justifyContent: 'center' },

@@ -257,7 +257,7 @@ export default function Notifications() {
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <View style={styles.headerRow}>
-        {navigation.canGoBack() && <IconButton icon="chevron-back" onPress={() => navigation.goBack()} />}
+        <IconButton icon="chevron-back" onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Main'))} />
         <View style={{ flex: 1 }}>
           <Text style={styles.header}>{t('notifications')}</Text>
           <Text style={styles.subheader}>{unreadCount > 0 ? `${unreadCount} ${t('new')}` : 'You’re all caught up'}</Text>

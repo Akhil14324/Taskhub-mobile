@@ -42,7 +42,7 @@ async function systemNotification(title, body, tag) {
     if (typeof window === 'undefined' || !('Notification' in window) || Notification.permission !== 'granted') return;
     if (document.visibilityState === 'visible') return;
     const reg = await navigator.serviceWorker?.getRegistration?.();
-    const options = { body, tag, renotify: true, requireInteraction: true, icon: '/icon-192.png', badge: '/favicon-48.png', data: { kind: tag } };
+    const options = { body, tag, renotify: true, requireInteraction: true, icon: '/icon-192.png', badge: '/badge-96.png', data: { kind: tag } };
     if (reg?.showNotification) await reg.showNotification(title, options);
     else new Notification(title, options); // eslint-disable-line no-new
   } catch { /* notifications unavailable */ }

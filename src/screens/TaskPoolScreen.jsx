@@ -44,6 +44,7 @@ export default function TaskPoolScreen() {
   const [tab, setTab] = useState('backlog');
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
+  const [denied, setDenied] = useState(false); // 401/403: the person may not see this, so retrying is pointless
   const [tree, setTree] = useState([]);
   const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState(null);
@@ -60,7 +61,7 @@ export default function TaskPoolScreen() {
       setData(res.data);
       setError(null);
     } catch (err) {
-      setError(err.response?.data?.error || 'Could not load');
+      setError(err.response?.data?.error || 'Could not load'); setDenied([401, 403].includes(err.response?.status));
     }
   }, []);
   useFocusEffect(useCallback(() => {
@@ -144,7 +145,7 @@ export default function TaskPoolScreen() {
         keyboardShouldPersistTaps="handled"
       >
         {!data && !error && <SkeletonList count={4} type="notification" />}
-        {!!error && <EmptyHero icon="lock-closed" title="Could not load" message={error} onRetry={load} />}
+        {!!error && <EmptyHero icon="lock-closed" title={denied ? "Not available" : "Could not load"} message={error} onRetry={denied ? undefined : load} />}
 
         {!!data && tab === 'backlog' && (
           <>

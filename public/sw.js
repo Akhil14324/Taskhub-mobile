@@ -69,20 +69,25 @@ const mustAlwaysShow = /Safari/.test(self.navigator.userAgent) && !/Chrome|Chrom
 // How each kind of push looks and feels. `stay`: stays on screen until dismissed. `group`: later ones for the same task
 // replace the earlier one and the title counts them. The title and text come from the server. A type that is not
 // listed gets the plain short buzz.
-// `icon`: the picture beside it (a clock, a flag, a chat bubble). `buttons`: shown only when the server sent the links
+// `banner`: the big cat picture under the text (Android and desktop; iPhone ignores it), a different mood and colour
+// per kind. `icon`: the picture beside it (a clock, a flag, a chat bubble). `buttons`: shown only when the server sent the links
 // for them (data.doneUrl, data.snoozeUrl), so an older or link-less push is just a plain notification.
 const LOOKS = {
-  todo_reminder: { vibrate: [200, 100, 200, 100, 500], stay: true, icon: '/notif-reminder.png', buttons: ['done', 'snooze'] },
-  todo_deadline: { vibrate: [500, 150, 500, 150, 500, 150, 900], stay: true, icon: '/notif-deadline.png', buttons: ['done', 'open'] },
+  todo_reminder: { vibrate: [200, 100, 200, 100, 500], stay: true, icon: '/notif-reminder.png', banner: '/banner-reminder.png', buttons: ['done', 'snooze'] },
+  todo_deadline: { vibrate: [500, 150, 500, 150, 500, 150, 900], stay: true, icon: '/notif-deadline.png', banner: '/banner-deadline.png', buttons: ['done', 'open'] },
   todo_nudge: { vibrate: [120, 60, 120, 60, 120], stay: true },
   // Quiet ones: shown, but with no sound or buzz, so the only things that ring are chats, assignments and the loud ones.
   step_reviewed: { quiet: true },
-  task_approved: { quiet: true },
-  task_rejected: { quiet: true },
+  task_approved: { quiet: true, banner: '/banner-approved.png' },
+  task_rejected: { quiet: true, banner: '/banner-rework.png' },
   automation: { quiet: true },
   todo_comment: { vibrate: [60, 40, 60], group: 'comments', icon: '/notif-comment.png', quiet: true },
   todo_reply: { vibrate: [60, 40, 60], group: 'comments', icon: '/notif-comment.png', quiet: true },
-  todo_mention: { vibrate: [60, 40, 60, 40, 60], group: 'comments', icon: '/notif-comment.png' },
+  todo_mention: { vibrate: [60, 40, 60, 40, 60], group: 'comments', icon: '/notif-comment.png', banner: '/banner-mention.png' },
+  mention: { banner: '/banner-mention.png' },
+  todo_assigned: { banner: '/banner-assigned.png' },
+  task_rework: { banner: '/banner-rework.png' },
+  task_pushed: { banner: '/banner-tomorrow.png' },
 };
 
 // Done and Snooze buttons for a notification, or undefined when there are none to show.
@@ -132,7 +137,8 @@ self.addEventListener('push', (event) => {
     await self.registration.showNotification(title, {
       body: msg.body,
       icon: look.icon || '/icon-192.png',
-      badge: '/icon-192.png',
+      badge: '/badge-96.png',
+      image: look.banner,
       tag,
       renotify: !!tag,
       data: Object.assign({}, msg.data, { groupCount: count }),
@@ -184,7 +190,7 @@ async function quickTodoAction(action, url, data) {
   await self.registration.showNotification(action === 'done' ? 'Done' : `Snoozed for ${result.minutes || 10} min`, {
     body: result.title || data.body || '',
     icon: '/icon-192.png',
-    badge: '/icon-192.png',
+    badge: '/badge-96.png',
     tag: 'quick-result',
     silent: true,
     requireInteraction: false,

@@ -11,8 +11,8 @@ import {
 } from './model';
 import { mayEdit } from './CellEditorHost';
 import { LANE_FILTERS, departmentLaneFilters, laneFilterFields, laneFilterFn, laneFilterText, loadLaneFilters, saveLaneFilters } from './laneFilters';
-import Hint from './Hint';
 import { useAuth } from '../../context/AuthContext';
+import Hint from './Hint';
 import ProgressDot from '../ProgressDot';
 import { progressMapOf } from '../../utils/progress';
 import Popover, { anchorOf } from './Popover';
@@ -26,7 +26,10 @@ import { NAME_KEY, COMMENTS_KEY, applyOrder, defaultKeys, placeKey } from '../..
 export { anchorOf };
 
 const NAME_W = 340; // default width of the name column (people can drag it)
-const NAME_W_COMPACT = 136; // the same on a phone or tablet, where the rest of the table scrolls sideways
+const NAME_W_COMPACT = 210; // the same on a phone or tablet: names must be readable, the rest scrolls sideways
+const ROW_H_COMPACT = 58; // room for three lines of a name on a phone
+// Phone widths for the other columns (drawn only; the board's saved widths are not touched).
+const compactWidth = (c) => Math.min(c.width, c.system_key === 'person' ? 72 : 116);
 const NAME_MIN = 160;
 const NAME_MIN_COMPACT = 96;
 const MIN_COL = 60;
@@ -268,7 +271,7 @@ export default function BoardTable({
   compact = false,
   board, items, people, collapsed, onToggleGroup, onOpenCell, onOpenName, onOpenItem, onToggleValue,
   onColumnMenu, onRenameColumn, onAddColumn, onGroupMenu, noGroupName, onAddItem, onAddGroup, addingGroup, focus, setFocus,
-  pinned = 0, headerHeight = 'single', itemHeight = 'normal', colorOf, editNameId, onEditNameDone, onRenameItem, onSetDone, onBulkDelete, onBulkDuplicate, onBulkCopy, onBulkMove, moveGroups, onResizeColumn, expandKey = '', order, onOrderChange,
+  pinned = 0, foldDone = false, headerHeight = 'single', itemHeight = 'normal', colorOf, editNameId, onEditNameDone, onRenameItem, onSetDone, onBulkDelete, onBulkDuplicate, onBulkCopy, onBulkMove, moveGroups, onResizeColumn, expandKey = '', order, onOrderChange,
   sortMarks, ownSortGroups, onResetGroupSort,
 }) {
   const colors = useColors();
@@ -282,9 +285,9 @@ export default function BoardTable({
   const keys = useMemo(() => applyOrder(order, defaultKeys(savedColumns)), [order, savedColumns]);
   const columns = useMemo(() => {
     const at = new Map(keys.map((k, i) => [k, i]));
-    const sized = Object.keys(liveW).length ? savedColumns.map((c) => (liveW[c.id] ? { ...c, width: liveW[c.id] } : c)) : savedColumns;
-    return [...sized].sort((a, b) => at.get(String(a.id)) - at.get(String(b.id)));
-  }, [savedColumns, liveW, keys]);
+    const sized = savedColumns.map((c) => (liveW[c.id] ? { ...c, width: liveW[c.id] } : compact ? { ...c, width: compactWidth(c) } : c));
+    return sized.sort((a, b) => at.get(String(a.id)) - at.get(String(b.id)));
+  }, [savedColumns, liveW, compact, keys]);
   useEffect(() => { // once the saved width has arrived, stop overriding it
     setLiveW((cur) => { const keys = Object.keys(cur); if (!keys.length) return cur; const n = { ...cur }; let changed = false; savedColumns.forEach((c) => { if (n[c.id] === c.width) { delete n[c.id]; changed = true; } }); return changed ? n : cur; });
   }, [savedColumns]);
@@ -300,7 +303,7 @@ export default function BoardTable({
     const saved = savedColumns.find((x) => x.id === column.id);
     if (final && canManage && onResizeColumn && saved && w !== saved.width) onResizeColumn(saved, w);
   };
-  const rowH = ITEM_HEIGHTS[itemHeight] || ROW_H;
+  const rowH = compact ? Math.max(ITEM_HEIGHTS[itemHeight] || ROW_H, ROW_H_COMPACT) : ITEM_HEIGHTS[itemHeight] || ROW_H;
   const headH = HEADER_HEIGHTS[headerHeight] || 34;
   const metrics = useMemo(() => ({ rowH, headH, pinned }), [rowH, headH, pinned]);
   // Which task has its name open for typing (a click on the name, or a task that was just made).
@@ -498,18 +501,28 @@ export default function BoardTable({
     return keep ? { ...b, all: b.top.length, filter: key, every: b.top, top: b.top.filter(keep) } : b;
   }), [groups, items, noGroupName, groupFilters, me?.id]);
 
+  // Phone: what is still to do comes first and the finished tasks wait behind one line, so the list is short.
+  const [doneShown, setDoneShown] = useState(() => new Set());
+  const listOf = (b) => {
+    if (!foldDone) return { list: b.top, hidden: 0, done: 0 };
+    const todo = b.top.filter((t) => !t.is_done);
+    const done = b.top.filter((t) => t.is_done);
+    if (!todo.length || doneShown.has(b.group.id ?? 'none')) return { list: [...todo, ...done], hidden: 0, done: todo.length ? done.length : 0 };
+    return { list: todo, hidden: done.length, done: done.length };
+  };
+
   // Rows in reading order, for arrow-key moves.
   const rows = useMemo(() => {
     const out = [];
     for (const b of blocks) {
       if (collapsed.has(b.group.id)) continue;
-      for (const t of b.top.slice(0, shown.get(b.group.id ?? 'none') || pageSize)) {
+      for (const t of listOf(b).list.slice(0, shown.get(b.group.id ?? 'none') || pageSize)) {
         out.push(t);
         if (openParents.has(t.id)) for (const c of b.children.get(t.id) || []) out.push(c);
       }
     }
     return out;
-  }, [blocks, collapsed, openParents, shown]);
+  }, [blocks, collapsed, openParents, shown, foldDone, doneShown]);
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
 
@@ -698,9 +711,11 @@ export default function BoardTable({
             {(!compact || sel.size > 0) && <Pressable onPress={() => toggleSel([t.id], !sel.has(t.id))} hitSlop={6} accessibilityLabel={sel.has(t.id) ? `Unselect ${t.title}` : `Select ${t.title}`}>
               <Ionicons name={sel.has(t.id) ? 'checkbox' : 'square-outline'} size={17} color={sel.has(t.id) ? BRAND : colors.gray[300]} />
             </Pressable>}
-            <Pressable onPress={() => toggleParent(t.id)} hitSlop={6} accessibilityLabel={open ? 'Hide subtasks' : 'Show subtasks'}>
-              <Ionicons name={open ? 'chevron-down' : 'chevron-forward'} size={14} color={hasKids ? colors.gray[600] : colors.gray[300]} />
-            </Pressable>
+            {(!compact || hasKids || open) ? (
+              <Pressable onPress={() => toggleParent(t.id)} hitSlop={6} accessibilityLabel={open ? 'Hide subtasks' : 'Show subtasks'}>
+                <Ionicons name={open ? 'chevron-down' : 'chevron-forward'} size={14} color={hasKids ? colors.gray[600] : colors.gray[300]} />
+              </Pressable>
+            ) : <View style={{ width: 4 }} />}
             {nameEdit === t.id && mayEdit(t) ? (
               <MentionAddInput
                 autoFocus selectTextOnFocus keep initialValue={t.title} accessibilityLabel={`Name of ${t.title}`}
@@ -718,7 +733,7 @@ export default function BoardTable({
                 accessibilityLabel={`Open ${t.title}`}
                 style={{ flex: 1, height: rowH, justifyContent: 'center', cursor: 'pointer' }}
               >
-                <Text numberOfLines={rowH > 40 || (compact && rowH >= ITEM_HEIGHTS.normal) ? 2 : 1} style={{ fontSize: compact ? 13 : 14, lineHeight: compact ? 17 : undefined, color: t.is_done ? colors.gray[400] : colors.gray[800], textDecorationLine: t.is_done ? 'line-through' : 'none' }}>
+                <Text numberOfLines={compact ? 3 : rowH > 40 ? 2 : 1} style={{ fontSize: compact ? 13 : 14, lineHeight: compact ? 17 : undefined, color: t.is_done ? colors.gray[400] : colors.gray[800], textDecorationLine: t.is_done ? 'line-through' : 'none' }}>
                   {t.title}
                 </Text>
               </Pressable>
@@ -738,7 +753,7 @@ export default function BoardTable({
             )}
             {hasKids && prog && (
               <View accessibilityLabel={`${prog.done} of ${prog.total} steps done`} style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-                <ProgressDot pct={prog.pct} size={18} />
+                {!compact && <ProgressDot pct={prog.pct} size={18} />}
                 <Text style={{ fontSize: 11, color: colors.gray[600] }}>{prog.done}/{prog.total}</Text>
               </View>
             )}
@@ -790,6 +805,8 @@ export default function BoardTable({
         {blocks.map((b) => {
           const isCollapsed = collapsed.has(b.group.id);
           const marks = sortMarks ? sortMarks(b.group.id) : {};
+          const { list, hidden, done } = listOf(b);
+          const gkey = b.group.id ?? 'none';
           return (
             <View key={b.group.id ?? 'none'} dataSet={{ dropGroup: typeof b.group.id === 'number' ? String(b.group.id) : 'none', colGroup: String(b.group.id ?? 'none') }} style={{ marginBottom: compact ? spacing.lg : spacing.xl, width: layoutOf(b.group.id).width }}>
               {/* Sticky: scrolling the columns sideways leaves the group name where it is. */}
@@ -797,8 +814,8 @@ export default function BoardTable({
                 <Pressable onPress={() => onToggleGroup(b.group.id)} hitSlop={6} accessibilityLabel={isCollapsed ? 'Expand group' : 'Collapse group'}>
                   <Ionicons name={isCollapsed ? 'chevron-forward' : 'chevron-down'} size={18} color={paletteHex(b.group.color)} />
                 </Pressable>
-                {b.top.length > 0 && (() => {
-                  const ids = b.top.map((t) => t.id); const all = ids.every((id) => sel.has(id));
+                {list.length > 0 && (() => {
+                  const ids = list.map((t) => t.id); const all = ids.every((id) => sel.has(id));
                   return (
                     <Pressable onPress={() => toggleSel(ids, !all)} hitSlop={6} accessibilityLabel={all ? 'Unselect the group' : 'Select the whole group'}>
                       <Ionicons name={all ? 'checkbox' : 'square-outline'} size={16} color={all ? BRAND : colors.gray[400]} />
@@ -874,13 +891,25 @@ export default function BoardTable({
                       {canManage && <Ionicons name="add" size={18} color={colors.gray[600]} />}
                     </Pressable>
                   </View>
-                  {b.top.slice(0, limitOf(b.group.id)).map((t) => renderRow(t, b, 0))}
-                  {b.top.length > limitOf(b.group.id) && (
+                  {list.slice(0, limitOf(b.group.id)).map((t) => renderRow(t, b, 0))}
+                  {list.length > limitOf(b.group.id) && (
                     <Pressable
                       onPress={() => setShown((m) => new Map(m).set(b.group.id ?? 'none', limitOf(b.group.id) + pageSize))}
                       style={({ hovered }) => ({ height: rowH, justifyContent: 'center', paddingLeft: spacing.lg + 18, borderBottomWidth: 1, borderColor: colors.gray[200], backgroundColor: hovered ? colors.gray[50] : colors.white })}
                     >
-                      <Text style={{ fontSize: 13, color: BRAND, fontWeight: '600' }}>Show {Math.min(pageSize, b.top.length - limitOf(b.group.id))} more of {b.top.length - limitOf(b.group.id)}</Text>
+                      <Text style={{ fontSize: 13, color: BRAND, fontWeight: '600' }}>Show {Math.min(pageSize, list.length - limitOf(b.group.id))} more of {list.length - limitOf(b.group.id)}</Text>
+                    </Pressable>
+                  )}
+                  {done > 0 && (
+                    <Pressable
+                      onPress={() => setDoneShown((cur) => { const n = new Set(cur); if (hidden) n.add(gkey); else n.delete(gkey); return n; })}
+                      accessibilityLabel={hidden ? `Show ${done} finished` : `Hide ${done} finished`}
+                      style={{ height: 44, borderBottomWidth: 1, borderColor: colors.gray[200], backgroundColor: colors.gray[50] }}
+                    >
+                      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: spacing.md, position: 'sticky', left: 0, alignSelf: 'flex-start' }}>
+                        <Ionicons name={hidden ? 'chevron-forward' : 'chevron-down'} size={16} color={colors.gray[600]} />
+                        <Text style={{ fontSize: 13, fontWeight: '600', color: colors.gray[700] }}>{hidden ? 'Show' : 'Hide'} {done} finished</Text>
+                      </View>
                     </Pressable>
                   )}
                   {canAdd && <AddItemRow color={b.group.color} word={word} width={nameW + UPD} onAdd={(title) => onAddItem(title, b.group.id, laneFilterFields(b.filter))} />}
