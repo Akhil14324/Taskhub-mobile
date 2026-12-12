@@ -234,6 +234,7 @@ export function formatNumber(n, settings = {}) {
   const decimals = Number.isInteger(settings.decimals) ? settings.decimals : (Number.isInteger(n) ? 0 : 2);
   const text = Number(n).toLocaleString('en-IN', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
   if (!settings.unit) return text;
+  if (settings.unit === '%') return `${text}%`;
   return settings.unit_side === 'right' || /^[a-z%]/i.test(settings.unit) ? `${text} ${settings.unit}` : `${settings.unit}${text}`;
 }
 
