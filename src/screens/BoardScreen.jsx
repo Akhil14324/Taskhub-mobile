@@ -197,7 +197,7 @@ export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, 
   const view = views.find((v) => v.id === viewId) || views.find((v) => !v.synthetic) || views[0] || { id: 0, kind: 'table', name: 'Main table', settings: {}, synthetic: true }; // a person's board has no Timebox tab, so before it loads there may be none
   const word = itemWordOf(data);
   // Loaded with the board so the Department cells know who manages which department.
-  useStructure(!!data?.columns.some((c) => c.system_key === 'department'));
+  const { structure } = useStructure(!!data?.columns.some((c) => c.system_key === 'department'));
   const canSaveView = !!view.id && !!(view.owner_id || data?.access?.manage);
   // Where this person put each column on this tab: theirs alone, kept with their account.
   const tableKeyOf = (viewKey) => `${monitor ? `monitor:${monitor.personId}` : `board:${boardId}`}:view:${viewKey}`;
@@ -268,6 +268,14 @@ export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, 
       files: (t, c) => (data?.values?.[t.id]?.[c.id] || []).filter((id) => data?.attachments?.[id]).length,
     };
   }, [data, people, user, today]);
+  // The group filters read cells the same way, plus what their value lists need.
+  const filterCtx = useMemo(() => {
+    const businesses = new Set((data?.items || []).map((t) => t.business_id).filter(Boolean));
+    if (data?.board?.business_id) businesses.add(data.board.business_id);
+    const departments = (structure?.businesses || []).filter((b) => businesses.has(b.id))
+      .flatMap((b) => b.departments.map((d) => ({ id: d.id, name: businesses.size > 1 ? `${d.name} (${b.name})` : d.name })));
+    return { ...sortCtx, people, departments, linked: data?.linked, items: data?.items || [] };
+  }, [sortCtx, data, people, structure]);
   // The board's sort is this person's own; until they pick one, whatever was saved with the view stands.
   const sorting = useMemo(() => ({
     board: sortPrefs.prefs.board ?? legacyConditions(vs.sort, data?.columns || [], data?.items || [], sortCtx),
@@ -612,6 +620,7 @@ export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, 
           <BoardTable
             compact={!desktop} foldDone={!desktop && !search && !filters.done} expandKey={filters.done || filters.assign ? JSON.stringify([filters.done || null, filters.assign || null]) : ''}
             board={shown.data} items={tableItems} people={people} collapsed={collapsed} onToggleGroup={toggleGroup}
+            filterScope={monitor ? `monitor:${monitor.personId}` : `board:${data.board.id}`} filterColumns={data.columns} filterCtx={filterCtx} groupBy={vs.group_by}
             onOpenCell={openCell} onOpenName={openName} onOpenItem={openItem} onToggleValue={toggleValue}
             onColumnMenu={(anchor, column, visible, gid, sortFirst) => setMenu({ type: 'column', anchor, column, visible, gid, sortFirst })}
             sortMarks={sortMarks} ownSortGroups={ownSortGroups} onResetGroupSort={(gid) => sortPrefs.setGroup(groupKey(gid), undefined)}

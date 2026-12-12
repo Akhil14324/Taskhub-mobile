@@ -10,6 +10,13 @@ The one thing the website cannot do while closed. In a task, "Remind me at a pla
 geofence. `ArrivalReceiver` rings once (alarm sound, red) and forgets the place; `BootReceiver` restores places
 after a restart. Finishing or deleting the task does not remove the place from the phone: use "Remove" in the task.
 
+## Deadline alarm
+
+On the morning of a task's deadline, the phone of the person who has to do it rings with the alarm sound
+(`AlarmDelegationService`), until the phone is touched, for 45 seconds at most. It needs notifications allowed for the
+app, Android 8 or later, and the release build (the website's pushes reach the app only when `assetlinks.json` matches).
+It does not ring while TaskHub is open on screen; the in-app banner shows instead.
+
 ## Get an APK
 
 GitHub > **Actions** > **Android APK** > **Run workflow**. When it finishes, download **TaskHub-apk** from the run

@@ -1,8 +1,8 @@
 import { finishedDay } from './model';
 import { todayYmd, addDays } from '../../utils/dates';
 
-// Per-group filters, shared by Kanban columns and main-table groups: each one keeps its own filter, so narrowing one
-// never changes the others. They are kept on this device, per board.
+// The quick filter of one Kanban column: each keeps its own, so narrowing one never changes the others. Kept on this
+// device, per board. (The table's groups have a full filter builder instead: groupFilter.js.)
 export const LANE_FILTERS = [
   ['all', 'All tasks'],
   ['mine', 'Mine'],
@@ -23,12 +23,6 @@ export function departmentLaneFilters(tasks) {
   if (!found.size) return [];
   const list = [...found].sort((a, b) => a[1].localeCompare(b[1])).map(([id, name]) => [`dept:${id}|${name}`, name]);
   return tasks.some((t) => !t.department_id) ? [...list, ['dept:none|Unclassified', 'Unclassified']] : list;
-}
-
-/** What a task added under this filter starts with: the department it is narrowed to, if any. */
-export function laneFilterFields(key) {
-  const found = /^dept:(\d+)\|(.*)$/.exec(String(key || ''));
-  return found ? { department_id: Number(found[1]), department_name: found[2] } : undefined;
 }
 
 /** The test a filter key stands for (null = show everything). */
