@@ -10,6 +10,7 @@ import { spacing, radius, BRAND } from '../theme/theme';
 import { glass } from '../theme/glass';
 import useIsDesktop from '../hooks/useBreakpoint';
 import useBoard from '../hooks/useBoard';
+import useStatusOnDay from '../hooks/useStatusOnDay';
 import useBoards from '../hooks/useBoards';
 import BoardsSidebar from '../components/board/BoardsSidebar';
 import { getNoGroupName, setNoGroupName } from '../utils/noGroupName';
@@ -41,7 +42,8 @@ import BoardAutomate from '../components/board/BoardAutomate';
 import MeetingSection from '../components/googleMeet/MeetingSection';
 import BoardImport from '../components/board/BoardImport';
 import useStructure from '../components/departments/useStructure';
-import { cellText, itemWordOf, statusLabelOf, valueKeysOf, filterOptions, passesColumnFilters, cellValue, finishedRange, finishedDay, ownerIdsOf } from '../components/board/model';
+import { cellText, itemWordOf, statusLabelOf, valueKeysOf, filterOptions, passesColumnFilters, cellValue, finishedRange, finishedDay, ownerIdsOf, atEndOfDay } from '../components/board/model';
+import ReviewDayBar from '../components/board/ReviewDayBar';
 import { ruleMatches } from '../components/board/BoardToolbar';
 import { formatDue } from '../utils/dates';
 import BoardTabs from '../components/board/BoardTabs';
@@ -114,8 +116,13 @@ export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, 
   // `monitor` = { personId, name }: a manager looking at one person's whole list. Read-only: no adding, importing,
   // automating or deleting; a click on a task opens the manager's window (comment, change dates / reminder / priority).
   const board = useBoard(boardId, { monitorPersonId: monitor?.personId || null });
-  const { data } = board;
+  const { data: live } = board;
   const { user } = useAuth();
+  // The morning review: the board as it stood at the end of a past day (not saved with the view).
+  const [reviewDay, setReviewDay] = useState(null);
+  const review = useStatusOnDay(boardId, reviewDay, monitor?.personId || null);
+  const data = useMemo(() => (reviewDay ? atEndOfDay(live, review.statuses) : live), [live, reviewDay, review.statuses]);
+  const reviewing = !!reviewDay && !!review.statuses;
 
   const [viewId, setViewId] = useState(ask?.view === 'timebox' ? '__timebox' : null);
   // Asked to show the Timebox tab (a notification, "Plan my day", the shortcut).
@@ -239,8 +246,21 @@ export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, 
     // The work I handed to someone else (kept apart by the server) only joins in under "Assigned by me".
     let base = applyQuick((filters.assign === 'by_me' || filters.assign === 'declined') && data.handed?.length ? [...data.items, ...data.handed] : data.items, filters, user?.id);
     if (Object.values(filters.cols || {}).some((a) => a?.length)) {
-      const ok = new Set(base.filter((t) => !t.parent_id && passesColumnFilters(t, data.columns, data.values, people, filters.cols)).map((t) => t.id));
-      base = base.filter((t) => ok.has(t.id) || (t.parent_id && ok.has(t.parent_id)));
+      if (reviewing) {
+        // Reviewing a day: a step that was working, in review or done that day shows too (under its task), not only the
+        // top-level tasks, because people finish the steps and the task stays open.
+        const byId = new Map(base.map((t) => [t.id, t]));
+        const show = new Set();
+        for (const t of base) {
+          if (!passesColumnFilters(t, data.columns, data.values, people, filters.cols)) continue;
+          show.add(t.id);
+          for (let p = t.parent_id; p && byId.has(p) && !show.has(p); p = byId.get(p).parent_id) show.add(p);
+        }
+        base = base.filter((t) => show.has(t.id));
+      } else {
+        const ok = new Set(base.filter((t) => !t.parent_id && passesColumnFilters(t, data.columns, data.values, people, filters.cols)).map((t) => t.id));
+        base = base.filter((t) => ok.has(t.id) || (t.parent_id && ok.has(t.parent_id)));
+      }
     }
     if (search.trim()) {
       const q = search.trim().toLowerCase();
@@ -250,7 +270,7 @@ export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, 
       base = base.filter((t) => hit.has(t.id) || (t.parent_id && hit.has(t.parent_id)) || base.some((c) => c.parent_id === t.id && hit.has(c.id)));
     }
     return base;
-  }, [data, search, searchCols, people, filters, user]);
+  }, [data, search, searchCols, people, filters, user, reviewing]);
 
   // What the sorting needs to read a cell the way the table shows it.
   const today = todayYmd();
@@ -564,6 +584,9 @@ export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, 
             onImport={monitor ? undefined : () => setImporting(true)}
           />
         </View>
+      )}
+      {view.kind !== 'activity' && view.kind !== 'dashboard' && view.kind !== 'chart' && view.kind !== 'timebox' && (
+        <ReviewDayBar day={reviewDay} onChange={setReviewDay} loading={review.loading} error={review.error} desktop={desktop} />
       )}
 
       {/* A phone's Filter button is off to the side of the toolbar, so a view whose saved filter hides everything looked
