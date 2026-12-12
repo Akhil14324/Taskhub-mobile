@@ -22,6 +22,7 @@ import { SPRING, project, rubberband } from '../../theme/motion';
 import { haptic as webHaptic } from '../../utils/feedback';
 import ProgressDot from '../ProgressDot';
 import { TodoCheckbox, DueChip, AvatarStack, Avatar, ListGlyph, MentionText } from '../kit';
+import DepartmentLabel from '../departments/DepartmentLabel';
 import { daysFromToday, formatDue, timeAgo } from '../../utils/dates';
 import { deadlineState } from '../../utils/todoMeta';
 import { STATUS } from '../../utils/timeline';
@@ -308,6 +309,7 @@ function TodoItem({
                   <Text style={styles.bizBadgeText} numberOfLines={1}>{todo.business_name}</Text>
                 </View>
               )}
+              {!!todo.department_name && !todo.parent_id && <DepartmentLabel name={todo.department_name} small style={{ maxWidth: 160 }} />}
               {showList && list && (
                 <View style={styles.metaItem}>
                   <ListGlyph list={list} size={11} color={colors.gray[500]} />

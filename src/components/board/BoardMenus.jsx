@@ -152,29 +152,39 @@ export function AddColumnMenu({ anchor, catalog, columns, onPick, onClose, group
   );
 }
 
-export function ColumnMenu({ anchor, column, columns, onRename, onRemove, onMove, onToggleMobile, onSettings, onAiFillAll, aiEnabled, onClose, onSort, onGroupBy, onHide, onAddRight, onFilter }) {
+export function ColumnMenu({ anchor, column, columns, onRename, onRemove, onToggleMobile, onSettings, onAiFillAll, aiEnabled, onClose, renderSort, sortSummary, startOnSort, onGroupBy, onHide, onAddRight, onFilter, canManage = true, move }) {
   const [renaming, setRenaming] = useState(false);
   const [settings, setSettings] = useState(false);
-  const idx = columns.findIndex((c) => c.id === column.id);
+  const [sorting, setSorting] = useState(!!startOnSort);
+  // Sorting and moving are each person's own layout, so everyone gets it; the rest changes the board and is for who runs it.
+  const full = canManage && !column.fixed;
+  const at = move ? move.visible.indexOf(String(column.id)) : -1;
+  const last = move ? move.visible.length - 1 : -1;
+  const shift = (where) => { move.onMove(where); onClose(); };
   return (
-    <Popover visible anchor={anchor} onClose={onClose} width={240}>
-      {settings ? (
+    <Popover visible anchor={anchor} onClose={onClose} width={sorting && renderSort ? 290 : 240}>
+      {sorting && renderSort ? renderSort(() => setSorting(false)) : settings ? (
         <ColumnSettings column={column} columns={columns} onSave={(patch) => { onSettings(patch); onClose(); }} />
       ) : renaming ? (
         <TextEditor initial={column.title} placeholder="Column name" onDone={(t) => { if (t.trim()) onRename(t.trim()); onClose(); }} />
       ) : (
         <View>
+          {!!renderSort && <MenuRow icon="swap-vertical-outline" label="Sort" sub={sortSummary ? 'On' : '›'} onPress={() => setSorting(true)} />}
+          {full && (<>
           <MenuRow icon="create-outline" label="Rename" onPress={() => setRenaming(true)} />
           {!!onFilter && <MenuRow icon="funnel-outline" label="Filter" onPress={() => { onClose(); onFilter(); }} />}
-          {!!onSort && <MenuRow icon="arrow-up" label="Sort ascending" onPress={() => { onSort('asc'); onClose(); }} />}
-          {!!onSort && <MenuRow icon="arrow-down" label="Sort descending" onPress={() => { onSort('desc'); onClose(); }} />}
           {!!onGroupBy && <MenuRow icon="albums-outline" label="Group by" onPress={() => { onGroupBy(); onClose(); }} />}
           {!!onAddRight && <MenuRow icon="add" label="Add column to the right" onPress={() => { const a = anchor; onClose(); onAddRight(a); }} />}
           {!!onHide && <MenuRow icon="eye-off-outline" label="Hide column" onPress={() => { onHide(); onClose(); }} />}
           {(!column.system_key || column.kind === 'dependency') && <MenuRow icon="options-outline" label="Settings" onPress={() => setSettings(true)} />}
           {column.kind === 'ai' && aiEnabled && <MenuRow icon="sparkles-outline" label="Fill every item with AI" onPress={() => { onAiFillAll(); onClose(); }} />}
-          {idx > 0 && <MenuRow icon="arrow-back" label="Move left" onPress={() => { onMove(-1); onClose(); }} />}
-          {idx < columns.length - 1 && <MenuRow icon="arrow-forward" label="Move right" onPress={() => { onMove(1); onClose(); }} />}
+          </>)}
+          {at > 0 && <MenuRow icon="arrow-back" label="Move left" onPress={() => shift('left')} />}
+          {at >= 0 && at < last && <MenuRow icon="arrow-forward" label="Move right" onPress={() => shift('right')} />}
+          {at > 0 && <MenuRow icon="play-skip-back-outline" label="Move to beginning" onPress={() => shift('start')} />}
+          {at >= 0 && at < last && <MenuRow icon="play-skip-forward-outline" label="Move to end" onPress={() => shift('end')} />}
+          {!!move && move.isCustom && <MenuRow icon="refresh-outline" label="Reset column order" onPress={() => { move.onReset(); onClose(); }} />}
+          {full && (<>
           <MenuRow icon="phone-portrait-outline" label={column.settings?.show_on_mobile ? 'Hide on phone cards' : 'Show on phone cards'} onPress={() => { onToggleMobile(); onClose(); }} />
           <MenuRow
             icon="trash-outline"
@@ -186,6 +196,7 @@ export function ColumnMenu({ anchor, column, columns, onRename, onRemove, onMove
               if (ok) onRemove();
             }}
           />
+          </>)}
         </View>
       )}
     </Popover>

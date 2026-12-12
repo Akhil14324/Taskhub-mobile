@@ -152,9 +152,13 @@ const Stack = createNativeStackNavigator();
 // falling back to Home. Ids in the address are numbers.
 const num = { parse: { id: Number, conversationId: Number, personId: Number }, stringify: {} };
 // The address '/' opens the person's chosen start page (Boards unless they picked otherwise).
-const linkingFor = (start) => ({
+// On a phone the tabs are put under a screen opened straight from its address (a reload, a link or a tapped
+// notification), so it has a back button: an installed app has no browser back and these screens have no tab bar.
+// A wide window has the sidebar and stays as it was.
+const linkingFor = (start, phone) => ({
   prefixes: [],
   config: {
+    ...(phone ? { initialRouteName: 'Main' } : null),
     screens: {
       Main: { path: '', screens: { BoardsTab: start === 'boards' ? '' : 'boards-home', Todos: start === 'todos' ? '' : 'todos', ChatList: start === 'chat' ? '' : 'chat', More: 'more' } },
       ChatThread: { path: 'chat/:conversationId', ...num },
@@ -554,7 +558,7 @@ export default function AppNavigator() {
   const [routeName, setRouteName] = useState(null);
   const sp = user?.preferences?.startPage;
   const startPage = sp === 'todos' || sp === 'chat' ? sp : 'boards'; // 'home' is gone
-  const linking = useMemo(() => linkingFor(startPage), [startPage]);
+  const linking = useMemo(() => linkingFor(startPage, !desktop), [startPage, desktop]);
 
   // The default navigation theme paints a pale grey behind screens that do not fill the window.
   const navTheme = useMemo(() => ({

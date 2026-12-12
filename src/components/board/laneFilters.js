@@ -1,8 +1,8 @@
 import { finishedDay } from './model';
 import { todayYmd, addDays } from '../../utils/dates';
 
-// Per-group filters, shared by Kanban columns and main-table groups: each one keeps its own filter, so narrowing one
-// never changes the others. They are kept on this device, per board.
+// The quick filter of one Kanban column: each keeps its own, so narrowing one never changes the others. Kept on this
+// device, per board. (The table's groups have a full filter builder instead: groupFilter.js.)
 export const LANE_FILTERS = [
   ['all', 'All tasks'],
   ['mine', 'Mine'],
@@ -12,7 +12,18 @@ export const LANE_FILTERS = [
   ['recent', 'Finished in the last 7 days'],
 ];
 
-export const laneFilterText = (key) => LANE_FILTERS.find(([k]) => k === key)?.[1] || '';
+export const laneFilterText = (key) => (String(key || '').startsWith('dept:')
+  ? key.slice(key.indexOf('|') + 1)
+  : LANE_FILTERS.find(([k]) => k === key)?.[1] || '');
+
+/** [key, label] for each department among these tasks, A to Z, then Unclassified. Empty when none has one. */
+export function departmentLaneFilters(tasks) {
+  const found = new Map();
+  for (const t of tasks) if (t.department_id) found.set(t.department_id, t.department_name || 'Department');
+  if (!found.size) return [];
+  const list = [...found].sort((a, b) => a[1].localeCompare(b[1])).map(([id, name]) => [`dept:${id}|${name}`, name]);
+  return tasks.some((t) => !t.department_id) ? [...list, ['dept:none|Unclassified', 'Unclassified']] : list;
+}
 
 /** The test a filter key stands for (null = show everything). */
 export function laneFilterFn(key, meId) {
@@ -20,6 +31,10 @@ export function laneFilterFn(key, meId) {
   const week = addDays(today, 7);
   const weekAgo = addDays(today, -7);
   const due = (t) => t.due_date || t.deadline_date;
+  if (String(key || '').startsWith('dept:')) {
+    const id = key.slice(5, key.indexOf('|'));
+    return (t) => String(t.department_id || 'none') === id;
+  }
   switch (key) {
     case 'mine': return (t) => t.assignee_id === meId || (t.members || []).some((m) => m.id === meId);
     case 'open': return (t) => !t.is_done;

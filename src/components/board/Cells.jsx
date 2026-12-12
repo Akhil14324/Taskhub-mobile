@@ -11,6 +11,7 @@ import useLoad, { loadText } from '../../hooks/useLoad';
 import {
   cellValue, statusLabelOf, paletteHex, paletteInk, formatNumber, canEditColumn, enteredDay, enteredLabel, enteredTime, finishedDay, finishedTime, ownerIdsOf,
 } from './model';
+import DepartmentLabel from '../departments/DepartmentLabel';
 
 /**
  * What a board's cells may need besides their own value: titles of linked items (Connect boards), the files of
@@ -241,6 +242,7 @@ function CellValue({ item, column, values, people, compact, onToggle }) {
   }
 
   if (column.kind === 'status') return <StatusPill compact={compact} label={statusLabelOf(item, column, values)} />;
+  if (column.kind === 'department') return <DepartmentLabel name={item.department_name} />;
   if (column.kind === 'person') return <People ids={key ? ownerIdsOf(item) : v} item={item} people={people} size={compact ? 22 : 26} />;
   if (column.kind === 'date') {
     if (key) return <DateText ymd={v} time={key === 'date' ? item.due_time : null} done={item.is_done} />;

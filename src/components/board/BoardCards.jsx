@@ -65,7 +65,7 @@ export const ItemCard = memo(function ItemCard({ item, board, people, onOpenItem
         )}
         {cols.extra.filter((c) => { const v = cellValue(item, c, board.values); return v !== null && v !== undefined && v !== '' && !(Array.isArray(v) && v.every((x) => x === null)); }).map((c) => (
           <Pressable key={c.id} onPress={tap(c)} hitSlop={4} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: 180 }}>
-            {c.kind !== 'dependency' && <Text style={{ fontSize: 11, color: colors.gray[500] }}>{c.title}</Text>}
+            {c.kind !== 'dependency' && c.kind !== 'department' && <Text style={{ fontSize: 11, color: colors.gray[500] }}>{c.title}</Text>}
             <CellView item={item} column={c} values={board.values} people={people} compact />
           </Pressable>
         ))}

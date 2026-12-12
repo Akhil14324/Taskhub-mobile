@@ -94,7 +94,9 @@ export default function TodosScreen() {
   const { on: feature } = useFeature();
   const desktop = useIsDesktop();
   const wide = useIsWide();
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  // A phone on its side: the title, scope switch, view tabs and layout row stacked up left no room for the list.
+  const short = !desktop && windowHeight < 500;
   const {
     todos, lists, sections: allSections, filters, businesses, labels, loading, fetchTodos, toggleTodo, deleteTodo, deleteTodos, dump, dumpEverything,
     updateTodo, duplicateTodo, createList, updateList, deleteList, createSection, updateSection, deleteSection, saveFilter,
@@ -1000,7 +1002,7 @@ export default function TodosScreen() {
 
   // ---- parts ---------------------------------------------------------------
   const header = (
-    <View style={styles.header}>
+    <View style={[styles.header, short && { paddingTop: spacing.xs, paddingBottom: 0 }]}>
       {desktop && !selectMode && (
         <IconButton
           icon={sidebar.open ? 'chevron-back' : 'chevron-forward'}
@@ -1011,7 +1013,7 @@ export default function TodosScreen() {
       )}
       <View style={{ flex: 1 }}>
         <Text style={styles.title} numberOfLines={1}>{selectMode ? `${selected.size} selected` : viewTitle}</Text>
-        <Text style={styles.subtitle} numberOfLines={1}>{subtitle}</Text>
+        {!short && <Text style={styles.subtitle} numberOfLines={1}>{subtitle}</Text>}
       </View>
       {selectMode ? (
         <AnimatedPressable onPress={exitSelect} style={styles.cancelBtn}>
@@ -1068,11 +1070,15 @@ export default function TodosScreen() {
     </View>
   ) : null;
 
+  const layoutRow = !desktop && !inTab && !!(layoutSwitch || rouletteButton || dumpButton);
+
   const mobileNav = !desktop ? (
     <View>
+      {/* On a short screen the scope switch and the layout row share one line. */}
+      <View style={short ? { flexDirection: 'row', alignItems: 'center' } : null}>
       {showScopeSwitch && (
         <SlidingSegment
-          style={styles.segment}
+          style={[styles.segment, short && { flex: 1, marginBottom: 0 }]}
           pillStyle={{ top: 3, bottom: 3, borderRadius: radius.md }}
           value={scope}
           items={[{ key: 'mine', label: 'My to-dos', icon: 'person-outline' }, { key: 'business', label: 'Business', icon: 'briefcase-outline' }].map((s) => ({
@@ -1094,6 +1100,14 @@ export default function TodosScreen() {
           }))}
         />
       )}
+      {short && layoutRow && (
+        <View style={[styles.mobileLayout, { paddingBottom: 0, marginBottom: 0 }]}>
+          {layoutSwitch}
+          {rouletteButton}
+          {dumpButton}
+        </View>
+      )}
+      </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs} style={styles.tabsWrap}>
         <SlideGroup style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }} pillStyle={{ borderRadius: radius.full }}>
         {scope === 'business' && hasBusiness ? (
@@ -1126,7 +1140,7 @@ export default function TodosScreen() {
         )}
         </SlideGroup>
       </ScrollView>
-      {!desktop && !inTab && (layoutSwitch || rouletteButton || dumpButton) && (
+      {!short && layoutRow && (
         <View style={styles.mobileLayout}>
           {layoutSwitch}
           <View style={{ flex: 1 }} />

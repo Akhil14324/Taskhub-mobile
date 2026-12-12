@@ -16,7 +16,7 @@ import { useColors } from '../context/ThemeContext';
 import { spacing, radius } from '../theme/theme';
 import { glass } from '../theme/glass';
 import { SPRING, apple, project } from '../theme/motion';
-import useKeyboardInset from '../hooks/useKeyboardInset';
+import useKeyboardInset, { layoutHeight } from '../hooks/useKeyboardInset';
 import useIsDesktop from '../hooks/useBreakpoint';
 import useBackClose from '../hooks/useBackClose';
 import { holdKeyboardOverlay, overlayActive, expectedKeyboard } from '../utils/keyboardMode';
@@ -48,9 +48,14 @@ export default function BottomSheet({ visible, onClose, children, maxHeight: giv
   const styles = useMemo(() => createStyles(colors, insets), [colors, insets]);
   const keyboardInset = useKeyboardInset();
   const { height: windowHeight, width: windowWidth } = useViewport();
-  const requestedMaxHeight = givenMaxHeight ?? windowHeight * 0.6;
   const desktop = useIsDesktop();
-  const liftBy = avoidKeyboard ? keyboardInset : 0;
+  const fullHeight = layoutHeight(windowHeight);
+  // Measured now, not when the app was loaded: a phone that was on its side then kept every sheet tiny afterwards.
+  const requestedMaxHeight = givenMaxHeight ?? fullHeight * 0.6;
+  // A keyboard only comes up for a field that has focus, so every sheet on a phone stays above it, whether or not the
+  // caller remembered `avoidKeyboard` (iPhone Safari draws the keyboard over a bottom sheet: name and search boxes
+  // were typed into unseen).
+  const liftBy = keyboardInset;
   // A form sheet that grows out of a control on a phone is a floating dialog resting just above the keyboard.
   // The keyboard space is a spring-driven value that follows the keyboard (it is 0 until the keyboard reports),
   // so the dialog rides up with it instead of being re-laid-out on every resize event.
@@ -61,7 +66,7 @@ export default function BottomSheet({ visible, onClose, children, maxHeight: giv
   const floating = desktop || centered;
   const kbSpace = liftBy;
   // On a desktop browser the sheet is a centred dialog that fades in instead of sliding up.
-  const maxHeight = Math.min(desktop ? Math.max(requestedMaxHeight, 640) : requestedMaxHeight, windowHeight - kbSpace - insets.top - 24);
+  const maxHeight = Math.min(desktop ? Math.max(requestedMaxHeight, 640) : requestedMaxHeight, fullHeight - kbSpace - insets.top - 24);
   const hiddenY = desktop ? 14 : maxHeight;
 
   // Internal render gate: stays true during close animation so Modal doesn't unmount early
@@ -216,9 +221,9 @@ export default function BottomSheet({ visible, onClose, children, maxHeight: giv
     const width = desktop ? Math.min(wideWidth, windowWidth - 48) : centered ? Math.min(wideWidth, windowWidth - 24) : windowWidth;
     const height = Math.min(contentH + pad, maxHeight);
     const x = (windowWidth - width) / 2;
-    const y = centered ? windowHeight - lift - 8 - (lift > 0 ? 0 : insets.bottom) - height
+    const y = centered ? fullHeight - lift - 8 - (lift > 0 ? 0 : insets.bottom) - height
       : desktop ? (windowHeight - height) / 2
-      : windowHeight - height - lift;
+      : fullHeight - height - lift;
     return { x, y, w: width, h: height };
   };
   const restForRef = useRef(restFor);
@@ -422,6 +427,8 @@ export default function BottomSheet({ visible, onClose, children, maxHeight: giv
           style={[
             styles.sheet, floating && styles.dialog, floating && wideWidth !== 620 && { maxWidth: wideWidth },
             { maxHeight, marginBottom: centered ? 0 : liftBy }, (liftBy > 0 || centered) && { paddingBottom: spacing.md },
+            // A phone sheet with more in it than there is room for scrolls, instead of running off under the keyboard.
+            !floating && { overflowX: 'hidden', overflowY: 'auto' },
             phase === 'settled' && floating && { overflow: 'hidden' },
             // Under a keyboard the room can be less than the content (a tall picker): scroll instead of clipping it.
             phase === 'settled' && centered && { overflowX: 'hidden', overflowY: 'auto' },

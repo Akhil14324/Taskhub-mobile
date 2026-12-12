@@ -30,11 +30,18 @@ import Popover from '../components/board/Popover';
 import { TextEditor, BoardMeta } from '../components/board/Cells';
 import { useAuth } from '../context/AuthContext';
 import { AddColumnMenu, ColumnMenu, GroupMenu, BoardMoreMenu } from '../components/board/BoardMenus';
+import useColumnOrder from '../hooks/useColumnOrder';
+import useSortPrefs from '../hooks/useSortPrefs';
+import { ColumnSort, SortPanel } from '../components/board/SortMenu';
+import { sortItems, sortByGroup, conditionsFor, legacyConditions, optionLabel, fieldOf, typeOf, groupKey } from '../components/board/sortModel';
+import { progressOf } from '../utils/progress';
+import { moveKey } from '../utils/columnOrder';
 import BoardDashboard from '../components/board/BoardDashboard';
 import BoardAutomate from '../components/board/BoardAutomate';
 import MeetingSection from '../components/googleMeet/MeetingSection';
 import BoardImport from '../components/board/BoardImport';
-import { cellText, itemWordOf, statusLabelOf, valueKeysOf, filterOptions, passesColumnFilters, cellValue, finishedRange, finishedDay } from '../components/board/model';
+import useStructure from '../components/departments/useStructure';
+import { cellText, itemWordOf, statusLabelOf, valueKeysOf, filterOptions, passesColumnFilters, cellValue, finishedRange, finishedDay, ownerIdsOf } from '../components/board/model';
 import { ruleMatches } from '../components/board/BoardToolbar';
 import { formatDue } from '../utils/dates';
 import BoardTabs from '../components/board/BoardTabs';
@@ -189,7 +196,14 @@ export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, 
   const views = useMemo(() => [...(data?.views || []).filter((v) => DRAWN_VIEWS.has(v.kind)), ...(monitor ? [] : [{ id: '__timebox', kind: 'timebox', name: 'Timebox', synthetic: true }])], [data, monitor]);
   const view = views.find((v) => v.id === viewId) || views.find((v) => !v.synthetic) || views[0] || { id: 0, kind: 'table', name: 'Main table', settings: {}, synthetic: true }; // a person's board has no Timebox tab, so before it loads there may be none
   const word = itemWordOf(data);
+  // Loaded with the board so the Department cells know who manages which department.
+  const { structure } = useStructure(!!data?.columns.some((c) => c.system_key === 'department'));
   const canSaveView = !!view.id && !!(view.owner_id || data?.access?.manage);
+  // Where this person put each column on this tab: theirs alone, kept with their account.
+  const tableKeyOf = (viewKey) => `${monitor ? `monitor:${monitor.personId}` : `board:${boardId}`}:view:${viewKey}`;
+  const columnOrder = useColumnOrder(tableKeyOf(view.id), data?.columns);
+  // How this person sorted this tab, for the whole board and group by group: theirs alone, kept with their account.
+  const sortPrefs = useSortPrefs(tableKeyOf(view.id));
 
   const vs = useMemo(() => {
     const st = { ...(view.settings || {}), ...(localVs[view.id] || {}) };
@@ -212,7 +226,6 @@ export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, 
     const set = {};
     if ('filters' in patch) set.filters = { ...patch.filters, people: vs.people };
     if ('people' in patch) set.filters = { ...vs.filters, people: patch.people };
-    if ('sort' in patch) set.sort = patch.sort || {};
     if ('hidden' in patch) set.hidden_columns = patch.hidden;
     if ('group_by' in patch) set.group_by = patch.group_by || '';
     for (const k of ['group_dir', 'pinned', 'header_height', 'item_height', 'color_rules', 'defaults']) if (k in patch) set[k] = patch[k];
@@ -236,21 +249,40 @@ export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, 
       const hit = new Set(base.filter((t) => (nameOn && t.title.toLowerCase().includes(q)) || cols.some((c) => cellText(t, c, data.values, people).toLowerCase().includes(q))).map((t) => t.id));
       base = base.filter((t) => hit.has(t.id) || (t.parent_id && hit.has(t.parent_id)) || base.some((c) => c.parent_id === t.id && hit.has(c.id)));
     }
-    const col = vs.sort && (vs.sort.column_id === 'name' ? 'name' : data.columns.find((c) => c.id === vs.sort.column_id));
-    if (col) {
-      const dir = vs.sort.dir === 'desc' ? -1 : 1;
-      const key = (t) => (col === 'name' ? t.title : cellText(t, col, data.values, people));
-      base = [...base].sort((a, b) => {
-        const x = key(a);
-        const y = key(b);
-        if (!x && !y) return 0;
-        if (!x) return 1; // empty cells always last
-        if (!y) return -1;
-        return dir * (col !== 'name' && col.kind === 'numbers' ? Number(x) - Number(y) : x.localeCompare(y, undefined, { numeric: true, sensitivity: 'base' }));
-      });
-    }
     return base;
-  }, [data, search, searchCols, people, filters, user, vs.sort]);
+  }, [data, search, searchCols, people, filters, user]);
+
+  // What the sorting needs to read a cell the way the table shows it.
+  const today = todayYmd();
+  const sortCtx = useMemo(() => {
+    const names = new Map(people.map((p) => [p.id, p.name]));
+    return {
+      meId: user?.id,
+      today,
+      value: (t, c) => cellValue(t, c, data?.values),
+      text: (t, c) => cellText(t, c, data?.values, people),
+      statusLabel: (t, c) => statusLabelOf(t, c, data?.values),
+      ownerIds: ownerIdsOf,
+      personName: (id, t) => names.get(id) || (t.owners || t.members || []).find((m) => m.id === id)?.name || (id === t.assignee_id ? t.assignee_name : ''),
+      progress: (t) => progressOf(t, data?.items || [])?.pct ?? null,
+      files: (t, c) => (data?.values?.[t.id]?.[c.id] || []).filter((id) => data?.attachments?.[id]).length,
+    };
+  }, [data, people, user, today]);
+  // The group filters read cells the same way, plus what their value lists need.
+  const filterCtx = useMemo(() => {
+    const businesses = new Set((data?.items || []).map((t) => t.business_id).filter(Boolean));
+    if (data?.board?.business_id) businesses.add(data.board.business_id);
+    const departments = (structure?.businesses || []).filter((b) => businesses.has(b.id))
+      .flatMap((b) => b.departments.map((d) => ({ id: d.id, name: businesses.size > 1 ? `${d.name} (${b.name})` : d.name })));
+    return { ...sortCtx, people, departments, linked: data?.linked, items: data?.items || [] };
+  }, [sortCtx, data, people, structure]);
+  // The board's sort is this person's own; until they pick one, whatever was saved with the view stands.
+  const sorting = useMemo(() => ({
+    board: sortPrefs.prefs.board ?? legacyConditions(vs.sort, data?.columns || [], data?.items || [], sortCtx),
+    groups: sortPrefs.prefs.groups || {},
+  }), [sortPrefs.prefs, vs.sort, data, sortCtx]);
+  // Views other than the table have no groups of their own to sort one by one: they take the board's sort.
+  const sortedItems = useMemo(() => (data ? sortItems(items, sorting.board, data.columns, sortCtx) : items), [items, sorting.board, data, sortCtx]);
 
   // The table can show the tasks grouped by status or owner instead of by the board's own groups. Those
   // groups only exist on screen (their ids are text), so they cannot be renamed, moved or added to.
@@ -290,6 +322,39 @@ export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, 
     return { data: { ...data, columns }, items };
   }, [data, items, vs.hidden, vs.group_by, vs.group_dir, people]);
 
+  // Each group in its own order (its own sort, else the board's). Only the order on screen: no task is changed.
+  const tableItems = useMemo(
+    () => (shown && data ? sortByGroup(shown.items, shown.data.groups, sorting, data.columns, sortCtx) : []),
+    [shown, sorting, data, sortCtx]
+  );
+  const sortUi = useMemo(() => {
+    if (!data || !shown) return null;
+    const hasLoose = shown.items.some((t) => !t.parent_id && !shown.data.groups.some((g) => g.id === t.business_section_id));
+    return {
+      sorting,
+      prefs: sortPrefs.prefs,
+      columns: data.columns,
+      items: data.items,
+      ctx: sortCtx,
+      word,
+      groups: [...(hasLoose ? [{ id: null, name: noGroupName }] : []), ...shown.data.groups],
+      set: (scope, list) => (scope === 'board' ? sortPrefs.setBoard(list) : sortPrefs.setGroup(scope, list)),
+      resetGroups: sortPrefs.resetGroups,
+    };
+  }, [data, shown, sorting, sortPrefs, sortCtx, word, noGroupName]);
+  // What a group's headings show: { columnId: { level, label, down } } for each column the group is sorted by.
+  const sortMarks = useCallback((gid) => {
+    const out = {};
+    const list = conditionsFor(sorting, gid);
+    list.forEach((c, i) => {
+      const column = data && fieldOf(c.col, data.columns);
+      if (!column || !typeOf(column)) return;
+      out[c.col] = { level: list.length > 1 ? i + 1 : null, label: optionLabel(column, c.by, data.items, sortCtx), down: ['za', 'long', 'desc', 'latest', 'newest', 'most', 'highest', 'last'].includes(c.by), up: ['az', 'short', 'asc', 'earliest', 'oldest', 'fewest', 'lowest', 'first'].includes(c.by) };
+    });
+    return out;
+  }, [sorting, data, sortCtx]);
+  const ownSortGroups = useMemo(() => new Set(Object.keys(sortPrefs.prefs.groups || {})), [sortPrefs.prefs]);
+
   const toggleGroup = useCallback((id) => setCollapsed((cur) => {
     const next = new Set(cur);
     if (next.has(id)) next.delete(id); else next.add(id);
@@ -326,6 +391,14 @@ export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, 
       } else if (col.kind === 'long_text' || col.kind === 'text') board.setValue(item, col, String(val));
     }
   }, [vs.defaults, data, board]);
+  // While the table shows one department only, a new task belongs to it.
+  const shownDepartment = useCallback(() => {
+    const column = data?.columns.find((c) => c.system_key === 'department');
+    const only = column ? filters.cols?.[column.id] : null;
+    if (only?.length !== 1 || !only[0].startsWith('dp:')) return null;
+    const id = Number(only[0].slice(3));
+    return { department_id: id, department_name: data.items.find((t) => t.department_id === id)?.department_name };
+  }, [data, filters.cols]);
   // New task: the floating quick-add bar opens (nothing is added to the table until it is sent). It is made in
   // the first group, or the one asked for, and lands on this board through its business or list.
   const newTask = useCallback((anchor, groupId, fields) => {
@@ -334,8 +407,9 @@ export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, 
     const defaults = { due_date: fields?.due_date || undefined };
     if (data.board.kind === 'my_todos') defaults.list_id = typeof gid === 'number' ? gid : null;
     else { defaults.business_id = data.board.business_id || undefined; defaults.business_section_id = typeof gid === 'number' ? gid : undefined; }
+    defaults.department_id = shownDepartment()?.department_id;
     openQuickAdd({ defaults });
-  }, [data]);
+  }, [data, shownDepartment]);
   const groupLock = useRef(false);
   // One click makes one group: further clicks are ignored until the server has answered.
   const newGroup = useCallback(async () => {
@@ -348,10 +422,14 @@ export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, 
     } finally { groupLock.current = false; }
   }, [board, data]);
   const addItem = useCallback(async (title, groupId, fields) => {
-    const made = await board.addItem(title, { groupId: typeof groupId === 'number' ? groupId : null, fields });
+    // Added under a department heading (grouped by Department), it belongs to that one.
+    const heading = /^v:dp:(\d+)$/.exec(String(groupId));
+    const underHeading = heading && { department_id: Number(heading[1]), department_name: data?.items.find((t) => t.department_id === Number(heading[1]))?.department_name };
+    const placed = fields?.parent_id ? fields : { ...shownDepartment(), ...underHeading, ...fields };
+    const made = await board.addItem(title, { groupId: typeof groupId === 'number' ? groupId : null, fields: placed });
     if (made && !fields?.parent_id) { applyDefaults(made); setSheetTab('details'); setSheetId(made.id); } // edit it right away in the task window
     return made;
-  }, [board, applyDefaults]);
+  }, [board, data, applyDefaults, shownDepartment]);
   // A field set in the task window that the board has no column for yet (priority, deadline, labels, time needed)
   // also gives the board that column, for people who manage it.
   const editActions = useMemo(() => {
@@ -368,8 +446,8 @@ export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, 
   const canAddView = !monitor;
   const saveAsView = useCallback(async () => {
     const made = await board.addView({ kind: view.kind, name: `${view.name} copy`, personal: !data?.access.manage, settings: { ...(view.settings || {}), ...(localVs[view.id] || {}) } });
-    if (made?.view) { setViewId(made.view.id); showToast({ message: 'Saved as a new view', tone: 'success', icon: 'checkmark-circle' }); }
-  }, [board, view, localVs, data]);
+    if (made?.view) { sortPrefs.copyTo(tableKeyOf(made.view.id)); setViewId(made.view.id); showToast({ message: 'Saved as a new view', tone: 'success', icon: 'checkmark-circle' }); }
+  }, [board, view, localVs, data, sortPrefs]);
   // The first colour rule an item matches (conditional coloring), or null.
   const colorOf = useCallback((item) => {
     if (!vs.color_rules.length || !data) return null;
@@ -479,6 +557,8 @@ export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, 
             busyNew={!!board.pending.item} busyGroup={!!board.pending.groups}
             searchCols={searchCols} onSearchCols={setSearchCols}
             items={items} canManage={data.access.manage}
+            sortCount={sorting.board.length + Object.keys(sorting.groups).length}
+            renderSort={() => <SortPanel sort={sortUi} />}
             shownCount={items.filter((t) => !t.parent_id).length} totalCount={data.items.filter((t) => !t.parent_id).length}
             onSaveAsView={canAddView ? saveAsView : null}
             onImport={monitor ? undefined : () => setImporting(true)}
@@ -486,15 +566,31 @@ export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, 
         </View>
       )}
 
+      {/* A phone's Filter button is off to the side of the toolbar, so a view whose saved filter hides everything looked
+          like an empty board. Say so, and offer to look past it (for this visit only; the saved view stays as it is). */}
+      {!desktop && view.kind === 'table' && !!data && !items.length && data.items.some((t) => !t.parent_id) && (
+        <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm, padding: spacing.md }}>
+          <Ionicons name="funnel-outline" size={16} color={colors.gray[600]} />
+          <Text style={{ flex: 1, minWidth: 160, fontSize: 14, color: colors.gray[700] }}>A filter or search is hiding every {word.toLowerCase()}.</Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => { setSearch(''); setLocalVs((cur) => ({ ...cur, [view.id]: { ...(cur[view.id] || {}), filters: { people: [] } } })); }}
+            style={{ minHeight: 36, justifyContent: 'center', paddingHorizontal: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.gray[300] }}
+          >
+            <Text style={{ fontSize: 14, color: colors.gray[900] }}>Show all</Text>
+          </Pressable>
+        </View>
+      )}
+
       {/* Body */}
       <View style={{ flex: 1, paddingHorizontal: desktop && view.kind === 'table' ? spacing.xl : 0, paddingTop: desktop ? spacing.lg : 0 }}>
         {view.kind === 'kanban' ? (
-          <BoardKanban board={data} items={items} onMove={board.setStatus} onSetValue={board.setValue} people={people} onOpenItem={openItem} actions={board} canAdd={data.access.add} canManage={data.access.manage} />
+          <BoardKanban board={data} items={sortedItems} onMove={board.setStatus} onSetValue={board.setValue} people={people} onOpenItem={openItem} actions={board} canAdd={data.access.add} canManage={data.access.manage} />
         ) : view.kind === 'calendar' ? (
-          <BoardCalendar board={data} items={items} onOpenItem={openItem} onAddOnDay={data.access.add ? (e, day) => newTask(null, undefined, { due_date: day }) : null} />
+          <BoardCalendar board={data} items={sortedItems} onOpenItem={openItem} onAddOnDay={data.access.add ? (e, day) => newTask(null, undefined, { due_date: day }) : null} />
         ) : view.kind === 'timeline' || view.kind === 'gantt' ? (
           <BoardTimeline
-            board={data} items={items} onOpenItem={openItem} gantt={view.kind === 'gantt'}
+            board={data} items={sortedItems} onOpenItem={openItem} gantt={view.kind === 'gantt'}
             depMode={data.columns.find((c) => c.kind === 'dependency')?.settings?.mode || 'strict'}
             onChangeDates={async (item, patch) => { await board.updateFields(item, patch); setTimeout(board.reload, 400); }}
             onLink={(from, to) => { const t = data.items.find((x) => x.id === to); if (t && !(t.depends_on || []).some((d) => d.id === from)) board.setDepends(t, [...(t.depends_on || []).map((d) => d.id), from]); }}
@@ -506,9 +602,9 @@ export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, 
             onSave={(widgets) => board.updateView(view, { settings: { widgets } })}
           />
         ) : view.kind === 'workload' ? (
-          <BoardWorkload board={data} items={items} people={people} onOpenItem={openItem} />
+          <BoardWorkload board={data} items={sortedItems} people={people} onOpenItem={openItem} />
         ) : view.kind === 'summary' ? (
-          <BoardSummary board={data} items={items} />
+          <BoardSummary board={data} items={sortedItems} />
         ) : view.kind === 'dashboard' ? (
           <BoardDashboard
             key={view.id} board={data} people={people} meId={user?.id} view={view} desktop={desktop}
@@ -523,9 +619,12 @@ export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, 
           // Every width gets the same table; phones and tablets scroll it sideways (compact).
           <BoardTable
             compact={!desktop} foldDone={!desktop && !search && !filters.done} expandKey={filters.done || filters.assign ? JSON.stringify([filters.done || null, filters.assign || null]) : ''}
-            board={shown.data} items={shown.items} people={people} collapsed={collapsed} onToggleGroup={toggleGroup}
+            board={shown.data} items={tableItems} people={people} collapsed={collapsed} onToggleGroup={toggleGroup}
+            filterScope={monitor ? `monitor:${monitor.personId}` : `board:${data.board.id}`} filterColumns={data.columns} filterCtx={filterCtx} groupBy={vs.group_by}
             onOpenCell={openCell} onOpenName={openName} onOpenItem={openItem} onToggleValue={toggleValue}
-            onColumnMenu={(anchor, column) => setMenu({ type: 'column', anchor, column })}
+            onColumnMenu={(anchor, column, visible, gid, sortFirst) => setMenu({ type: 'column', anchor, column, visible, gid, sortFirst })}
+            sortMarks={sortMarks} ownSortGroups={ownSortGroups} onResetGroupSort={(gid) => sortPrefs.setGroup(groupKey(gid), undefined)}
+            order={columnOrder.order} onOrderChange={columnOrder.setOrder}
             onAddColumn={(anchor, groupId) => setMenu({ type: 'addColumn', anchor, groupId })}
             onGroupMenu={(anchor, group) => setMenu({ type: 'group', anchor, group })} noGroupName={noGroupName}
             onAddItem={addItem}
@@ -573,7 +672,18 @@ export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, 
       {menu?.type === 'column' && (
         <ColumnMenu
           anchor={menu.anchor} column={menu.column} columns={columnsById} onClose={() => setMenu(null)}
-          onSort={(dir) => changeVs({ sort: { column_id: menu.column.id, dir } })}
+          canManage={!!data.access.manage}
+          move={{
+            visible: menu.visible || [],
+            isCustom: columnOrder.isCustom,
+            onMove: (where) => columnOrder.setOrder(moveKey(columnOrder.order, menu.visible, String(menu.column.id), where)),
+            onReset: () => columnOrder.setOrder(null),
+          }}
+          startOnSort={menu.sortFirst}
+          sortSummary={sortMarks(menu.gid)[String(menu.column.id)]?.label}
+          renderSort={sortUi && typeOf(fieldOf(String(menu.column.id), data.columns))
+            ? (back) => <ColumnSort column={menu.column} gid={menu.gid} anchor={menu.anchor} sort={sortUi} onBack={back} onDone={() => setMenu(null)} />
+            : null}
           onGroupBy={() => changeVs({ group_by: String(menu.column.id) })}
           onHide={() => changeVs({ hidden: [...vs.hidden, menu.column.id] })}
           onAddRight={(a) => setMenu({ type: 'addColumn', anchor: a, after: menu.column.id, groupId: menu.column.group_id || null })}
@@ -583,14 +693,6 @@ export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, 
           onSettings={(settings) => board.updateColumn(menu.column, { settings })}
           aiEnabled={!!data.ai_enabled}
           onAiFillAll={() => board.aiFill(menu.column, data.items.filter((t) => !t.parent_id).map((t) => t.id).slice(0, 50))}
-          onMove={(dir) => {
-            const ids = columnsById.map((c) => c.id);
-            const i = ids.indexOf(menu.column.id);
-            const j = i + dir;
-            if (j < 0 || j >= ids.length) return;
-            [ids[i], ids[j]] = [ids[j], ids[i]];
-            board.orderColumns(ids);
-          }}
         />
       )}
       {menu?.type === 'group' && (

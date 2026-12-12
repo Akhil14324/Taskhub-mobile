@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import api from '../api/client';
 import { useChat } from '../context/ChatContext';
-import { showToast } from '../utils/events';
+import { showToast, on } from '../utils/events';
+import { applyDepartment, DEPARTMENT_EVENT } from '../components/departments/assign';
 import { refreshBoards } from './useBoards';
 import { useAuth } from '../context/AuthContext';
 import { gateFinish } from '../utils/reviewGate';
@@ -80,6 +81,19 @@ export default function useBoard(boardId, { monitorPersonId = null } = {}) {
     });
     return () => { offBoard(); offTodo(); };
   }, [subscribe, boardId, reloadSoon]);
+
+  // A department changed here or on any other screen shows at once. While it is being saved, an older reload is
+  // not shown over it.
+  useEffect(() => on(DEPARTMENT_EVENT, (change) => {
+    inflight.current = Math.max(0, inflight.current + (change.saving === 'start' ? 1 : -1));
+    version.current += 1;
+    if (change.saving !== 'start' && !change.latest) return;
+    setData((d) => {
+      if (!d) return d;
+      const items = applyDepartment(d.items, change);
+      return items === d.items ? d : { ...d, items };
+    });
+  }), []);
 
   // ---- local patching -------------------------------------------------------------------------------
   // On "My to-dos" a group is one of the person's lists, so an item's group is its list_id.

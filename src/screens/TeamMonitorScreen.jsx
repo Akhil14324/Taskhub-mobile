@@ -21,6 +21,7 @@ import MonitorFilter, { monitorModel, passesMonitor, activeCols } from '../compo
 import MonitorTodoSheet from '../components/todos/MonitorTodoSheet';
 import { todayYmd, addDays, toYmd, formatDue } from '../utils/dates';
 import { firstName } from '../utils/names';
+import DepartmentLabel from '../components/departments/DepartmentLabel';
 
 const RANGES = [7, 30, 90];
 /** First name, unless that is just an initial ("V Akhil"). */
@@ -305,6 +306,7 @@ export default function TeamMonitorScreen() {
               <AnimatedPressable key={t.id} onPress={() => { setTile(null); setOpenId(t.id); }} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6, paddingLeft: 30 }}>
                 <Text numberOfLines={1} style={{ flex: 1, fontSize: fontSize.base, color: colors.gray[900] }}>{t.title}</Text>
                 {!!t.business_name && <Text numberOfLines={1} style={{ fontSize: fontSize.xs, color: colors.gray[500], maxWidth: 120 }}>{t.business_name}</Text>}
+                {!!t.department_name && <DepartmentLabel name={t.department_name} small style={{ maxWidth: 130 }} />}
                 <Text style={{ fontSize: fontSize.xs, color: tileDef.key === 'overdue' ? colors.brand[700] : colors.gray[500] }}>
                   {tileDef.key === 'entered' ? `entered ${formatDue(dayOf(t.created_at))}` : tileDef.key === 'done' ? `done ${formatDue(dayOf(t.done_at))}` : t.due_date ? formatDue(t.due_date) : 'no date'}
                 </Text>
