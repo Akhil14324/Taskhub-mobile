@@ -3,6 +3,7 @@ import { Modal, Pressable, ScrollView } from 'react-native';
 import { layoutRect, useViewport } from '../../utils/viewport';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import useIsDesktop from '../../hooks/useBreakpoint';
+import useKeyboardInset, { layoutHeight } from '../../hooks/useKeyboardInset';
 import { glass } from '../../theme/glass';
 import { useColors } from '../../context/ThemeContext';
 import { radius, spacing } from '../../theme/theme';
@@ -23,6 +24,8 @@ export default function Popover({ visible, anchor, onClose, width = 280, childre
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const win = useViewport();
+  const keyboard = useKeyboardInset();
+  const fullHeight = layoutHeight(win.height);
 
   useEffect(() => {
     if (!visible || typeof window === 'undefined') return undefined;
@@ -47,8 +50,9 @@ export default function Popover({ visible, anchor, onClose, width = 280, childre
       : { position: 'absolute', left, top, bottom, width: w, maxHeight: room };
   } else {
     place = {
-      position: 'absolute', left: spacing.md, right: spacing.md, bottom: insets.bottom + spacing.md,
-      maxHeight: win.height * 0.7,
+      position: 'absolute', left: spacing.md, right: spacing.md, bottom: (keyboard || insets.bottom) + spacing.md,
+      // A phone held sideways is short, so there it may use nearly all of the height.
+      maxHeight: Math.min(fullHeight * (fullHeight < 500 ? 0.9 : 0.7), fullHeight - keyboard - spacing.xl),
     };
   }
 

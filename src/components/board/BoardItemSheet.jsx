@@ -274,9 +274,12 @@ export default function BoardItemSheet({ item, board, people, actions, onClose, 
           </View>
         </Field>
       </Row>
-      <Row icon="git-network-outline" label="Dept." hint="Which business and department this task belongs to. Moving it keeps all its history.">
-        <PlacementField todoId={item.id} />
-      </Row>
+      {/* A board with a Department column shows it as one of its columns below. */}
+      {!board.columns.some((c) => c.system_key === 'department') && (
+        <Row icon="git-network-outline" label="Dept." hint="Which business and department this task belongs to. Moving it keeps all its history.">
+          <PlacementField todoId={item.id} />
+        </Row>
+      )}
       <Row icon="location-outline" label="Place" hint="Get a reminder when you reach a place. Only you see it.">
         <PlaceReminder todoId={item.id} title={item.title} />
       </Row>

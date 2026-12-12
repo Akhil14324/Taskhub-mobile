@@ -24,6 +24,7 @@ import { glass } from '../theme/glass';
 import PeriodChips, { periodParams } from '../components/todos/PeriodChips';
 import MonitorFilter, { monitorModel, passesMonitor } from '../components/monitor/MonitorFilter';
 import { firstName } from '../utils/names';
+import DepartmentLabel from '../components/departments/DepartmentLabel';
 
 const RANGES = [7, 30, 90];
 // The same Excel-style filter as the Team monitor and the boards. Open work is the default; a picked day shows what was finished.
@@ -259,6 +260,7 @@ function TodoRow({ todo, depth = 0, subCount = 0, progress = null, personId, now
         {subCount > 0 && <Text style={{ fontSize: 11, color: colors.gray[500] }}>{folded ? `${subCount} ${subCount === 1 ? 'step' : 'steps'} hidden` : `${subCount} ${subCount === 1 ? 'step' : 'steps'}`}</Text>}
         {todo.comment_count > 0 && <Text style={{ fontSize: 11, color: colors.gray[500] }}>{todo.comment_count} comments</Text>}
         {!!todo.business_name && <Text style={{ fontSize: 11, color: colors.gray[500], fontWeight: '600' }}>{todo.business_name}</Text>}
+        {!!todo.department_name && depth === 0 && <DepartmentLabel name={todo.department_name} small />}
         {/* A step that is not done, or a task that has stalled: ask the person why, right here. */}
         {!todo.is_done && (depth > 0 || progress?.stalled) && (
           <AskWhy

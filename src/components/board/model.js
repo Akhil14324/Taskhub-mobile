@@ -17,6 +17,7 @@ export const SYSTEM_FIELDS = {
   deadline: 'deadline_date',
   timeline: ['start_date', 'due_date'],
   priority: 'priority',
+  department: 'department_id',
   estimate: 'duration_minutes',
   labels: 'labels',
   points: 'story_points',
@@ -32,7 +33,7 @@ export const SYSTEM_FIELDS = {
 };
 
 /** Built-in columns people can edit straight in the cell (the rest show, and change in the item window). */
-export const EDITABLE_SYSTEM = new Set(['status', 'person', 'date', 'deadline', 'timeline', 'priority', 'estimate', 'labels', 'dependency']);
+export const EDITABLE_SYSTEM = new Set(['status', 'person', 'date', 'deadline', 'timeline', 'priority', 'estimate', 'labels', 'dependency', 'department']);
 
 /** Custom column kinds that can be typed or picked in a cell today. */
 export const EDITABLE_KINDS = new Set([
@@ -151,6 +152,7 @@ const personName = (id, item, people) => people.find((p) => p.id === id)?.name |
 export function cellText(item, column, values, people = []) {
   const v = cellValue(item, column, values);
   if (v === null || v === undefined) return '';
+  if (column.kind === 'department') return item.department_name || '';
   switch (column.kind) {
     case 'status': return statusLabelOf(item, column, values)?.label || '';
     case 'person': {
@@ -354,6 +356,7 @@ export function valueKeysOf(item, column, values, people = []) {
     case 'finished_date': return finishedKeys(item);
     case 'assigned_by': return item.assigned_by_id ? [{ key: `ab:${item.assigned_by_id}`, label: item.assigned_by_name || `User ${item.assigned_by_id}` }] : blank;
     case 'priority': return v ? [{ key: `pr:${v}`, label: PRIORITY_NAMES[v] || `P${v}` }] : blank;
+    case 'department': return v ? [{ key: `dp:${v}`, label: item.department_name || 'Department' }] : [{ key: 'none', label: 'Unclassified' }];
     case 'dependency': return (v || []).length ? v.map((d) => ({ key: `t:${d.title}`, label: d.title })) : blank;
     case 'files': return values?.[item.id]?.[column.id]?.length || (v && v.length) ? [{ key: 'has', label: 'Has files' }] : [{ key: 'none', label: 'No files' }];
     case 'checkbox': return [{ key: v ? 'yes' : 'no', label: v ? 'Checked' : 'Unchecked' }];
