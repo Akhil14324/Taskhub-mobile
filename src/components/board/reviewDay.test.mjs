@@ -1,7 +1,7 @@
 // Run: node --test src/components/board/reviewDay.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert';
-import { atEndOfDay } from './model.js';
+import { atEndOfDay } from './reviewDay.js';
 
 const item = (id, extra = {}) => ({ id, status: 'in_progress', is_done: false, done_at: null, permissions: { can_edit: true, can_comment: true }, ...extra });
 
