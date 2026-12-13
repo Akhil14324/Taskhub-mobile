@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, TextInput, StyleSheet, ScrollView, Platform, Pressable, Animated } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useColors } from '../../context/ThemeContext';
@@ -77,7 +77,7 @@ const RECURRENCE_ORDER = [null, 'daily', 'weekdays', 'weekly', 'monthly'];
  *
  * It adds either a personal to-do or, when a business is chosen, work for that business: set directly
  * by someone who manages it, otherwise sent as a proposal for review.
- * `defaults` may carry due_date, list_id, section_id, parent_id (a sub-task), business_id, assign_to.
+ * `defaults` may carry due_date, list_id, section_id, parent_id (a sub-task), business_id, department_id, assign_to.
  */
 export default function QuickAddSheet({ visible, onClose, defaults = {}, initialText = '', origin = null, getOrigin, onMorphStart, onClosed }) {
   const colors = useColors();
@@ -86,6 +86,14 @@ export default function QuickAddSheet({ visible, onClose, defaults = {}, initial
   const { lists, businesses, labels: knownLabels, createTodo, fetchAssignees } = useTodos();
   const { people } = useDirectory();
   const inputRef = useRef(null);
+  // The title box fits its text exactly: one line when short, one more line each time the text wraps or a new line
+  // is typed (the dialog follows it). Web only: the DOM textarea is measured, never given a fixed height.
+  const fitInput = () => {
+    const el = inputRef.current;
+    if (!el || !el.style || typeof el.scrollHeight !== 'number') return;
+    el.style.height = 'auto';
+    el.style.height = el.scrollHeight + 'px';
+  };
   const desktop = useIsDesktop();
   const { lang } = useLang();
   const voice = useVoiceInput({ lang: lang === 'te' ? 'te-IN' : 'en-IN', onFinish: () => inputRef.current?.focus() });
@@ -137,7 +145,8 @@ export default function QuickAddSheet({ visible, onClose, defaults = {}, initial
   // Business & department: { business_id (label of a personal to-do), department_id }. A step follows its task.
   const { structure } = useStructure(visible && !isSubtask);
   const [place, setPlace] = useState({ business_id: null, department_id: null });
-  useEffect(() => { setPlace({ business_id: null, department_id: null }); }, [visible, businessId]);
+  // Added from inside a department: it starts there.
+  useEffect(() => { setPlace({ business_id: null, department_id: (businessId === defaults.business_id && defaults.department_id) || null }); }, [visible, businessId]);
   const placeFields = () => (isSubtask ? {} : {
     department_id: place.department_id || undefined,
     class_business_id: !businessId && place.business_id ? place.business_id : undefined,
@@ -391,6 +400,15 @@ export default function QuickAddSheet({ visible, onClose, defaults = {}, initial
     ? 'Sub-task, e.g. Collect invoices tomorrow'
     : business ? `Task for ${business.name}, e.g. Send the quote friday p1` : 'e.g. Call supplier tomorrow 4pm p1';
   const rotateHint = !multi && !isSubtask && !business;
+
+  // Re-fit after every change of text or mode, once the sheet shows, and when the width changes the wrapping.
+  useLayoutEffect(() => { fitInput(); }, [text, multi, visible, desktop]);
+  useEffect(() => {
+    if (!visible) return undefined;
+    const t = setTimeout(fitInput, 60); // after the open animation has given the box its final width
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible]);
 
   return (
     <BottomSheet
@@ -840,7 +858,7 @@ const createStyles = (colors) => StyleSheet.create({
   note: { fontSize: fontSize.sm, color: colors.gray[500], paddingBottom: spacing.xs },
   suggestions: { marginBottom: spacing.sm },
   inputWrap: { position: 'relative' },
-  inputTop: { position: 'relative', zIndex: 1 },
+  inputTop: { position: 'relative', zIndex: 1, minHeight: 42 },
   input: {
     fontSize: fontSize.lg,
     fontWeight: '600',

@@ -138,7 +138,7 @@ export function FilterColumn({ title, options, picked, onToggle, onAll }) {
  */
 export default function BoardToolbar({
   data, vs, onChange, people, search, onSearch, searchCols, onSearchCols, word, onNew, onNewGroup, onImport, desktop, canAdd, busyNew, busyGroup,
-  kind = 'table', shownCount, totalCount, onSaveAsView, items = [], canManage,
+  kind = 'table', shownCount, totalCount, onSaveAsView, items = [], canManage, sortCount = 0, renderSort,
 }) {
   const colors = useColors();
   const [pop, setPop] = useState(null); // { type, anchor }
@@ -156,7 +156,6 @@ export default function BoardToolbar({
   const quickCount = QUICK_FILTERS.filter(([k]) => filters[k]).length;
   const colCount = Object.values(colFilters).filter((a) => a?.length).length;
   const filterCount = quickCount + colCount;
-  const sortCols = [{ id: 'name', title: word }, ...data.columns.filter((c) => !['files', 'button'].includes(c.kind))];
   const owners = people.filter((p) => data.items.some((t) => t.assignee_id === p.id || (t.members || []).some((m) => m.id === p.id)));
   const top = useMemo(() => data.items.filter((t) => !t.parent_id), [data.items]);
   const groupable = data.columns.filter((c) => !['files', 'button', 'long_text'].includes(c.kind));
@@ -181,7 +180,6 @@ export default function BoardToolbar({
     return base.map((b) => ({ ...b, options: filterOptions(top, b.col, data.values, people) }));
   }, [pop?.type, top, data.columns, data.values, people, word]);
 
-  const sortDir = vs.sort?.dir || 'asc';
   const rules = vs.color_rules || [];
   const setRules = (next) => onChange({ color_rules: next });
   const defaults = vs.defaults || {};
@@ -228,7 +226,7 @@ export default function BoardToolbar({
         {desktop && finishedTool}
         {desktop && assignedTool}
         <Tool icon="funnel-outline" label="Filter" caret active={filterCount > 0} count={filterCount} onPress={open('filter')} hint="Narrow the board down by any column, like in a spreadsheet." />
-        {kind === 'table' && <Tool icon="swap-vertical-outline" label="Sort" active={!!vs.sort} onPress={open('sort')} hint="Order the tasks inside each group by a column." />}
+        {kind === 'table' && <Tool icon="swap-vertical-outline" label="Sort" active={sortCount > 0} count={sortCount} onPress={open('sort')} hint="Order the tasks by one or more columns, for the whole board or one group. Your sorting is yours alone." />}
         {kind === 'table' && <Tool icon="eye-off-outline" label="Hide" active={(vs.hidden || []).length > 0} count={(vs.hidden || []).length} onPress={open('hide')} hint="Hide columns you do not need on this view. The data is not deleted." />}
         {kind === 'table' && <Tool icon="albums-outline" label="Group by" active={!!vs.group_by} onPress={open('group')} hint="Group the tasks by any column instead of by the board's groups." />}
         {kind === 'table' && <Tool icon="ellipsis-horizontal" label="" active={!!(vs.pinned || vs.header_height || vs.item_height || rules.length || Object.keys(defaults).length)} onPress={open('more')} />}
@@ -374,21 +372,9 @@ export default function BoardToolbar({
         </Popover>
       )}
 
-      {pop?.type === 'sort' && (
+      {pop?.type === 'sort' && !!renderSort && (
         <Popover visible anchor={pop.anchor} onClose={close} width={380}>
-          <PanelHead title="Sort by" hint="Orders the tasks inside each group by one column." right={!!vs.sort && <SmallBtn label="Clear" onPress={() => { onChange({ sort: null }); close(); }} />} />
-          <View style={{ flexDirection: 'row', gap: 8, padding: 8, paddingTop: 2, minHeight: 250, alignItems: 'flex-start' }}>
-            <Select
-              flex={1.4} placeholder="Choose column" value={vs.sort?.column_id}
-              options={sortCols.map((c) => ({ value: c.id, label: c.title }))}
-              onChange={(id) => onChange({ sort: { column_id: id, dir: sortDir } })}
-            />
-            <Select
-              flex={1} value={sortDir}
-              options={[{ value: 'asc', label: 'Ascending' }, { value: 'desc', label: 'Descending' }]}
-              onChange={(dir) => vs.sort?.column_id && onChange({ sort: { column_id: vs.sort.column_id, dir } })}
-            />
-          </View>
+          {renderSort()}
         </Popover>
       )}
 

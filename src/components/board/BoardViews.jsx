@@ -251,23 +251,33 @@ export function BoardTimeline({ board, items, onOpenItem, gantt, onChangeDates, 
   const grab = (t, mode) => (el) => {
     if (!el || typeof el.addEventListener !== 'function' || el.__gantt === mode) return;
     el.__gantt = mode;
-    el.style.touchAction = 'none'; // a finger drags the bar instead of scrolling the page
+    // Registered before any finger lands: iOS ignores a scroll blocker added in the middle of a touch.
+    let held = false;
+    el.addEventListener('touchmove', (e) => { if (held) e.preventDefault(); }, { passive: false });
     el.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
-      e.preventDefault();
       e.stopPropagation();
       const x0 = e.clientX;
+      const y0 = e.clientY;
       let moved = false;
       let d = 0;
+      const begin = () => {
       const move = (ev) => {
         const dx = ev.clientX - x0;
         if (Math.abs(dx) > 3) moved = true;
         d = mode === 'link' ? 0 : Math.round(dx / live.current.px);
         setDrag({ id: t.id, mode, d, x: ev.clientX, y: ev.clientY });
       };
-      const up = (ev) => {
+      const stop = () => {
         window.removeEventListener('pointermove', move);
         window.removeEventListener('pointerup', up);
+        window.removeEventListener('pointercancel', cancel);
+        held = false;
+      };
+      // The system took the finger back (a call, an edge swipe): nothing changes.
+      const cancel = () => { stop(); setDrag(null); };
+      const up = (ev) => {
+        stop();
         setDrag(null);
         const L = live.current;
         const cur = L.byId.get(t.id);
@@ -286,7 +296,32 @@ export function BoardTimeline({ board, items, onOpenItem, gantt, onChangeDates, 
       };
       window.addEventListener('pointermove', move);
       window.addEventListener('pointerup', up);
+      window.addEventListener('pointercancel', cancel);
+      held = true; // once the bar is picked up, the chart stays still under the finger
+      };
+      if (e.pointerType !== 'touch') { e.preventDefault(); begin(); return; }
+      // A finger: a swipe scrolls the chart and a tap opens the task. Only a press held still picks the bar up,
+      // so scrolling can never move a task's dates by accident.
+      let timer = null;
+      const off = () => {
+        clearTimeout(timer);
+        window.removeEventListener('pointermove', wander);
+        window.removeEventListener('pointerup', tap);
+        window.removeEventListener('pointercancel', off);
+      };
+      const wander = (ev) => { if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > 8) off(); };
+      const tap = () => { off(); if (mode === 'move') live.current.onOpenItem(t.id); };
+      timer = setTimeout(() => {
+        off();
+        begin();
+        navigator.vibrate?.(12);
+        setDrag({ id: t.id, mode, d: 0, x: x0, y: y0 });
+      }, 350);
+      window.addEventListener('pointermove', wander);
+      window.addEventListener('pointerup', tap);
+      window.addEventListener('pointercancel', off);
     });
+    el.addEventListener('contextmenu', (e) => e.preventDefault()); // a long press picks the bar up, not the browser menu
   };
   const showDays = px >= 40;
   const weeks = Array.from({ length: Math.ceil(span.days / 7) }, (_, i) => addDays(span.start, i * 7));

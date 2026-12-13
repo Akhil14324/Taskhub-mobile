@@ -1,174 +1,179 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, ScrollView, ActivityIndicator } from 'react-native';
+import { View, Text, ScrollView, ActivityIndicator, Pressable, Platform } from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import api from '../api/client';
 import { useColors } from '../context/ThemeContext';
 import { useChat } from '../context/ChatContext';
-import { spacing, BRAND } from '../theme/theme';
+import { useTodos } from '../context/TodoContext';
+import { spacing, radius, BRAND } from '../theme/theme';
 import useIsDesktop from '../hooks/useBreakpoint';
 import BackTitle from '../components/BackTitle';
-import { Chip } from '../components/kit';
-import { showToast } from '../utils/events';
+import { accent } from '../components/kit';
+import TodoDetailSheet from '../components/todos/TodoDetailSheet';
+import { on } from '../utils/events';
 import { todayYmd } from '../utils/dates';
-import { Button, Card, Select } from '../components/departments/parts';
-import PlacementPicker from '../components/departments/PlacementPicker';
-import OverviewTab from '../components/departments/OverviewTab';
-import ReportsTab from '../components/departments/ReportsTab';
-import ReviewTab from '../components/departments/ReviewTab';
+import { toXlsxBook, downloadBytes, XLSX_TYPE } from '../utils/xlsxWrite';
+import { Button, Select } from '../components/departments/parts';
 import ManageTab from '../components/departments/ManageTab';
+import DepartmentTasks from '../components/departments/DepartmentTasks';
 import useStructure from '../components/departments/useStructure';
+import { applyDepartment, departmentHex, DEPARTMENT_EVENT } from '../components/departments/assign';
 import {
-  EMPTY_FILTERS, STATUS_OPTIONS, PRIORITY_OPTIONS, DUE_OPTIONS, filterTasks, groupTasks, departmentOptions, employeeOptions, myBusinesses,
+  EMPTY_FILTERS, STATUS_OPTIONS, PRIORITY_OPTIONS, DUE_OPTIONS, filterTasks, departmentList, tasksIn, sortTasks,
+  departmentOptions, ownerOptions, myBusinesses, reportSheets,
 } from '../components/departments/model';
 
-const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-
-/** Business & Department Overview: every task by business and department, its reports, and the classifying. */
+/** Departments: each business's departments with their task counts, and the tasks of the one picked. */
 export default function DepartmentsScreen() {
   const colors = useColors();
   const desktop = useIsDesktop();
   const insets = useSafeAreaInsets();
   const { subscribe } = useChat();
+  const { createTodo } = useTodos();
   const { structure, reload: reloadStructure } = useStructure();
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
-  const [tab, setTab] = useState('overview');
+  const [picked, setPicked] = useState(null); // { business, department } (department null = Unclassified)
   const [filters, setFilters] = useState(EMPTY_FILTERS);
-  const [showFilters, setShowFilters] = useState(false); // phones: the filter boxes wait behind a button
-  const [selected, setSelected] = useState(new Set());
-  const [moving, setMoving] = useState(null); // { task } or { many: true }
-  const [busy, setBusy] = useState(false);
-  const autoDone = useRef(false);
-  const timer = useRef(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [looseFirst, setLooseFirst] = useState(false);
+  const [managing, setManaging] = useState(false);
+  const [openId, setOpenId] = useState(null);
+  const [width, setWidth] = useState(0);
   const today = todayYmd();
+  const timer = useRef(null);
+  const saving = useRef(0);
 
   const load = useCallback(async () => {
     try {
       const res = await api.get('/departments/tasks', { __skipOops: true });
+      if (saving.current > 0) return; // older than what is on screen; the save's own change event asks again
       setData(res.data); setError('');
     } catch (e) {
       setError(e?.response?.status === 404 ? 'Departments are not available on this server yet.' : e?.response?.data?.error || 'Could not load the tasks.');
     }
   }, []);
+  const later = useCallback(() => { clearTimeout(timer.current); timer.current = setTimeout(load, 500); }, [load]);
   useFocusEffect(useCallback(() => { load(); reloadStructure(); }, [load, reloadStructure]));
-  const later = useCallback(() => { clearTimeout(timer.current); timer.current = setTimeout(load, 700); }, [load]);
   useEffect(() => subscribe('todo:changed', later), [subscribe, later]);
+  useEffect(() => on(DEPARTMENT_EVENT, (change) => {
+    saving.current = Math.max(0, saving.current + (change.saving === 'start' ? 1 : -1));
+    if (change.saving === 'start' || change.latest) setData((d) => d && { ...d, tasks: applyDepartment(d.tasks, change) });
+    if (change.saving !== 'start') later();
+  }), [later]);
   useEffect(() => () => clearTimeout(timer.current), []);
 
   const tasks = data?.tasks || [];
-  const filtered = useMemo(() => filterTasks(tasks, filters, structure, today), [tasks, filters, structure, today]);
-  const groups = useMemo(() => groupTasks(tasks, filtered, structure, filters), [tasks, filtered, structure, filters]);
-  const waiting = tasks.filter((t) => !t.department_id && !t.confirmed && t.can_classify).length;
+  const counted = useMemo(() => filterTasks(tasks, filters, today), [tasks, filters, today]);
+  const list = useMemo(() => (structure ? departmentList(structure, tasks, counted, filters, looseFirst) : []), [structure, tasks, counted, filters, looseFirst]);
 
-  const analyze = useCallback(async (again, quiet = false) => {
-    setBusy(true);
-    try {
-      const res = await api.post('/departments/analyze', { again }, { __skipOops: true, timeout: 150000 });
-      await load();
-      const { analyzed, suggested, remaining, ai_error: aiError } = res.data;
-      if (!quiet || aiError) {
-        showToast({
-          message: aiError ? `AI could not answer, so keywords were used. ${aiError}` : analyzed ? `Looked at ${plural(analyzed, 'task')}, ${suggested} with a suggestion${remaining ? ` · ${remaining} more to go` : ''}` : 'Nothing new to analyze',
-          tone: aiError ? 'error' : 'success', icon: 'sparkles',
-        });
-      }
-    } catch (e) {
-      showToast({ message: e?.response?.data?.error || 'Could not analyze the tasks', tone: 'error' });
-    } finally {
-      setBusy(false);
-    }
-  }, [load]);
-  // Opening the review looks at tasks that have never been looked at.
-  useEffect(() => {
-    if (tab !== 'review' || autoDone.current || !data) return;
-    autoDone.current = true;
-    if (tasks.some((t) => !t.department_id && !t.confirmed && !t.analyzed && t.can_classify)) analyze(false, true);
-  }, [tab, data]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const act = async (path, body, verb) => {
-    try {
-      const res = await api.post(`/departments/${path}`, body, { __skipOops: true });
-      const { done, skipped } = res.data;
-      showToast({
-        message: `${plural(done.length, 'task')} ${verb}${skipped.length ? ` · ${skipped.length} skipped: ${skipped[0].error}` : ''}`,
-        tone: done.length ? 'success' : 'error', icon: done.length ? 'checkmark-circle' : 'alert-circle',
-      });
-      setSelected((cur) => new Set([...cur].filter((id) => !done.includes(id))));
-      setMoving(null);
-      await load();
-    } catch (e) {
-      showToast({ message: e?.response?.data?.error || 'That did not work', tone: 'error' });
-    }
-  };
-  const onApprove = (ids) => act('approve', { ids }, 'placed');
-  const onDismiss = (ids) => act('dismiss', { ids }, 'left unclassified');
-  const onMove = (task) => setMoving({ task });
-  const save = async (place) => {
-    if (moving.many) { act('classify', { ids: [...selected], ...place }, 'moved'); return; }
-    act('classify', { ids: [moving.task.id], ...place }, 'moved');
-  };
-  const toggle = (id) => setSelected((s) => { const next = new Set(s); if (next.has(id)) next.delete(id); else next.add(id); return next; });
-  const switchTab = (key) => { setTab(key); setSelected(new Set()); };
+  // A wide window always shows a department's tasks: the picked one, else the first that has some.
+  const rows = list.flatMap((g) => g.rows.map((r) => ({ business: g.business, row: r })));
+  const current = (picked && rows.find((x) => x.business.id === picked.business && x.row.id === picked.department))
+    || (desktop ? rows.find((x) => x.row.count) || rows[0] : null);
+  const shownTasks = current ? sortTasks(tasksIn(structure, counted, current.business.id, current.row.id)) : [];
 
   const set = (key) => (value) => setFilters((f) => ({ ...f, [key]: value, ...(key === 'business' ? { department: 'all' } : {}) }));
-  const chosen = tasks.filter((t) => selected.has(t.id));
-  // Several tasks can be moved at once: business tasks fix the business when they all share it.
-  const fixedFor = moving?.task
-    ? (moving.task.personal ? null : moving.task.business_id)
-    : (chosen.length && chosen.every((t) => !t.personal && t.business_id === chosen[0].business_id) ? chosen[0].business_id : null);
-  const tabs = [['overview', 'Overview'], ['reports', 'Reports'], ['review', `Classify${waiting ? ` (${waiting})` : ''}`], ...(structure?.can_admin ? [['manage', 'Departments']] : [])];
+  const filterCount = Object.keys(EMPTY_FILTERS).filter((k) => filters[k] !== EMPTY_FILTERS[k]).length;
+
+  // A task added here starts in this department.
+  const addTask = async (title) => {
+    try {
+      await createTodo({ title, business_id: current.business.id, department_id: current.row.id || undefined });
+      await load();
+      return true;
+    } catch (e) {
+      return false;
+    }
+  };
+
+  const exportExcel = () => downloadBytes(`department-report-${today}.xlsx`, toXlsxBook(reportSheets(structure, list, counted, today)), XLSX_TYPE);
+
   const pad = desktop ? spacing.xl : spacing.md;
-  const businesses = structure ? myBusinesses(structure, tasks) : [];
-  const filtering = Object.keys(EMPTY_FILTERS).some((k) => filters[k] !== EMPTY_FILTERS[k]);
+  const note = (text) => <Text style={{ fontSize: 13, color: colors.gray[500] }}>{text}</Text>;
+
+  const departmentsPane = (
+    <View style={{ gap: spacing.md }}>
+      {list.map(({ business, rows: own }) => (
+        <View key={business.id} style={{ gap: 4 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4 }}>
+            <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: accent(business.color) }} />
+            <Text accessibilityRole="header" style={{ fontSize: 15, fontWeight: '700', color: colors.gray[900] }}>{business.name}</Text>
+          </View>
+          <View style={{ borderWidth: 1, borderColor: colors.gray[200], borderRadius: radius.md, backgroundColor: colors.white, overflow: 'hidden' }}>
+            {own.map((r, i) => {
+              const on_ = current?.business.id === business.id && current.row.id === r.id;
+              return (
+                <Pressable
+                  key={r.id ?? 'none'} onPress={() => setPicked({ business: business.id, department: r.id })}
+                  accessibilityRole="button" accessibilityState={{ selected: on_ }} accessibilityLabel={`${r.name}, ${r.count} ${r.count === 1 ? 'task' : 'tasks'}`}
+                  style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 42, paddingHorizontal: spacing.md, borderTopWidth: i ? 1 : 0, borderColor: colors.gray[200], backgroundColor: on_ ? colors.brand[50] : hovered ? colors.gray[50] : 'transparent' })}
+                >
+                  <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: r.id ? departmentHex(r.name) : colors.gray[300] }} />
+                  <Text numberOfLines={1} style={{ flex: 1, fontSize: 14, color: r.count ? colors.gray[900] : colors.gray[500] }}>{r.name}{r.site_name ? ` · ${r.site_name}` : ''}</Text>
+                  <Text style={{ fontSize: 13, color: colors.gray[600] }}>{r.count}</Text>
+                  {!desktop && <Ionicons name="chevron-forward" size={15} color={colors.gray[400]} />}
+                </Pressable>
+              );
+            })}
+            {!own.length && <View style={{ padding: spacing.md }}>{note('No department matches.')}</View>}
+          </View>
+        </View>
+      ))}
+      {!list.length && note('You are not part of a business yet.')}
+    </View>
+  );
+
+  const tasksPane = current && (
+    <View style={{ gap: spacing.sm, flex: 1, minWidth: 0 }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+      {!desktop && (
+        <Pressable onPress={() => setPicked(null)} accessibilityRole="button" accessibilityLabel="All departments" style={{ flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 36 }}>
+          <Ionicons name="chevron-back" size={18} color={BRAND} />
+          <Text style={{ color: BRAND, fontWeight: '600' }}>All departments</Text>
+        </Pressable>
+      )}
+      <View>
+        <Text style={{ fontSize: 18, fontWeight: '700', color: colors.gray[900] }}>{current.row.name}</Text>
+        {note(`${current.business.name} · ${shownTasks.length} ${shownTasks.length === 1 ? 'task' : 'tasks'}`)}
+      </View>
+      <DepartmentTasks
+        key={`${current.business.id}:${current.row.id}`}
+        tasks={shownTasks} structure={structure} today={today} wide={width >= 860} onOpen={(t) => setOpenId(t.id)}
+        onAdd={current.business.can_label ? addTask : null} addLabel={`Add a task to ${current.row.name}`}
+      />
+    </View>
+  );
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.page, paddingTop: desktop ? 0 : insets.top }}>
-      <View style={{ paddingHorizontal: pad, paddingVertical: spacing.md }}>
-        {desktop
-          ? <Text style={{ fontSize: 26, fontWeight: '700', color: colors.gray[900] }}>Business & Department Overview</Text>
-          : <BackTitle title="Departments" style={{ fontSize: 22, fontWeight: '700', color: colors.gray[900] }} />}
-        <Text style={{ fontSize: 14, color: colors.gray[600] }}>
-          {data ? `${plural(tasks.length, 'task')} you can see${waiting ? ` · ${waiting} still to classify` : ''}${data.truncated ? ' · only the first 3000 are shown' : ''}` : 'What each business and department is working on'}
-        </Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm, paddingHorizontal: pad, paddingVertical: spacing.md }}>
+        <View style={{ flex: 1, minWidth: 160 }}>
+          {desktop
+            ? <Text style={{ fontSize: 24, fontWeight: '700', color: colors.gray[900] }}>Departments</Text>
+            : <BackTitle title="Departments" style={{ fontSize: 22, fontWeight: '700', color: colors.gray[900] }} />}
+        </View>
+        {/* Together, so on a phone they move under the title as one row. */}
+        <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+          {!managing && <Button small icon="funnel-outline" label={filterCount ? `Filters (${filterCount})` : 'Filters'} onPress={() => setFiltersOpen((v) => !v)} />}
+          {!managing && Platform.OS === 'web' && !!data && !!list.length && <Button small icon="download-outline" label="Export" onPress={exportExcel} />}
+          {!!structure?.can_admin && <Button small icon={managing ? 'arrow-back' : 'settings-outline'} label={managing ? 'Back to tasks' : 'Manage'} onPress={() => setManaging((v) => !v)} />}
+        </View>
       </View>
       <ScrollView contentContainerStyle={{ paddingHorizontal: pad, paddingBottom: 140, gap: spacing.md }} keyboardShouldPersistTaps="handled">
-        <View accessibilityRole="tablist" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-          {tabs.map(([key, label]) => <Chip key={key} label={label} active={tab === key} onPress={() => switchTab(key)} />)}
-        </View>
-
-        {(tab === 'overview' || tab === 'reports') && !!structure && (
-          <Card>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-              <Chip label="All businesses" icon="business-outline" active={filters.business === 'all'} onPress={() => set('business')('all')} />
-              {businesses.map((b) => <Chip key={b.id} label={b.name} active={filters.business === String(b.id)} onPress={() => set('business')(String(b.id))} />)}
-              {tasks.some((t) => !t.business_id) && <Chip label="No business" active={filters.business === 'none'} onPress={() => set('business')('none')} />}
-            </View>
-            {!desktop && (
-              <View style={{ flexDirection: 'row' }}>
-                <Chip label={filtering ? `Filters (${plural(filtered.length, 'task')})` : 'Filters'} icon="options-outline" active={showFilters || filtering} onPress={() => setShowFilters((v) => !v)} />
-              </View>
-            )}
-            {(desktop || showFilters) && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, alignItems: 'center' }}>
-              <Select grow={!desktop} label="Department" value={filters.department} options={departmentOptions(structure, filters.business)} onChange={set('department')} />
-              <Select grow={!desktop} label="Assigned employee" value={filters.employee} options={employeeOptions(tasks)} onChange={set('employee')} />
-              <Select grow={!desktop} label="Task status" value={filters.status} options={STATUS_OPTIONS} onChange={set('status')} />
-              <Select grow={!desktop} label="Priority" value={filters.priority} options={PRIORITY_OPTIONS} onChange={set('priority')} />
-              <Select grow={!desktop} label="Due date" value={filters.due} options={DUE_OPTIONS} onChange={set('due')} />
-              {filtering && <Button small label="Clear filters" icon="close" onPress={() => setFilters(EMPTY_FILTERS)} />}
-              {filtering && <Text style={{ fontSize: 12, color: colors.gray[500] }}>{plural(filtered.length, 'task')} match</Text>}
-            </View>}
-          </Card>
+        {filtersOpen && !managing && !!structure && (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, alignItems: 'center' }}>
+            <Select grow={!desktop} label="Business" value={filters.business} options={[['all', 'All businesses'], ...myBusinesses(structure, tasks).map((b) => [String(b.id), b.name])]} onChange={set('business')} />
+            <Select grow={!desktop} label="Department" value={filters.department} options={departmentOptions(structure, filters.business)} onChange={set('department')} />
+            <Select grow={!desktop} label="Owner" value={filters.owner} options={ownerOptions(tasks)} onChange={set('owner')} />
+            <Select grow={!desktop} label="Status" value={filters.status} options={STATUS_OPTIONS} onChange={set('status')} />
+            <Select grow={!desktop} label="Priority" value={filters.priority} options={PRIORITY_OPTIONS} onChange={set('priority')} />
+            <Select grow={!desktop} label="Due date" value={filters.due} options={DUE_OPTIONS} onChange={set('due')} />
+            <Select grow={!desktop} label="Order" value={looseFirst ? 'first' : 'last'} options={[['last', 'A to Z, Unclassified last'], ['first', 'A to Z, Unclassified first']]} onChange={(v) => setLooseFirst(v === 'first')} />
+            {!!filterCount && <Button small label="Clear" icon="close" onPress={() => setFilters(EMPTY_FILTERS)} />}
+          </View>
         )}
-
-        {tab === 'overview' && !!chosen.length && (
-          <Card style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' }}>
-            <Text style={{ fontWeight: '700', color: colors.gray[900] }}>{chosen.length} selected</Text>
-            <Button label="Move to department…" icon="swap-horizontal" tone="solid" onPress={() => setMoving({ many: true })} />
-            <Button label="Clear" onPress={() => setSelected(new Set())} />
-          </Card>
-        )}
-
         {!!error && (
           <View style={{ gap: spacing.sm, alignItems: 'flex-start' }}>
             <Text style={{ color: colors.red[600] }}>{error}</Text>
@@ -176,27 +181,17 @@ export default function DepartmentsScreen() {
           </View>
         )}
         {(!data || !structure) && !error && <ActivityIndicator color={BRAND} style={{ marginTop: spacing.xl }} />}
-        {!!data && !!structure && (
-          <>
-            {tab === 'overview' && <OverviewTab key={filters.business} groups={groups} structure={structure} today={today} desktop={desktop} selected={selected} onSelect={toggle} onMove={onMove} onApprove={onApprove} />}
-            {tab === 'reports' && <ReportsTab groups={groups} tasks={filtered} today={today} />}
-            {tab === 'review' && (
-              <ReviewTab
-                tasks={tasks} structure={structure} selected={selected} setSelected={setSelected} busy={busy}
-                onAnalyze={analyze} onApprove={onApprove} onDismiss={onDismiss} onMove={onMove} onMoveMany={() => setMoving({ many: true })}
-              />
-            )}
-            {tab === 'manage' && structure.can_admin && <ManageTab structure={structure} tasks={tasks} onChanged={() => { reloadStructure(); load(); }} />}
-          </>
-        )}
+        {!!data && !!structure && (managing && structure.can_admin ? (
+          <ManageTab structure={structure} tasks={tasks} onChanged={() => { reloadStructure(); load(); }} />
+        ) : desktop ? (
+          <View style={{ flexDirection: 'row', gap: spacing.lg, alignItems: 'flex-start' }}>
+            <View style={{ width: 280 }}>{departmentsPane}</View>
+            {tasksPane}
+          </View>
+        ) : tasksPane || departmentsPane)}
+        {!!data?.truncated && note('Only the first 3000 tasks are shown.')}
       </ScrollView>
-      <PlacementPicker
-        open={!!moving} structure={structure}
-        title={moving?.many ? `Move ${plural(selected.size, 'task')}` : 'Move to department'}
-        initial={moving?.task || (fixedFor ? { business_id: fixedFor } : null)} fixedBusiness={fixedFor}
-        note={moving?.many && !fixedFor ? 'Business tasks only move within their own business; others are skipped. For a personal to-do the business is only a label.' : moving?.task?.personal ? 'For a personal to-do the business is only a label: who can see it does not change.' : null}
-        onSave={save} onClose={() => setMoving(null)}
-      />
+      <TodoDetailSheet todoId={openId} onClose={() => { setOpenId(null); load(); }} />
     </View>
   );
 }

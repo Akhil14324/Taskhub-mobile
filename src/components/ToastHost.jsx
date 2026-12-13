@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { View, Text, StyleSheet, Pressable } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -53,8 +54,9 @@ export default function ToastHost() {
   const tone = toast.tone || 'default';
   const iconColor = tone === 'success' ? colors.green[500] : tone === 'error' ? colors.red[500] : colors.brand[400];
 
-  return (
-    <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, isBanner ? { justifyContent: 'flex-start' } : { justifyContent: 'flex-end' }]}>
+  // Portalled past any open window (a Modal is its own layer on the body), so Undo can still be seen and pressed.
+  return createPortal(
+    <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { position: 'fixed', zIndex: 10000 }, isBanner ? { justifyContent: 'flex-start' } : { justifyContent: 'flex-end' }]}>
       <Animated.View
         style={[
           styles.wrap,
@@ -90,7 +92,8 @@ export default function ToastHost() {
           )}
         </Pressable>
       </Animated.View>
-    </View>
+    </View>,
+    document.body,
   );
 }
 

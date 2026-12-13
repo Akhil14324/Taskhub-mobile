@@ -96,12 +96,14 @@ const createStyles = (colors) => StyleSheet.create({
     width: '100%',
     maxWidth: 420,
     maxHeight: 400,
+    flexShrink: 1, // a short window (phone held sideways): shrink and scroll, never run off the screen
     backgroundColor: colors.white,
     borderRadius: radius.lg,
     padding: spacing.sm,
   },
   scroll: {
     maxHeight: 380,
+    flexShrink: 1,
   },
   option: {
     flexDirection: 'row',

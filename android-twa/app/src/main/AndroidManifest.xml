@@ -96,7 +96,7 @@
         </activity>
 
         <service
-            android:name="com.google.androidbrowserhelper.trusted.DelegationService"
+            android:name=".AlarmDelegationService"
             android:enabled="true"
             android:exported="true">
             <intent-filter>

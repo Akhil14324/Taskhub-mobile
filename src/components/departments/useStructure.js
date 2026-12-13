@@ -7,6 +7,9 @@ let cache = { user: null, data: null };
 let inflight = null;
 const listeners = new Set();
 
+/** What was last loaded, for code outside React (null until then). */
+export const cachedStructure = () => cache.data;
+
 export function loadStructure(userId) {
   if (!inflight || inflight.user !== userId) {
     const promise = api.get('/departments/structure', { __skipOops: true })

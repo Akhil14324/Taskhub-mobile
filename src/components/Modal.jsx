@@ -16,6 +16,7 @@ import { SPRING } from '../theme/motion';
 import AnimatedPressable from './AnimatedPressable';
 import useIsDesktop from '../hooks/useBreakpoint';
 import useBackClose from '../hooks/useBackClose';
+import useKeyboardInset from '../hooks/useKeyboardInset';
 
 const SCREEN_HEIGHT = Dimensions.get('window').height;
 const CLOSE_SPRING = { ...SPRING.smooth, overshootClamping: true };
@@ -26,6 +27,8 @@ export default function Modal({ open, onClose, title, children, width = 460 }) {
   const desktop = useIsDesktop();
   const colors = useColors();
   const insets = useSafeAreaInsets();
+  // iPhone Safari draws the keyboard over the sheet: the sheet sits above it, so its lower fields and buttons stay in reach.
+  const keyboard = useKeyboardInset();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const translateY = useSharedValue(SCREEN_HEIGHT);
   const overlayOpacity = useSharedValue(0);
@@ -83,9 +86,9 @@ export default function Modal({ open, onClose, title, children, width = 460 }) {
       onRequestClose={onClose}
     >
       <TouchableWithoutFeedback onPress={onClose}>
-        <Animated.View {...glass('scrim')} style={[styles.overlay, desktop && styles.overlayDesktop, overlayStyle]}>
+        <Animated.View {...glass('scrim')} style={[styles.overlay, desktop && styles.overlayDesktop, keyboard > 0 && { paddingBottom: keyboard }, overlayStyle]}>
           <TouchableWithoutFeedback onPress={() => {}}>
-            <Animated.View {...glass('sheet')} style={[styles.container, desktop ? [styles.dialog, { maxWidth: width }] : { paddingBottom: spacing.xxxl + insets.bottom }, sheetStyle]}>
+            <Animated.View {...glass('sheet')} style={[styles.container, desktop ? [styles.dialog, { maxWidth: width }] : { paddingBottom: keyboard > 0 ? spacing.md : spacing.xxxl + insets.bottom }, sheetStyle]}>
               <View style={styles.header}>
                 <Text style={styles.title}>{title}</Text>
                 <AnimatedPressable onPress={onClose} style={styles.closeBtn} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} accessibilityLabel="Close" haptic="light">
@@ -131,6 +134,7 @@ const createStyles = (colors) => StyleSheet.create({
   },
   title: {
     ...type.headline,
+    flex: 1, // a long title wraps instead of pushing the close button off the screen
     color: colors.gray[900],
   },
   closeBtn: {

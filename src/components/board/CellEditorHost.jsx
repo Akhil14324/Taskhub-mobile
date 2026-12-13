@@ -11,6 +11,9 @@ import {
   StatusEditor, LabelsEditor, PersonEditor, OptionsEditor, OptionsListEditor, TextEditor, PriorityEditor, PaletteGrid, BoardMeta,
 } from './Cells';
 import { cellValue, itemWordOf } from './model';
+import DepartmentList from '../departments/DepartmentList';
+import useStructure from '../departments/useStructure';
+import { choicesFor, mayMoveDepartment, setDepartment } from '../departments/assign';
 import { formatDue } from '../../utils/dates';
 import { formatDuration, parseDuration } from '../../utils/todoMeta';
 import { useColors } from '../../context/ThemeContext';
@@ -25,6 +28,7 @@ export function mayEdit(item, column) {
   if (!column) return !!p.can_edit;
   if (column.system_key === 'status' || column.kind === 'status') return !!(p.can_change_status || p.can_edit);
   if (column.system_key === 'person') return !!p.can_assign;
+  if (column.system_key === 'department') return mayMoveDepartment(item);
   if (column.system_key) return !!p.can_edit;
   return !!(p.can_change_status || p.can_edit);
 }
@@ -260,6 +264,7 @@ export default function CellEditorHost({ editing, onClose, board, people, action
   const meta = useContext(BoardMeta);
   const [stage, setStage] = useState('main');
   const [picker, setPicker] = useState(null);
+  const { structure } = useStructure(editing?.column?.kind === 'department');
   const item = editing?.item;
   const column = editing?.column;
   const values = board?.values;
@@ -395,6 +400,12 @@ export default function CellEditorHost({ editing, onClose, board, people, action
         </View>
       </View>
     );
+  } else if (column.kind === 'department') {
+    // The task as it is now, so a second change starts from the first.
+    const task = liveItem || item;
+    body = structure
+      ? <DepartmentList choices={choicesFor(structure, task, !!task.permissions?.can_classify)} value={task.department_id} onPick={done((id) => setDepartment(task, id))} />
+      : <ActivityIndicator style={{ margin: spacing.md }} />;
   } else if (column.kind === 'priority') {
     body = <PriorityEditor value={item.priority} onDone={done((p) => actions.updateFields(item, { priority: p }))} />;
   } else if (column.kind === 'dropdown') {

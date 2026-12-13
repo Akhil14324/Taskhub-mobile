@@ -15,6 +15,7 @@ import { glass } from '../../theme/glass';
 import AskWhy from './AskWhy';
 import DescriptionInput from './DescriptionInput';
 import DueDatePicker from '../DueDatePicker';
+import { ReadOnlyProperties } from './TaskProperties';
 import { formatDue, formatTime } from '../../utils/dates';
 import { firstName } from '../../utils/names';
 
@@ -205,6 +206,13 @@ export default function MonitorTodoSheet({ todoId, onClose, onChanged }) {
           </View>
 
           <HealthBanner todo={todo} now={now} />
+
+          {!!data.properties?.columns.some((c) => !c.system_key && !c.settings?.hidden_in_task) && (
+            <>
+              <Text style={styles.label}>Properties</Text>
+              <View style={{ marginHorizontal: spacing.sm }}><ReadOnlyProperties todo={todo} properties={data.properties} /></View>
+            </>
+          )}
 
           {openBlockers.map((b) => {
             const meta = BLOCKER_KINDS[b.kind];

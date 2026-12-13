@@ -4,6 +4,13 @@ import { overlayKeyboardHeight, rememberKeyboard } from '../utils/keyboardMode';
 import { appZoom } from '../utils/viewport';
 
 /**
+ * The height to subtract the inset from. On the web react-native's window height is the *visual* viewport, which the
+ * keyboard has already shortened, so taking the inset off that counts the keyboard twice. Use this instead. In style
+ * pixels, like useViewport (the app's own zoom, utils/viewport).
+ */
+export const layoutHeight = (fallback) => (Platform.OS === 'web' && typeof window !== 'undefined' ? window.innerHeight / appZoom() : fallback);
+
+/**
  * Height of the on-screen keyboard overlapping the bottom of the window.
  * - Native: from Keyboard events.
  * - Web: iOS Safari only shrinks the *visual* viewport, so fixed bottom sheets end up

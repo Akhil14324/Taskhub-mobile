@@ -21,6 +21,7 @@ import { useFreshness } from '../utils/freshness';
 import { paletteHex, paletteInk } from '../components/board/model';
 import { reworkTag } from '../utils/reviewGate';
 import { firstName } from '../utils/names';
+import DepartmentLabel from '../components/departments/DepartmentLabel';
 
 // Stage colours of the to-do statuses, the same as a board's default status labels.
 const STATUS = {
@@ -59,6 +60,7 @@ function Row({ todo, todos, meId, onOpen, onTick }) {
           {meta}{progress ? ` · ${progress.done}/${progress.total} steps (${progress.pct}%)` : ''}
         </Text>
       </View>
+      {!!todo.department_name && <DepartmentLabel name={todo.department_name} small style={{ maxWidth: 130 }} />}
       <View style={{ alignItems: 'flex-end', gap: 4 }}>
         {!!when && (
           <Text style={{ fontSize: 13, fontWeight: late ? '700' : '400', color: late ? colors.red[600] : colors.gray[700] }}>

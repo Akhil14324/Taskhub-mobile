@@ -5,7 +5,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useColors } from '../../context/ThemeContext';
 import { spacing, radius, BRAND } from '../../theme/theme';
 import { statusLabelOf, paletteHex, paletteInk } from './model';
-import { LANE_FILTERS, laneFilterFn, laneFilterText, loadLaneFilters, saveLaneFilters } from './laneFilters';
+import { LANE_FILTERS, departmentLaneFilters, laneFilterFn, laneFilterText, loadLaneFilters, saveLaneFilters } from './laneFilters';
 import { useAuth } from '../../context/AuthContext';
 import { makeDraggable } from '../../hooks/useWebReorder';
 import { mayEdit } from './CellEditorHost';
@@ -362,7 +362,10 @@ export default function BoardKanban({ board, items, people, onOpenItem, onMove, 
       </ScrollView>
       {filterMenu && (
         <Popover visible anchor={filterMenu.anchor} onClose={() => setFilterMenu(null)} width={250}>
-          {LANE_FILTERS.filter(([key]) => laneFilterKeys(filterMenu.label).includes(key)).map(([key, text]) => (
+          {[
+            ...LANE_FILTERS.filter(([key]) => laneFilterKeys(filterMenu.label).includes(key)),
+            ...departmentLaneFilters(items.filter((t) => !t.parent_id && statusLabelOf(t, statusCol, board.values)?.id === filterMenu.label.id)),
+          ].map(([key, text]) => (
             <MenuItem key={key} icon={(laneFilters[filterMenu.label.id] || 'all') === key ? 'checkmark' : 'ellipse-outline'} label={text}
               onPress={() => { setLaneFilter(filterMenu.label.id, key); setFilterMenu(null); }} />
           ))}
