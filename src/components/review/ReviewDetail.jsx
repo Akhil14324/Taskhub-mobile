@@ -14,6 +14,7 @@ import { useChat } from '../../context/ChatContext';
 import { openTab } from '../../navigation/navigationRef';
 import ReviewThread from './ReviewThread';
 import ReworkBanner from './ReworkBanner';
+import ReworkEvidence, { useReworkEvidence, evidenceIds, UPLOAD_PROBLEM } from './ReworkEvidence';
 import { Button, Heading, Input, StatusBadge, dayText, errorText, when } from './parts';
 
 const TASK_STATUS = { todo: 'Not started', in_progress: 'In progress', blocked: 'Stuck', in_review: 'Pending review', on_hold: 'On hold', done: 'Completed' };
@@ -44,6 +45,12 @@ export default function ReviewDetail({ reviewId, action, onClose, onChanged, onR
   const [busy, setBusy] = useState(false);
   const shown = useRef(null);
   if (reviewId) shown.current = reviewId; // keeps the content while the window closes
+  // Photos and PDFs that explain a rework request (or a push), uploaded while the comment is written.
+  const evidence = useReworkEvidence(!!reviewId && !!asking);
+  const forget = evidence.clear;
+  // The upload warning goes once no file is failing any more (retried or removed).
+  const failing = evidence.items.some((it) => it.status === 'failed');
+  useEffect(() => { if (!failing) setProblem((p) => (p === UPLOAD_PROBLEM ? '' : p)); }, [failing]);
 
   const load = useCallback(async (id) => {
     try {
@@ -57,7 +64,9 @@ export default function ReviewDetail({ reviewId, action, onClose, onChanged, onR
     if (!reviewId) return;
     setData(null); setError(''); setNote(''); setProblem(''); setAsking(action || null);
     load(reviewId);
-  }, [reviewId, action, load]);
+    // Files picked for a decision that was never sent are taken back when the window moves on or closes.
+    return () => forget({ discard: true });
+  }, [reviewId, action, load, forget]);
   // New comments, a resubmission or someone else's decision show while the window is open.
   const openTask = data?.task?.id;
   useEffect(() => {
@@ -80,12 +89,17 @@ export default function ReviewDetail({ reviewId, action, onClose, onChanged, onR
     }
     setBusy(true); setProblem('');
     try {
-      const res = await api.post(`/reviews/${review.id}/${decision}`, { note: text }, { __skipOops: true });
+      // Every chosen file must be uploaded first: a rework request never goes out without its evidence.
+      const files = decision === 'approve' ? { ids: [] } : await evidenceIds(evidence, review.id);
+      if (files.error) { setProblem(files.error); return; }
+      const body = decision === 'approve' ? { note: text } : { note: text, attachment_ids: files.ids };
+      const res = await api.post(`/reviews/${review.id}/${decision}`, body, { __skipOops: true });
       showToast({
         message: decision === 'approve' ? (res.data.rolled_to ? `Approved. Repeats on ${formatDue(res.data.rolled_to)}` : 'Approved. The task is Completed.') : ASK[decision].done,
         tone: 'success',
       });
       setNote(''); setAsking(null);
+      evidence.clear();
       await load(reviewId);
       onChanged();
     } catch (err) {
@@ -105,7 +119,13 @@ export default function ReviewDetail({ reviewId, action, onClose, onChanged, onR
   const body = { fontSize: fontSize.base, color: colors.gray[800], lineHeight: 20 };
   const quiet = { fontSize: fontSize.sm, color: colors.gray[500] };
   const files = data?.files || [];
-  const sentWith = (round) => files.filter((f) => (round.attachment_ids || []).includes(f.id));
+  // Work evidence the employee sent with a round (the server's `submitted_files`; older servers: match the ids).
+  const sentWith = (round) => round.submitted_files || files.filter((f) => (round.attachment_ids || []).includes(f.id));
+  const nFiles = (n) => (n === 1 ? '1 file' : `${n} files`);
+  const thisRound = data?.rounds?.find((r) => r.id === review?.id);
+  // The task's own files, less this round's work files (shown just above under "Submitted work").
+  const shownAbove = new Set(thisRound ? sentWith(thisRound).map((f) => f.id) : []);
+  const taskFiles = files.filter((f) => !f.comment_id && !shownAbove.has(f.id));
   const completed = review?.task_done ? review.task_done_at : null;
 
   return (
@@ -137,17 +157,18 @@ export default function ReviewDetail({ reviewId, action, onClose, onChanged, onR
                 <Text style={{ fontSize: fontSize.base, fontWeight: '700', color: colors.gray[900] }}>{ASK[asking].title}</Text>
                 {asking === 'push' && <Text style={quiet}>The due date becomes tomorrow. The task is not approved: it comes back to you for review.</Text>}
                 <Input key={asking} value={note} onChangeText={(v) => { setNote(v); setProblem(''); }} multiline autoFocus maxLength={2000} placeholder={ASK[asking].placeholder} accessibilityLabel="Review comment" />
+                <ReworkEvidence att={evidence} targetId={review.id} active disabled={busy} />
                 {!!problem && <Text style={{ color: colors.red[600], fontSize: fontSize.sm }}>{problem}</Text>}
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-                  <Button label={ASK[asking].confirm} icon={ASK[asking].icon} tone="solid" disabled={busy} onPress={() => decide(asking)} />
-                  <Button label="Cancel" disabled={busy} onPress={() => { setAsking(null); setProblem(''); }} />
+                  <Button label={evidence.busy ? 'Uploading files…' : ASK[asking].confirm} icon={evidence.busy ? 'cloud-upload-outline' : ASK[asking].icon} tone="solid" disabled={busy || evidence.busy} onPress={() => decide(asking)} />
+                  <Button label="Cancel" disabled={busy} onPress={() => { setAsking(null); setProblem(''); evidence.clear({ discard: true }); }} />
                 </View>
               </View>
             )}
             {(!review.can_decide || !asking) && !!problem && <Text style={{ color: colors.red[600], fontSize: fontSize.sm, marginTop: spacing.sm }}>{problem}</Text>}
             {sentBack && (
               <View style={{ marginTop: spacing.md }}>
-                <ReworkBanner mine={mine} review={{ kind: review.decision_kind, by: review.decided_by_name || review.reviewer_name, note: review.decision_note, at: review.decided_at, new_due_date: review.new_due_date }}>
+                <ReworkBanner mine={mine} review={{ kind: review.decision_kind, by: review.decided_by_name || review.reviewer_name, note: review.decision_note, at: review.decided_at, new_due_date: review.new_due_date, files: review.decision_files }}>
                   {mine && <Button small label="Resubmit for Review" icon="send" tone="solid" onPress={() => onResubmit({ todoId: task.id, reviewerId: review.reviewer_id })} />}
                   {mine && <Button small label="Open task" icon="create-outline" onPress={() => { onClose(); openTab('Todos', { highlightId: task.id }); }} />}
                 </ReworkBanner>
@@ -167,6 +188,15 @@ export default function ReviewDetail({ reviewId, action, onClose, onChanged, onR
               {!!task.labels?.length && fact('Labels', task.labels.join(', '))}
             </View>
 
+            {!!thisRound && (!!thisRound.submit_note || !!sentWith(thisRound).length) && (
+              <>
+                <Heading>Submitted work</Heading>
+                <Text style={quiet}>From {thisRound.submitter_name} · {when(thisRound.submitted_at)}</Text>
+                {!!thisRound.submit_note && <Text style={body} selectable>{thisRound.submit_note}</Text>}
+                {!!sentWith(thisRound).length && <AttachmentList items={sentWith(thisRound)} />}
+              </>
+            )}
+
             <Heading>Description</Heading>
             <Text style={task.notes ? body : quiet} selectable>{task.notes || 'No description.'}</Text>
 
@@ -182,10 +212,10 @@ export default function ReviewDetail({ reviewId, action, onClose, onChanged, onR
               </>
             )}
 
-            {!!files.filter((f) => !f.comment_id).length && (
+            {!!taskFiles.length && (
               <>
                 <Heading>Attachments</Heading>
-                <AttachmentList items={files.filter((f) => !f.comment_id)} />
+                <AttachmentList items={taskFiles} />
               </>
             )}
 
@@ -198,7 +228,12 @@ export default function ReviewDetail({ reviewId, action, onClose, onChanged, onR
                 <Text style={{ fontSize: fontSize.sm, fontWeight: '700', color: colors.gray[900] }}>Round {r.round}{r.round > 1 ? ' · resubmitted' : ''}</Text>
                 <Text style={body}>{r.submitter_name} submitted it to {r.reviewer_name} · {when(r.submitted_at)}</Text>
                 {!!r.submit_note && <Text style={[body, { color: colors.gray[600] }]} selectable>“{r.submit_note}”</Text>}
-                {!!sentWith(r).length && <AttachmentList items={sentWith(r)} />}
+                {!!sentWith(r).length && (
+                  <>
+                    <Text style={quiet}>Work files from {r.submitter_name} · {nFiles(sentWith(r).length)}</Text>
+                    <AttachmentList items={sentWith(r)} />
+                  </>
+                )}
                 {r.submitted_notes != null && r.submitted_notes !== (task.notes || '') && (
                   <Text style={quiet} selectable>Description as submitted: {r.submitted_notes || 'none'}</Text>
                 )}
@@ -210,6 +245,12 @@ export default function ReviewDetail({ reviewId, action, onClose, onChanged, onR
                 )}
                 {!!r.new_due_date && <Text style={body}>Due date: {dayText(r.previous_due_date)} → {dayText(r.new_due_date)}</Text>}
                 {!!r.decision_note && <Text style={body} selectable>{r.status === 'approved' || r.status === 'withdrawn' ? r.decision_note : `Comment: ${r.decision_note}`}</Text>}
+                {!!r.decision_files?.length && (
+                  <>
+                    <Text style={quiet}>Correction files from {r.decided_by_name || r.reviewer_name} · {nFiles(r.decision_files.length)}</Text>
+                    <AttachmentList items={r.decision_files} />
+                  </>
+                )}
               </View>
             ))}
             {!!completed && <Text style={{ fontSize: fontSize.sm, fontWeight: '700', color: colors.green[600] }}>Completed {when(completed)}</Text>}
