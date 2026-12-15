@@ -258,6 +258,8 @@ export function TodoProvider({ children }) {
     setTodos((prev) => sortTodos([...prev, temp]));
     createQueue.current = createQueue.current.then(() => createRemote(payload, { ...opts, tempId })).catch((err) => {
       setTodos((prev) => prev.filter((t) => t.id !== tempId));
+      // The caller may still hold what belonged to it (files attached in Quick add): it gets them back.
+      try { opts.onError?.(err); } catch { /* the caller's own problem */ }
       showToast({ message: err.response?.data?.error || 'Could not save that to-do. Please try again.', tone: 'error', icon: 'alert-circle' });
     });
     return temp;
