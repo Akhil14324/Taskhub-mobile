@@ -160,6 +160,7 @@ export default function TodosScreen() {
   // Quick add grows out of the floating capsule: its window rect, what was typed, and whether the capsule is covered.
   const [addOrigin, setAddOrigin] = useState(null);
   const [addText, setAddText] = useState('');
+  const [addFiles, setAddFiles] = useState(null); // photos / PDFs picked or dropped on the capsule
   const [capsuleHidden, setCapsuleHidden] = useState(false);
   const [scope, setScope] = useState(() => (route.params?.business_id ? 'business' : 'mine'));
   const now = useNowTick(60000);
@@ -1447,7 +1448,7 @@ export default function TodosScreen() {
             lists={lists}
             hidden={capsuleHidden}
             onMore={() => setAddOpen(true)}
-            onExpand={({ rect, text }) => { setAddOrigin(rect); setAddText(text || ''); setAddOpen(true); }}
+            onExpand={({ rect, text, files }) => { setAddOrigin(rect); setAddText(text || ''); setAddFiles(files?.length ? files : null); setAddOpen(true); }}
           />
         </View>
       )}
@@ -1508,8 +1509,9 @@ export default function TodosScreen() {
         origin={addOrigin}
         getOrigin={addOrigin ? (cb) => inlineAddRef.current?.measure?.(cb) : undefined}
         initialText={addText}
+        initialFiles={addFiles}
         onMorphStart={() => setCapsuleHidden(true)}
-        onClosed={() => { setCapsuleHidden(false); setAddOrigin(null); setAddText(''); }}
+        onClosed={() => { setCapsuleHidden(false); setAddOrigin(null); setAddText(''); setAddFiles(null); }}
         defaults={typeof addOpen === 'object' ? { ...quickAddDefaults, ...addOpen } : quickAddDefaults}
       />
       <TodoDetailSheet todoId={openTodoId} onClose={() => setOpenTodoId(null)} />

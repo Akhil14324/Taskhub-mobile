@@ -11,6 +11,7 @@ import { spacing, radius, fontSize } from '../../theme/theme';
 import { parseQuickAdd } from '../../utils/quickAdd';
 import { showToast } from '../../utils/events';
 import { holdKeyboardOverlay } from '../../utils/keyboardMode';
+import { pickFiles, filesFrom, dragHasFiles } from '../../utils/attachFiles';
 
 /**
  * With onExpand, touching the capsule does not type in place: it hands over to the full Quick add dialog,
@@ -72,16 +73,42 @@ const InlineQuickAdd = forwardRef(function InlineQuickAdd({ defaults = {}, lists
     }
   };
 
-  const expand = () => {
+  const expand = (files) => {
     const node = wrapRef.current;
-    if (!node?.measureInWindow) { onExpand({ rect: null, text }); return; }
+    if (!node?.measureInWindow) { onExpand({ rect: null, text, files }); return; }
     node.measureInWindow((x, y, width, height) => {
-      onExpand({ rect: { x, y, width, height, radius: height / 2 }, text });
+      onExpand({ rect: { x, y, width, height, radius: height / 2 }, text, files });
       setText('');
       // No blur here: iOS only raises the keyboard from a tap, so this input keeps focus (and the keyboard up)
       // until the dialog's own input takes it over. It lets go once the capsule is back (see below).
     });
   };
+
+  // The paperclip: pick photos or PDFs, then the Quick add dialog opens with them (and anything typed) in it.
+  const attach = async () => {
+    const files = await pickFiles();
+    if (files.length && onExpand) expand(files);
+  };
+  // Photos or PDFs dropped on the capsule (desktop) open the dialog the same way.
+  const [dropping, setDropping] = useState(false);
+  useEffect(() => {
+    const node = wrapRef.current;
+    if (!onExpand || hidden || !node?.addEventListener) return undefined;
+    const over = (e) => { if (!dragHasFiles(e)) return; e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'; setDropping(true); };
+    const leave = () => setDropping(false);
+    const drop = (e) => {
+      if (!dragHasFiles(e)) return;
+      e.preventDefault();
+      setDropping(false);
+      const files = filesFrom(e.dataTransfer);
+      if (files.length) expand(files);
+    };
+    node.addEventListener('dragover', over);
+    node.addEventListener('dragleave', leave);
+    node.addEventListener('drop', drop);
+    return () => { node.removeEventListener('dragover', over); node.removeEventListener('dragleave', leave); node.removeEventListener('drop', drop); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onExpand, hidden, text]);
 
   // When the dialog closes, let go of any focus the browser put back here.
   useEffect(() => {
@@ -101,7 +128,7 @@ const InlineQuickAdd = forwardRef(function InlineQuickAdd({ defaults = {}, lists
     <Animated.View
       {...glass('capsule')}
       pointerEvents={hidden ? 'none' : 'auto'}
-      style={[styles.wrap, hidden && { opacity: 0 }, capsuleStyle]}
+      style={[styles.wrap, hidden && { opacity: 0 }, dropping && styles.dropping, capsuleStyle]}
     >
       <Ionicons name="add-circle" size={24} color={colors.brand[600]} />
       <TextInput
@@ -128,6 +155,11 @@ const InlineQuickAdd = forwardRef(function InlineQuickAdd({ defaults = {}, lists
         style={styles.input}
         returnKeyType="done"
       />
+      {!!onExpand && (
+        <AnimatedPressable onPress={attach} haptic="light" scale={0.88} accessibilityLabel="Attach photos or PDFs" style={styles.attach}>
+          <Ionicons name="attach" size={21} color={colors.gray[500]} />
+        </AnimatedPressable>
+      )}
       <Animated.View style={sendStyle} pointerEvents={hasText ? 'auto' : 'none'}>
         <AnimatedPressable onPress={submit} haptic="light" scale={0.88} accessibilityLabel="Add to-do" style={styles.send} {...glass('accent')}>
           <Ionicons name="arrow-up" size={18} color="#fff" />
@@ -154,4 +186,6 @@ const createStyles = (colors) => StyleSheet.create({
   input: { flex: 1, paddingVertical: 14, fontSize: fontSize.md, letterSpacing: -0.2, color: colors.gray[900], outlineStyle: 'none' },
   send: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.brand[600] },
   more: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', marginLeft: -48 },
+  attach: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  dropping: { borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.brand[500] },
 });
