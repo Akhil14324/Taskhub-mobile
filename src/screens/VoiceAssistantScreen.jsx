@@ -393,7 +393,7 @@ export default function VoiceAssistantScreen() {
           <View style={styles.consent}>
             <Ionicons name="shield-checkmark-outline" size={48} color={colors.brand[600]} />
             <Text style={styles.consentText}>{word(lang, 'consent')}</Text>
-            <AnimatedPressable onPress={allow} style={[styles.bigButton, glass('accent')]} accessibilityLabel="Allow microphone">
+            <AnimatedPressable onPress={allow} {...glass('accent')} style={[styles.bigButton, { backgroundColor: colors.brand[600] }]} accessibilityLabel="Allow microphone">
               <Ionicons name="mic" size={26} color="#fff" />
               <Text style={styles.bigButtonText}>{word(lang, 'allow')}</Text>
             </AnimatedPressable>
