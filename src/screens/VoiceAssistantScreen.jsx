@@ -184,6 +184,10 @@ export default function VoiceAssistantScreen() {
     const voice = data.audio || (aliveRef.current ? await voiceFor(data.reply?.text, replyLang) : null);
     if (!aliveRef.current || busyRef.current || listenRef.current) return; // a newer question was started meanwhile
     await say(data.reply?.text, replyLang, voice);
+    // A task just finished (done, or sent for review): once that is said, clear it off the screen.
+    const finished = data.result?.ok && data.show?.kind === 'changed' && data.show.items?.length
+      && data.show.items.every((t) => t.status === 'done' || t.status === 'in_review');
+    if (finished && aliveRef.current && showRef.current === data.show) { setShow(null); walkRef.current.clear(); }
     // A list came with the answer: now explain its tasks one by one (listening again comes after the last one).
     if (data.walk && aliveRef.current && await walkRef.current.begin()) return;
     // Keep talking: listen again right away, unless nothing was heard twice in a row. Never after the greeting: the
