@@ -127,8 +127,9 @@ export default function VoiceAssistantScreen() {
     ].slice(-40));
     missesRef.current = data.not_heard ? missesRef.current + 1 : 0;
     await say(data.reply?.text, replyLang, data.audio);
-    // Keep talking: listen again right away, unless nothing was heard twice in a row.
-    if (aliveRef.current && keepRef.current && missesRef.current < 2) startListeningRef.current();
+    // Keep talking: listen again right away, unless nothing was heard twice in a row. Never after the greeting: the
+    // microphone first opens from the person's own tap, so the browser's permission question comes when they expect it.
+    if (event !== 'open' && aliveRef.current && keepRef.current && missesRef.current < 2) startListeningRef.current();
   }, [lang, say]);
 
   const startListening = useCallback(async () => {
