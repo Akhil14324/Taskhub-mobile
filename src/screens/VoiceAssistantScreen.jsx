@@ -458,18 +458,6 @@ export default function VoiceAssistantScreen() {
         )}
       </ScrollView>
 
-      {phase !== 'consent' && walk.walk && walk.state !== 'idle' && (
-        <View style={styles.walkRow}>
-          <WalkButton icon="play-skip-back" text={word(lang, 'previous')} onPress={walk.previous} disabled={!walk.canPrevious} styles={styles} colors={colors} />
-          {walk.state === 'playing'
-            ? <WalkButton icon="pause" text={word(lang, 'pause')} onPress={walk.pause} big styles={styles} colors={colors} />
-            : walk.state === 'paused'
-              ? <WalkButton icon="play" text={word(lang, 'resume')} onPress={walk.resume} big styles={styles} colors={colors} />
-              : <WalkButton icon="refresh" text={word(lang, 'repeat')} onPress={() => walk.playTask(walk.walk.segments[0].id)} big styles={styles} colors={colors} />}
-          <WalkButton icon="play-skip-forward" text={word(lang, 'next')} onPress={walk.next} disabled={!walk.canNext && walk.state === 'done'} styles={styles} colors={colors} />
-        </View>
-      )}
-
       {phase !== 'consent' && typing && (
         <View style={styles.typeRow}>
           <TextInput
@@ -499,15 +487,6 @@ export default function VoiceAssistantScreen() {
       )}
 
     </View>
-  );
-}
-
-function WalkButton({ icon, text, onPress, styles, colors, disabled, big }) {
-  return (
-    <AnimatedPressable onPress={onPress} disabled={disabled} style={[styles.walkButton, big && { backgroundColor: colors.brand[600] }, !big && glass('button'), disabled && { opacity: 0.35 }]} accessibilityRole="button" accessibilityLabel={text}>
-      <Ionicons name={icon} size={big ? 30 : 24} color={big ? '#fff' : colors.gray[800]} />
-      <Text style={[styles.walkText, big && { color: '#fff' }]} numberOfLines={1}>{text}</Text>
-    </AnimatedPressable>
   );
 }
 
@@ -551,9 +530,6 @@ const createStyles = (colors) => StyleSheet.create({
   problem: { fontSize: fontSize.md, color: colors.red[600], textAlign: 'center', maxWidth: 520 },
   hint: { fontSize: fontSize.sm, color: colors.gray[500], textAlign: 'center', maxWidth: 480 },
   controls: { flexDirection: 'row', justifyContent: 'center', gap: spacing.md, paddingVertical: spacing.md },
-  walkRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: spacing.md, paddingTop: spacing.sm },
-  walkButton: { minWidth: 96, height: 64, paddingHorizontal: spacing.md, borderRadius: radius.xl, alignItems: 'center', justifyContent: 'center', gap: 2 },
-  walkText: { fontSize: fontSize.sm, fontWeight: '800', color: colors.gray[800] },
   typeRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingTop: spacing.sm },
   typeInput: { flex: 1, minHeight: 52, borderRadius: radius.full, borderWidth: 1.5, borderColor: colors.gray[300], backgroundColor: colors.page, paddingHorizontal: spacing.lg, fontSize: fontSize.lg, color: colors.gray[900] },
   sendButton: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },

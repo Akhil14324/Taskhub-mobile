@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { View, Text, StyleSheet, Pressable } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useColors } from '../../context/ThemeContext';
 import { spacing, radius, fontSize } from '../../theme/theme';
@@ -11,8 +11,8 @@ import { word } from '../../utils/voiceEngine';
  * deadline, status and who has it, with overdue and high-priority work marked, and the task to do first on top
  * with the reason. Labels are in the language being spoken.
  *
- * In the task walk-through (useTaskWalk) the card being explained is highlighted, shows what is being said with a
- * progress bar that follows the playback, and is scrolled into view; a tap on a card explains that task again.
+ * In the task walk-through (useTaskWalk) the card being explained gets a small progress bar that follows the voice
+ * playback, and is scrolled into view. Nothing else about the cards changes.
  */
 export default function VoiceTaskCards({ show, lang, walk = null }) {
   const colors = useColors();
@@ -44,18 +44,12 @@ export default function VoiceTaskCards({ show, lang, walk = null }) {
         const first = show.kind === 'plan' && show.first_id === t.id;
         const tone = t.status === 'done' ? 'green' : t.overdue || t.rework ? 'red' : t.high ? 'amber' : null;
         const active = activeId != null && Number(activeId) === Number(t.id);
-        const canReplay = !!walk && walk.hasTask(t.id);
         return (
-          <Pressable
+          <View
             key={`${t.id}-${i}`}
             ref={(el) => { if (el) refs.current.set(t.id, el); else refs.current.delete(t.id); }}
-            onPress={canReplay ? () => walk.playTask(t.id) : undefined}
-            disabled={!canReplay}
-            accessibilityRole={canReplay ? 'button' : undefined}
-            accessibilityLabel={canReplay ? `${t.title}. ${w('hear_again')}` : undefined}
             aria-current={active ? 'true' : undefined}
-            style={[styles.card, glass('inset'), tone && { borderLeftWidth: 5, borderLeftColor: colors[tone][500] }, first && { borderWidth: 2, borderColor: colors.brand[500] },
-              active && styles.cardActive, walk?.active && !active && styles.cardDim]}
+            style={[styles.card, glass('inset'), tone && { borderLeftWidth: 5, borderLeftColor: colors[tone][500] }, first && { borderWidth: 2, borderColor: colors.brand[500] }]}
           >
             {first && (
               <View style={styles.firstRow}>
@@ -74,7 +68,6 @@ export default function VoiceTaskCards({ show, lang, walk = null }) {
               {t.due ? (
                 <Chip text={`${t.due_today ? w('today') : niceDate(t.due, lang)}${t.due_time ? ` ${t.due_time}` : ''}`} color={t.overdue ? colors.red[600] : colors.gray[700]} bg={colors.gray[100]} styles={styles} icon="calendar-outline" />
               ) : show.kind !== 'reviews' ? <Chip text={w('no_date')} color={colors.gray[500]} bg={colors.gray[100]} styles={styles} icon="calendar-outline" /> : null}
-              {t.blocked && t.status !== 'done' && <Chip text={w('waiting')} color={colors.purple[700]} bg={colors.purple[50]} styles={styles} icon="hourglass-outline" />}
               {t.status && <Chip text={w(`s_${t.status}`)} color={t.status === 'done' ? colors.green[700] : colors.gray[700]} bg={t.status === 'done' ? colors.green[50] : colors.gray[100]} styles={styles} icon={t.status === 'done' ? 'checkmark-circle' : 'ellipse-outline'} />}
             </View>
             {(t.assignee || t.given_by) && (
@@ -82,7 +75,7 @@ export default function VoiceTaskCards({ show, lang, walk = null }) {
                 {[t.assignee && `${w('with')}: ${t.assignee}`, t.given_by && `${w(show.kind === 'reviews' ? 'reviewer' : 'from')}: ${t.given_by}`, t.company].filter(Boolean).join('  ·  ')}
               </Text>
             )}
-            {first && show.first_why?.length && !(walk && walk.hasTask(t.id)) ? <Text style={styles.why}>{show.first_why.join('. ')}</Text> : null}
+            {first && show.first_why?.length ? <Text style={styles.why}>{show.first_why.join('. ')}</Text> : null}
             {t.feedback ? <Text style={styles.feedback}>{`${w('feedback')}: ${t.feedback}`}</Text> : null}
             {t.notes ? <Text style={styles.notes} numberOfLines={4}>{t.notes}</Text> : null}
             {t.steps?.length ? (
@@ -96,24 +89,11 @@ export default function VoiceTaskCards({ show, lang, walk = null }) {
               </View>
             ) : null}
             {active && (
-              <View style={styles.speaking} accessibilityLiveRegion="polite">
-                <View style={styles.speakingHead}>
-                  <Ionicons name={walk.state === 'paused' ? 'pause' : 'volume-high'} size={16} color={colors.brand[700]} />
-                  <Text style={styles.speakingLabel}>{w(walk.state === 'paused' ? 'paused' : 'explaining')}</Text>
-                </View>
-                {walk.activeText ? <Text style={styles.speakingText}>{walk.activeText}</Text> : null}
-                <View style={styles.track} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(walk.progress * 100)}>
-                  <View style={[styles.bar, { width: `${Math.round(Math.min(1, Math.max(0, walk.progress)) * 1000) / 10}%` }]} />
-                </View>
+              <View style={styles.track} role="progressbar" aria-label={w('explaining')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(walk.progress * 100)}>
+                <View style={[styles.bar, { width: `${Math.round(Math.min(1, Math.max(0, walk.progress)) * 1000) / 10}%` }]} />
               </View>
             )}
-            {!active && canReplay && walk.state === 'done' ? (
-              <View style={styles.replayRow}>
-                <Ionicons name="volume-medium-outline" size={15} color={colors.gray[500]} />
-                <Text style={styles.replayText}>{w('hear_again')}</Text>
-              </View>
-            ) : null}
-          </Pressable>
+          </View>
         );
       })}
     </View>
@@ -143,17 +123,9 @@ const createStyles = (colors) => StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: spacing.sm, paddingHorizontal: 2 },
   headText: { fontSize: fontSize.lg, fontWeight: '800', color: colors.gray[900] },
   headCount: { fontSize: fontSize.sm, fontWeight: '700', color: colors.gray[500] },
-  card: { borderRadius: radius.xl, padding: spacing.md, gap: 6, transitionProperty: 'opacity, box-shadow, transform', transitionDuration: '250ms' },
-  cardActive: { borderWidth: 2.5, borderColor: colors.brand[500], backgroundColor: colors.brand[50], boxShadow: '0 6px 22px rgba(0,0,0,0.14)', transform: [{ scale: 1.01 }] },
-  cardDim: { opacity: 0.62 },
-  speaking: { gap: 6, marginTop: 4, paddingTop: 8, borderTopWidth: 1, borderTopColor: colors.brand[100] },
-  speakingHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  speakingLabel: { fontSize: fontSize.sm, fontWeight: '800', color: colors.brand[700], textTransform: 'uppercase', letterSpacing: 0.4 },
-  speakingText: { fontSize: fontSize.md, lineHeight: 24, color: colors.gray[900] },
-  track: { height: 6, borderRadius: 3, backgroundColor: colors.brand[100], overflow: 'hidden' },
-  bar: { height: 6, borderRadius: 3, backgroundColor: colors.brand[600] },
-  replayRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  replayText: { fontSize: fontSize.sm, color: colors.gray[500], fontWeight: '600' },
+  card: { borderRadius: radius.xl, padding: spacing.md, gap: 6 },
+  track: { height: 3, borderRadius: 2, backgroundColor: colors.gray[100], overflow: 'hidden', marginTop: 2 },
+  bar: { height: 3, borderRadius: 2, backgroundColor: colors.brand[500] },
   firstRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   firstText: { fontSize: fontSize.sm, fontWeight: '800', color: colors.brand[700], textTransform: 'uppercase', letterSpacing: 0.4 },
   titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
