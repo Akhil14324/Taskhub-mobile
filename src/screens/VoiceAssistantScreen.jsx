@@ -8,6 +8,10 @@ import { glass } from '../theme/glass';
 import AnimatedPressable from '../components/AnimatedPressable';
 import BackTitle from '../components/BackTitle';
 import api from '../api/client';
+import VoiceTaskCards from '../components/voice/VoiceTaskCards';
+import { useWorkEvidence, evidenceIds } from '../components/review/ReworkEvidence';
+import { QuickAttachmentStrip } from '../components/todos/QuickAttachments';
+import { pickFiles } from '../utils/attachFiles';
 import {
   voiceSupported, askMicrophone, listenOnce, speak, stopSpeaking, tone, word, deviceLang, BCP, deviceCanSpeak,
 } from '../utils/voiceEngine';
@@ -41,6 +45,15 @@ export default function VoiceAssistantScreen() {
   const [keepTalking, setKeepTalking] = useState(() => store.get('voice.keep', true));
   const [picker, setPicker] = useState(false);
   const [problem, setProblem] = useState(null);
+  const [show, setShow] = useState(null); // the tasks read out or changed, as cards
+
+  // Work that goes to a reviewer: photos and PDFs added here go with the yes (the app's own review evidence upload).
+  const files = pending?.files || null;
+  const att = useWorkEvidence(!!files);
+  const attRef = useRef(att);
+  attRef.current = att;
+  const pendingRef = useRef(null);
+  pendingRef.current = pending;
 
   const sessionRef = useRef(store.get('voice.session', null));
   const listenRef = useRef(null);
@@ -60,7 +73,7 @@ export default function VoiceAssistantScreen() {
 
   // ---- one exchange with the server -------------------------------------------------------------------------
   const startListeningRef = useRef(() => {});
-  const turn = useCallback(async ({ blob, mime, event }) => {
+  const turn = useCallback(async ({ blob, mime, event, attachmentIds }) => {
     if (busyRef.current) return;
     busyRef.current = true;
     setPhase('thinking');
@@ -73,6 +86,7 @@ export default function VoiceAssistantScreen() {
       form.append('turn_id', turnId);
       if (event) form.append('event', event);
       form.append('lang_hint', lang);
+      if (attachmentIds?.length) form.append('attachment_ids', JSON.stringify(attachmentIds));
       return form;
     };
     let data = null;
@@ -98,7 +112,13 @@ export default function VoiceAssistantScreen() {
     if (data.session_id) { sessionRef.current = data.session_id; store.set('voice.session', data.session_id); }
     const replyLang = data.reply?.lang || lang;
     if (replyLang !== lang) { setLang(replyLang); store.set('voice.lang', replyLang); }
+    // The change the files were for is over: sent files stay with the review; files of a dropped change are deleted.
+    const prev = pendingRef.current;
+    if (prev?.files && (!data.pending || data.pending.id !== prev.id)) {
+      attRef.current.clear({ discard: !(data.result?.ok && data.result.status === 'done') });
+    }
     setPending(data.pending || null);
+    if (data.show) setShow(data.show);
     setReply({ ...data.reply, audio: data.audio || null });
     setLog((l) => [
       ...l,
@@ -131,7 +151,9 @@ export default function VoiceAssistantScreen() {
         setPhase('idle');
         return;
       }
-      await turn({ blob: out.blob, mime: out.mime });
+      // A spoken yes takes the photos already uploaded for the work going to review.
+      const ids = pendingRef.current?.files ? attRef.current.doneIds() : [];
+      await turn({ blob: out.blob, mime: out.mime, attachmentIds: ids });
     } catch (err) {
       listenRef.current = null;
       tone('error');
@@ -207,12 +229,31 @@ export default function VoiceAssistantScreen() {
     say(reply.text, reply.lang || lang, reply.audio);
   }, [reply, lang, say]);
 
-  const answer = useCallback((yes) => {
+  const answer = useCallback(async (yes) => {
     listenRef.current?.cancel();
     listenRef.current = null;
     stopSpeaking();
-    turn({ event: yes ? 'confirm' : 'cancel' });
-  }, [turn]);
+    let attachmentIds;
+    if (yes && pending?.files && att.items.length) {
+      // Every chosen file must be on the server before the work goes to the reviewer.
+      const out = await evidenceIds(att, pending.files.todo_id);
+      if (out.error) {
+        const text = word(lang, att.busy ? 'files_wait' : 'files_failed');
+        setProblem(text);
+        say(text, lang);
+        return;
+      }
+      attachmentIds = out.ids;
+    }
+    turn({ event: yes ? 'confirm' : 'cancel', attachmentIds });
+  }, [turn, pending, att, lang, say]);
+
+  const addFiles = useCallback(() => {
+    if (!files) return;
+    pickFiles().then((list) => {
+      if (list?.length && att.add(list)) att.uploadAll(att.keysOf((it) => it.status === 'ready'), files.todo_id);
+    });
+  }, [files, att]);
 
   const toggleKeep = () => { const v = !keepTalking; setKeepTalking(v); store.set('voice.keep', v); };
   const toggleWords = () => { const v = !showWords; setShowWords(v); store.set('voice.words', v); };
@@ -280,7 +321,7 @@ export default function VoiceAssistantScreen() {
         </View>
       )}
 
-      <View style={styles.center}>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={[styles.center, show && styles.centerTop]} keyboardShouldPersistTaps="handled">
         {phase === 'consent' ? (
           <View style={styles.consent}>
             <Ionicons name="shield-checkmark-outline" size={48} color={colors.brand[600]} />
@@ -292,19 +333,30 @@ export default function VoiceAssistantScreen() {
           </View>
         ) : (
           <>
-            <View style={styles.micWrap}>
-              {phase === 'listening' && <View style={[styles.pulse, { backgroundColor: micColor, transform: [{ scale: ring * 1.25 }], opacity: 0.18 + level * 0.25 }]} />}
+            <View style={[styles.micWrap, show && styles.micWrapSmall]}>
+              {phase === 'listening' && <View style={[styles.pulse, show && styles.pulseSmall, { backgroundColor: micColor, transform: [{ scale: ring * 1.25 }], opacity: 0.18 + level * 0.25 }]} />}
               <AnimatedPressable
                 onPress={onMic}
-                style={[styles.mic, { backgroundColor: micColor }]}
+                style={[styles.mic, show && styles.micSmall, { backgroundColor: micColor }]}
                 accessibilityRole="button"
                 accessibilityLabel={phase === 'listening' ? 'Stop listening' : 'Speak'}
                 haptic="medium"
               >
-                {phase === 'thinking' ? <ActivityIndicator size="large" color="#fff" /> : <Ionicons name={micIcon} size={72} color="#fff" />}
+                {phase === 'thinking' ? <ActivityIndicator size="large" color="#fff" /> : <Ionicons name={micIcon} size={show ? 52 : 72} color="#fff" />}
               </AnimatedPressable>
             </View>
             <Text style={styles.phase} accessibilityLiveRegion="polite">{label}</Text>
+
+            {pending && files && (
+              <View style={styles.filesBox}>
+                <AnimatedPressable onPress={addFiles} style={[styles.filesButton, files.suggested ? glass('accent') : styles.filesButtonPlain]} accessibilityRole="button" accessibilityLabel={word(lang, 'add_files')}>
+                  <Ionicons name="camera-outline" size={26} color={files.suggested ? '#fff' : colors.gray[800]} />
+                  <Text style={[styles.filesButtonText, files.suggested && { color: '#fff' }]}>{word(lang, att.items.length ? 'more_files' : 'add_files')}</Text>
+                </AnimatedPressable>
+                <Text style={styles.hint}>{word(lang, 'files_hint')}</Text>
+                <QuickAttachmentStrip att={att} failNote={(n, error) => `${error}. ${word(lang, 'files_failed')}`} />
+              </View>
+            )}
 
             {pending && (
               <View style={styles.confirmRow}>
@@ -322,9 +374,22 @@ export default function VoiceAssistantScreen() {
             {showWords && reply?.text ? <Text style={styles.reply} accessibilityLiveRegion="polite">{reply.text}</Text> : null}
             {problem ? <Text style={styles.problem}>{problem}</Text> : null}
             {noDeviceVoice ? <Text style={styles.hint}>This device has no voice for this language, so answers are shown as words. Ask the owner to turn on server voice.</Text> : null}
+
+            <VoiceTaskCards show={show} lang={lang} />
+
+            {/* The conversation so far scrolls with the cards, so the cards always get the room. */}
+            {showWords && log.length > 0 && (
+              <View style={styles.log}>
+                {log.map((m, i) => (
+                  <View key={i} style={[styles.bubble, m.who === 'you' ? styles.mine : glass('inset')]}>
+                    <Text style={[styles.bubbleText, m.who === 'you' && { color: '#fff' }]}>{m.text}</Text>
+                  </View>
+                ))}
+              </View>
+            )}
           </>
         )}
-      </View>
+      </ScrollView>
 
       {phase !== 'consent' && (
         <View style={styles.controls}>
@@ -334,15 +399,6 @@ export default function VoiceAssistantScreen() {
         </View>
       )}
 
-      {showWords && log.length > 0 && (
-        <ScrollView style={styles.log} contentContainerStyle={{ gap: spacing.sm, padding: spacing.md }}>
-          {log.map((m, i) => (
-            <View key={i} style={[styles.bubble, m.who === 'you' ? styles.mine : glass('inset')]}>
-              <Text style={[styles.bubbleText, m.who === 'you' && { color: '#fff' }]}>{m.text}</Text>
-            </View>
-          ))}
-        </ScrollView>
-      )}
     </View>
   );
 }
@@ -367,10 +423,18 @@ const createStyles = (colors) => StyleSheet.create({
   langRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 12, paddingHorizontal: spacing.md, borderRadius: radius.lg },
   langText: { fontSize: fontSize.lg, color: colors.gray[900], fontWeight: '600' },
   langSub: { fontSize: fontSize.sm, color: colors.gray[500], marginLeft: 'auto' },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.lg, paddingVertical: spacing.lg },
+  center: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.lg, paddingVertical: spacing.lg },
+  centerTop: { justifyContent: 'flex-start', gap: spacing.md },
   micWrap: { width: 220, height: 220, alignItems: 'center', justifyContent: 'center' },
+  micWrapSmall: { width: 140, height: 140 },
   pulse: { position: 'absolute', width: 180, height: 180, borderRadius: 90 },
+  pulseSmall: { width: 120, height: 120, borderRadius: 60 },
   mic: { width: 168, height: 168, borderRadius: 84, alignItems: 'center', justifyContent: 'center', boxShadow: '0 10px 30px rgba(0,0,0,0.18)' },
+  micSmall: { width: 112, height: 112, borderRadius: 56 },
+  filesBox: { alignItems: 'center', gap: spacing.sm, width: '100%', maxWidth: 520 },
+  filesButton: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.xl, minHeight: 56, borderRadius: radius.full },
+  filesButtonPlain: { backgroundColor: colors.gray[100], borderWidth: 1.5, borderColor: colors.gray[300] },
+  filesButtonText: { fontSize: fontSize.lg, fontWeight: '800', color: colors.gray[800] },
   phase: { fontSize: fontSize.xl, fontWeight: '700', color: colors.gray[800], textAlign: 'center' },
   confirmRow: { flexDirection: 'row', gap: spacing.lg },
   answer: { width: 132, height: 96, borderRadius: radius.xl, alignItems: 'center', justifyContent: 'center', gap: 2 },
@@ -381,7 +445,7 @@ const createStyles = (colors) => StyleSheet.create({
   controls: { flexDirection: 'row', justifyContent: 'center', gap: spacing.md, paddingVertical: spacing.md },
   control: { width: 112, minHeight: 84, paddingVertical: 6, borderRadius: radius.xl, alignItems: 'center', justifyContent: 'center', gap: 4 },
   controlText: { fontSize: fontSize.sm, fontWeight: '700', color: colors.gray[800], textAlign: 'center' },
-  log: { maxHeight: 220, borderTopWidth: 1, borderTopColor: colors.gray[200] },
+  log: { width: '100%', gap: spacing.sm, paddingTop: spacing.md, borderTopWidth: 1, borderTopColor: colors.gray[200] },
   bubble: { padding: spacing.md, borderRadius: radius.xl, maxWidth: '88%' },
   mine: { alignSelf: 'flex-end', backgroundColor: colors.brand[600] },
   bubbleText: { fontSize: fontSize.md, lineHeight: 22, color: colors.gray[900] },
