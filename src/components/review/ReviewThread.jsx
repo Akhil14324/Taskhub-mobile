@@ -4,6 +4,7 @@ import api from '../../api/client';
 import { useColors } from '../../context/ThemeContext';
 import { spacing, radius, fontSize } from '../../theme/theme';
 import { Button, Input, dayText, errorText, when } from './parts';
+import { AttachmentList } from '../todos/collab';
 
 const TAGS = {
   submitted: ['Submitted for review', 'brand'],
@@ -62,6 +63,7 @@ export default function ReviewThread({ reviewId, items = [], mine, onPosted }) {
               <Text style={{ fontSize: 12, color: colors.gray[500] }}>{when(c.at)}</Text>
             </View>
             <Text style={{ fontSize: fontSize.base, color: colors.gray[800], lineHeight: 20, wordBreak: 'break-word' }} selectable>{c.body}</Text>
+            {!!c.files?.length && <AttachmentList items={c.files} />}
           </View>
         );
       })}

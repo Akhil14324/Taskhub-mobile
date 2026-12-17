@@ -94,6 +94,7 @@ function detailsOf(info) {
     [info.by_role || 'By', info.by],
     info.due_label ? ['New due date', info.due_label] : null,
     info.comment ? ['Comment', info.comment] : null,
+    info.files ? ['Files', `${info.files === 1 ? '1 photo or PDF' : `${info.files} photos or PDFs`} attached, open it to see them`] : null,
   ].filter(Boolean);
 }
 
