@@ -11,8 +11,9 @@ import { word } from '../../utils/voiceEngine';
  * deadline, status and who has it, with overdue and high-priority work marked, and the task to do first on top
  * with the reason. Labels are in the language being spoken.
  *
- * In the task walk-through (useTaskWalk) the card being explained gets a small progress bar that follows the voice
- * playback, and is scrolled into view. Nothing else about the cards changes.
+ * In the task walk-through (useTaskWalk) the card being explained is highlighted and grows a little (smoothly, and
+ * back when its explanation ends), gets a small progress bar that follows the voice playback, and is scrolled into
+ * view. Only one card at a time.
  */
 export default function VoiceTaskCards({ show, lang, walk = null }) {
   const colors = useColors();
@@ -49,7 +50,7 @@ export default function VoiceTaskCards({ show, lang, walk = null }) {
             key={`${t.id}-${i}`}
             ref={(el) => { if (el) refs.current.set(t.id, el); else refs.current.delete(t.id); }}
             aria-current={active ? 'true' : undefined}
-            style={[styles.card, glass('inset'), tone && { borderLeftWidth: 5, borderLeftColor: colors[tone][500] }, first && { borderWidth: 2, borderColor: colors.brand[500] }]}
+            style={[styles.card, glass('inset'), tone && { borderLeftWidth: 5, borderLeftColor: colors[tone][500] }, first && { borderWidth: 2, borderColor: colors.brand[500] }, active && styles.cardActive]}
           >
             {first && (
               <View style={styles.firstRow}>
@@ -123,7 +124,8 @@ const createStyles = (colors) => StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: spacing.sm, paddingHorizontal: 2 },
   headText: { fontSize: fontSize.lg, fontWeight: '800', color: colors.gray[900] },
   headCount: { fontSize: fontSize.sm, fontWeight: '700', color: colors.gray[500] },
-  card: { borderRadius: radius.xl, padding: spacing.md, gap: 6 },
+  card: { borderRadius: radius.xl, padding: spacing.md, gap: 6, transform: [{ scale: 1 }], transitionProperty: 'transform, box-shadow, background-color', transitionDuration: '300ms', transitionTimingFunction: 'ease-out' },
+  cardActive: { transform: [{ scale: 1.03 }], backgroundColor: colors.brand[50], boxShadow: '0 6px 18px rgba(0,0,0,0.12)', zIndex: 1 },
   track: { height: 3, borderRadius: 2, backgroundColor: colors.gray[100], overflow: 'hidden', marginTop: 2 },
   bar: { height: 3, borderRadius: 2, backgroundColor: colors.brand[500] },
   firstRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },

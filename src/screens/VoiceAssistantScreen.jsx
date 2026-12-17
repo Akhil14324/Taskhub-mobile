@@ -89,6 +89,24 @@ export default function VoiceAssistantScreen() {
     if (aliveRef.current) setPhase((p) => (p === 'speaking' ? 'idle' : p));
   }, [rate]);
 
+  // The server's voice for an answer, asked for after the answer is on the screen (null: the device's voice reads it).
+  const voiceFor = useCallback(async (text, sayLang) => {
+    if (!text) return null;
+    try {
+      const res = await api.post('/voice/speak', { text, lang: sayLang }, { responseType: 'blob', __skipOops: true, timeout: 30000 });
+      if (res.status !== 200 || !res.data || res.data.size < 500) return null;
+      const base64 = await new Promise((ok, bad) => {
+        const r = new FileReader();
+        r.onload = () => ok(String(r.result).split(',')[1] || '');
+        r.onerror = bad;
+        r.readAsDataURL(res.data);
+      });
+      return base64 ? { mime: res.data.type || 'audio/mpeg', base64 } : null;
+    } catch (_) {
+      return null;
+    }
+  }, []);
+
   // ---- one exchange with the server -------------------------------------------------------------------------
   const startListeningRef = useRef(() => {});
   const turn = useCallback(async ({ blob, mime, event, attachmentIds, text }) => {
@@ -106,6 +124,8 @@ export default function VoiceAssistantScreen() {
       if (event) form.append('event', event);
       form.append('lang_hint', lang);
       if (attachmentIds?.length) form.append('attachment_ids', JSON.stringify(attachmentIds));
+      // The answer and its tasks come back without waiting for the voice; the voice is fetched while they show.
+      form.append('speak', 'false');
       // While tasks are being explained, short words like "next" or "repeat" steer the explanation.
       if (walkRef.current.isOn()) form.append('walk', '1');
       return form;
@@ -157,14 +177,16 @@ export default function VoiceAssistantScreen() {
       ...(data.reply?.text ? [{ who: 'assistant', text: data.reply.text, ok: data.result?.ok }] : []),
     ].slice(-40));
     missesRef.current = data.not_heard ? missesRef.current + 1 : 0;
-    await say(data.reply?.text, replyLang, data.audio);
+    const voice = data.audio || (aliveRef.current ? await voiceFor(data.reply?.text, replyLang) : null);
+    if (!aliveRef.current || busyRef.current || listenRef.current) return; // a newer question was started meanwhile
+    await say(data.reply?.text, replyLang, voice);
     // A list came with the answer: now explain its tasks one by one (listening again comes after the last one).
     if (data.walk && aliveRef.current && await walkRef.current.begin()) return;
     // Keep talking: listen again right away, unless nothing was heard twice in a row. Never after the greeting: the
     // microphone first opens from the person's own tap, so the browser's permission question comes when they expect it.
     // A typed turn is answered in writing and voice, then waits for more typing: the microphone stays closed.
     if (event !== 'open' && !text && aliveRef.current && keepRef.current && missesRef.current < 2) startListeningRef.current();
-  }, [lang, say]);
+  }, [lang, say, voiceFor]);
 
   const startListening = useCallback(async () => {
     if (!aliveRef.current || busyRef.current || listenRef.current) return;
