@@ -9,6 +9,7 @@ import AnimatedPressable from '../components/AnimatedPressable';
 import BackTitle from '../components/BackTitle';
 import api from '../api/client';
 import VoiceTaskCards from '../components/voice/VoiceTaskCards';
+import useTaskWalk from '../components/voice/useTaskWalk';
 import { useWorkEvidence, evidenceIds } from '../components/review/ReworkEvidence';
 import { QuickAttachmentStrip } from '../components/todos/QuickAttachments';
 import { pickFiles } from '../utils/attachFiles';
@@ -68,6 +69,19 @@ export default function VoiceAssistantScreen() {
   keepRef.current = keepTalking;
   const rate = status?.profile?.speech_rate || 1;
 
+  // Tasks explained one by one, with their card highlighted (see useTaskWalk). When it ends, "Keep talking" listens.
+  const walk = useTaskWalk({
+    rate,
+    // Only once the microphone has worked here: the browser's question about it must come from the person's own tap.
+    onFinished: () => { if (aliveRef.current && keepRef.current && micOkRef.current && !typingRef.current) startListeningRef.current(); },
+  });
+  const micOkRef = useRef(false);
+  const typingRef = useRef(false);
+  typingRef.current = micBlocked; // no microphone here: the person types, so never open it by itself
+  const walkRef = useRef(walk);
+  walkRef.current = walk;
+  const resumeWalkRef = useRef(false); // the walk was playing when the person started to speak or type
+
   const say = useCallback(async (text, sayLang, audio) => {
     if (!aliveRef.current) return;
     setPhase('speaking');
@@ -92,6 +106,8 @@ export default function VoiceAssistantScreen() {
       if (event) form.append('event', event);
       form.append('lang_hint', lang);
       if (attachmentIds?.length) form.append('attachment_ids', JSON.stringify(attachmentIds));
+      // While tasks are being explained, short words like "next" or "repeat" steer the explanation.
+      if (walkRef.current.isOn()) form.append('walk', '1');
       return form;
     };
     let data = null;
@@ -115,6 +131,16 @@ export default function VoiceAssistantScreen() {
     busyRef.current = false;
     if (!aliveRef.current || !data) return;
     if (data.session_id) { sessionRef.current = data.session_id; store.set('voice.session', data.session_id); }
+    // "Next", "back", "pause", "repeat", "stop" during the explanations: steer them, nothing else.
+    if (data.nav) {
+      setPhase('idle');
+      resumeWalkRef.current = false;
+      if (data.heard) setLog((l) => [...l, { who: 'you', text: data.heard }].slice(-40));
+      walkRef.current.command(data.nav);
+      return;
+    }
+    resumeWalkRef.current = false;
+    walkRef.current.prepare(data.walk || null, data.session_id || sessionRef.current, data.reply?.lang || lang);
     const replyLang = data.reply?.lang || lang;
     if (replyLang !== lang) { setLang(replyLang); store.set('voice.lang', replyLang); }
     // The change the files were for is over: sent files stay with the review; files of a dropped change are deleted.
@@ -132,6 +158,8 @@ export default function VoiceAssistantScreen() {
     ].slice(-40));
     missesRef.current = data.not_heard ? missesRef.current + 1 : 0;
     await say(data.reply?.text, replyLang, data.audio);
+    // A list came with the answer: now explain its tasks one by one (listening again comes after the last one).
+    if (data.walk && aliveRef.current && await walkRef.current.begin()) return;
     // Keep talking: listen again right away, unless nothing was heard twice in a row. Never after the greeting: the
     // microphone first opens from the person's own tap, so the browser's permission question comes when they expect it.
     // A typed turn is answered in writing and voice, then waits for more typing: the microphone stays closed.
@@ -140,6 +168,8 @@ export default function VoiceAssistantScreen() {
 
   const startListening = useCallback(async () => {
     if (!aliveRef.current || busyRef.current || listenRef.current) return;
+    // Speaking over the explanations pauses them; they carry on if nothing (or only noise) was said.
+    if (walkRef.current.pauseIfPlaying()) resumeWalkRef.current = true;
     stopSpeaking();
     setProblem(null);
     tone('listen');
@@ -149,6 +179,7 @@ export default function VoiceAssistantScreen() {
     try {
       const out = await l.done;
       listenRef.current = null;
+      micOkRef.current = true;
       if (!aliveRef.current) return;
       tone('stop');
       if (out.reason === 'cancelled') { setPhase('idle'); return; }
@@ -156,6 +187,7 @@ export default function VoiceAssistantScreen() {
         // Nothing was said: stop quietly (no recording keeps running in the background).
         missesRef.current += 1;
         setPhase('idle');
+        if (resumeWalkRef.current) { resumeWalkRef.current = false; walkRef.current.resume(); }
         return;
       }
       // A spoken yes takes the photos already uploaded for the work going to review.
@@ -187,7 +219,9 @@ export default function VoiceAssistantScreen() {
         if (!data.enabled) { setPhase('off'); return; }
         if (!data.profile?.consent) {
           setPhase('consent');
-          say(word(data.profile?.lang || lang, 'consent'), data.profile?.lang || lang);
+          // Spoken without leaving the consent screen (say() would move the screen on to the microphone).
+          const l0 = data.profile?.lang || lang;
+          speak({ text: word(l0, 'consent'), bcp: BCP[l0] || 'en-IN', rate: data.profile?.speech_rate || 1 });
           return;
         }
         turn({ event: 'open' });
@@ -226,6 +260,7 @@ export default function VoiceAssistantScreen() {
     if (!text || busyRef.current) return;
     listenRef.current?.cancel();
     listenRef.current = null;
+    if (walkRef.current.pauseIfPlaying()) resumeWalkRef.current = true;
     stopSpeaking();
     setTyped('');
     // Typed "yes" takes the uploaded photos with it, like a spoken one.
@@ -246,11 +281,13 @@ export default function VoiceAssistantScreen() {
   const onStop = useCallback(() => {
     listenRef.current?.cancel();
     listenRef.current = null;
+    walkRef.current.stop();
     stopSpeaking();
     setPhase((p) => (p === 'thinking' ? p : 'idle'));
   }, []);
 
   const onRepeat = useCallback(() => {
+    if (walkRef.current.walk) { listenRef.current?.cancel(); walkRef.current.repeat(); return; }
     if (!reply?.text) return;
     listenRef.current?.cancel();
     say(reply.text, reply.lang || lang, reply.audio);
@@ -405,7 +442,7 @@ export default function VoiceAssistantScreen() {
             {problem ? <Text style={styles.problem}>{problem}</Text> : null}
             {noDeviceVoice ? <Text style={styles.hint}>This device has no voice for this language, so answers are shown as words. Ask the owner to turn on server voice.</Text> : null}
 
-            <VoiceTaskCards show={show} lang={lang} />
+            <VoiceTaskCards show={show} lang={lang} walk={walk} />
 
             {/* The conversation so far scrolls with the cards, so the cards always get the room. */}
             {showWords && log.length > 0 && (
@@ -420,6 +457,18 @@ export default function VoiceAssistantScreen() {
           </>
         )}
       </ScrollView>
+
+      {phase !== 'consent' && walk.walk && walk.state !== 'idle' && (
+        <View style={styles.walkRow}>
+          <WalkButton icon="play-skip-back" text={word(lang, 'previous')} onPress={walk.previous} disabled={!walk.canPrevious} styles={styles} colors={colors} />
+          {walk.state === 'playing'
+            ? <WalkButton icon="pause" text={word(lang, 'pause')} onPress={walk.pause} big styles={styles} colors={colors} />
+            : walk.state === 'paused'
+              ? <WalkButton icon="play" text={word(lang, 'resume')} onPress={walk.resume} big styles={styles} colors={colors} />
+              : <WalkButton icon="refresh" text={word(lang, 'repeat')} onPress={() => walk.playTask(walk.walk.segments[0].id)} big styles={styles} colors={colors} />}
+          <WalkButton icon="play-skip-forward" text={word(lang, 'next')} onPress={walk.next} disabled={!walk.canNext && walk.state === 'done'} styles={styles} colors={colors} />
+        </View>
+      )}
 
       {phase !== 'consent' && typing && (
         <View style={styles.typeRow}>
@@ -450,6 +499,15 @@ export default function VoiceAssistantScreen() {
       )}
 
     </View>
+  );
+}
+
+function WalkButton({ icon, text, onPress, styles, colors, disabled, big }) {
+  return (
+    <AnimatedPressable onPress={onPress} disabled={disabled} style={[styles.walkButton, big && { backgroundColor: colors.brand[600] }, !big && glass('button'), disabled && { opacity: 0.35 }]} accessibilityRole="button" accessibilityLabel={text}>
+      <Ionicons name={icon} size={big ? 30 : 24} color={big ? '#fff' : colors.gray[800]} />
+      <Text style={[styles.walkText, big && { color: '#fff' }]} numberOfLines={1}>{text}</Text>
+    </AnimatedPressable>
   );
 }
 
@@ -493,6 +551,9 @@ const createStyles = (colors) => StyleSheet.create({
   problem: { fontSize: fontSize.md, color: colors.red[600], textAlign: 'center', maxWidth: 520 },
   hint: { fontSize: fontSize.sm, color: colors.gray[500], textAlign: 'center', maxWidth: 480 },
   controls: { flexDirection: 'row', justifyContent: 'center', gap: spacing.md, paddingVertical: spacing.md },
+  walkRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: spacing.md, paddingTop: spacing.sm },
+  walkButton: { minWidth: 96, height: 64, paddingHorizontal: spacing.md, borderRadius: radius.xl, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  walkText: { fontSize: fontSize.sm, fontWeight: '800', color: colors.gray[800] },
   typeRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingTop: spacing.sm },
   typeInput: { flex: 1, minHeight: 52, borderRadius: radius.full, borderWidth: 1.5, borderColor: colors.gray[300], backgroundColor: colors.page, paddingHorizontal: spacing.lg, fontSize: fontSize.lg, color: colors.gray[900] },
   sendButton: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },

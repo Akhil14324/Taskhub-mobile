@@ -177,6 +177,158 @@ export function speak({ audio, text, bcp = 'en-IN', rate = 1 }) {
   });
 }
 
+/**
+ * One explanation in the task walk-through, with real progress: `onProgress(0..1)` follows the audio as it plays
+ * (the audio's own clock for the server's voice; the words actually spoken for the device's voice). Can be paused
+ * and resumed. Returns { done: Promise<'ended' | 'stopped'>, pause(), resume(), stop() }.
+ * `url` is the server's audio for this text (null: the device speaks it).
+ */
+export function playClip({ url, text, bcp = 'en-IN', rate = 1, onProgress = () => {} }) {
+  stopSpeaking();
+  let finish;
+  const done = new Promise((r) => { finish = r; });
+  if (!hasWindow) { finish('ended'); return { done, pause() {}, resume() {}, stop() {} }; }
+  let over = false;
+  let raf = 0;
+  const id = Math.random();
+  const end = (how) => {
+    if (over) return;
+    over = true;
+    cancelAnimationFrame(raf);
+    if (current?.id === id) current = null;
+    if (how === 'ended') onProgress(1);
+    finish(how);
+  };
+
+  if (url) {
+    const el = new Audio(url);
+    el.preload = 'auto';
+    const tick = () => {
+      if (over) return;
+      if (el.duration && Number.isFinite(el.duration)) onProgress(Math.min(1, el.currentTime / el.duration));
+      raf = requestAnimationFrame(tick);
+    };
+    el.onended = () => end('ended');
+    el.onerror = () => end('ended');
+    current = { id, stop: () => { el.pause(); end('stopped'); } };
+    el.play().then(() => { raf = requestAnimationFrame(tick); }).catch(() => end('ended'));
+    return {
+      done,
+      pause: () => { if (!over) el.pause(); },
+      resume: () => { if (!over) el.play().catch(() => {}); },
+      stop: () => { el.pause(); end('stopped'); },
+    };
+  }
+
+  // No voice at all for this language on this device (or none that works): no sound can be made, so the card stays
+  // up for the time it takes to read it, with the bar filling over that time, and can be paused like speech.
+  const synth = window.speechSynthesis;
+  if (!text) { end('ended'); return { done, pause() {}, resume() {}, stop() {} }; }
+  const silent = () => {
+    const ms = Math.max(3500, (text.length / (12 * rate)) * 1000);
+    let used = 0;
+    let from = performance.now();
+    let paused = false;
+    const tick = () => {
+      if (over) return;
+      const p = (used + (paused ? 0 : performance.now() - from)) / ms;
+      if (p >= 1) { end('ended'); return; }
+      onProgress(p);
+      raf = requestAnimationFrame(tick);
+    };
+    current = { id, stop: () => end('stopped') };
+    raf = requestAnimationFrame(tick);
+    return {
+      pause: () => { if (!paused) { paused = true; used += performance.now() - from; } },
+      resume: () => { if (paused) { paused = false; from = performance.now(); } },
+    };
+  };
+  if (!synth || !bestVoice(bcp)) {
+    const t = silent();
+    return { done, pause: t.pause, resume: t.resume, stop: () => end('stopped') };
+  }
+  // The device's voice. Progress comes from the word the voice is on (boundary events); between words, and for
+  // voices that send none, it moves at the voice's own measured pace, and never claims the end before the voice ends.
+  let fallback = null; // the voice ended at once without a sound: carry on as silent reading
+  const total = text.length;
+  let spokenTo = 0;       // characters already spoken, from boundary events
+  let boundaryAt = 0;     // when the last boundary came
+  let cps = 13 * rate;    // characters per second, learnt from the boundaries
+  let startedAt = 0;
+  let pausedAt = 0;
+  let pausedFor = 0;
+  let offset = 0;         // where the current utterance starts in `text` (after a resume that had to restart)
+  let live = null;         // the utterance being spoken: events of one replaced by a restart are ignored
+  const speakFrom = (from) => {
+    offset = from;
+    const u = new SpeechSynthesisUtterance(text.slice(from));
+    live = u;
+    u.lang = bcp;
+    const v = bestVoice(bcp);
+    if (v) u.voice = v;
+    u.rate = Math.max(0.6, Math.min(1.5, rate * 0.95));
+    u.onstart = () => { if (!startedAt) startedAt = performance.now(); boundaryAt = performance.now(); };
+    u.onboundary = (e) => {
+      if (live !== u) return;
+      const at = offset + (e.charIndex || 0);
+      const now = performance.now();
+      const secs = (now - startedAt - pausedFor) / 1000;
+      if (at > 0 && secs > 0.3) cps = Math.max(5, Math.min(30, at / secs));
+      spokenTo = Math.max(spokenTo, at);
+      boundaryAt = now;
+    };
+    u.onend = () => {
+      if (live !== u || pausedAt) return;
+      // Ended before it ever started: this device made no sound. Show it for reading time instead.
+      if (!startedAt && !fallback) { live = null; fallback = silent(); return; }
+      end('ended');
+    };
+    u.onerror = (e) => { if (live === u && e.error !== 'interrupted' && e.error !== 'canceled') end('ended'); };
+    synth.speak(u);
+  };
+  const tick = () => {
+    if (over) return;
+    if (startedAt && !pausedAt) {
+      const guess = spokenTo + ((performance.now() - boundaryAt) / 1000) * cps;
+      onProgress(Math.min(0.97, Math.max(spokenTo, guess) / total));
+    }
+    raf = requestAnimationFrame(tick);
+  };
+  current = { id, stop: () => { synth.cancel(); end('stopped'); } };
+  speakFrom(0);
+  raf = requestAnimationFrame(tick);
+  // Some browsers never say when they finish: a safety net, well after the expected end.
+  const guard = setInterval(() => {
+    if (over) { clearInterval(guard); return; }
+    if (!fallback && !pausedAt && startedAt && !synth.speaking && !synth.pending) { clearInterval(guard); end('ended'); }
+  }, 700);
+  return {
+    done,
+    pause: () => {
+      if (fallback) { fallback.pause(); return; }
+      if (over || pausedAt) return;
+      pausedAt = performance.now();
+      synth.pause();
+    },
+    resume: () => {
+      if (fallback) { fallback.resume(); return; }
+      if (over || !pausedAt) return;
+      pausedFor += performance.now() - pausedAt;
+      boundaryAt = performance.now();
+      pausedAt = 0;
+      synth.resume();
+      // Some voices cannot resume: carry on from the last word heard instead.
+      setTimeout(() => {
+        if (over || pausedAt || (synth.speaking && !synth.paused)) return;
+        live = null;
+        synth.cancel();
+        speakFrom(Math.min(total - 1, text.lastIndexOf(' ', spokenTo) + 1));
+      }, 350);
+    },
+    stop: () => { synth.cancel(); end('stopped'); },
+  };
+}
+
 // Short tones so someone who does not read knows when the assistant listens and when it stopped.
 let toneCtx = null;
 export function tone(kind) {
@@ -222,26 +374,26 @@ const WORDS = {
 
 // Labels of the task cards and the photo step on the voice screen, in the language being spoken.
 const CARD_WORDS = {
-  en: { type: 'Type', type_here: 'Type here instead of speaking…', send: 'Send', type_note: 'The microphone is not available here, so you can type instead.',
+  en: { explaining: 'Explaining', paused: 'Paused', hear_again: 'Tap to hear it again', waiting: 'Waits for other work', previous: 'Previous', next: 'Next', pause: 'Pause', resume: 'Resume', type: 'Type', type_here: 'Type here instead of speaking…', send: 'Send', type_note: 'The microphone is not available here, so you can type instead.',
     cards_plan: 'Your tasks, in order', cards_created: 'New task', cards_changed: 'Updated', cards_about: 'This task', cards_reviews: 'Reviews',
     first: 'Do this first', overdue: 'Overdue', late: 'overdue', open: 'open', today: 'Today', no_date: 'No date', with: 'With', from: 'From', reviewer: 'Reviewer', feedback: 'Feedback',
     p_urgent: 'Urgent', p_high: 'High', p_normal: 'Normal', p_low: 'Low', sent_back: 'Sent back',
     s_todo: 'Not started', s_in_progress: 'Working', s_blocked: 'Stuck', s_in_review: 'In review', s_on_hold: 'On hold', s_done: 'Done', s_sent_back: 'Rework', s_to_review: 'For you to review',
     add_files: 'Add photos or PDFs', more_files: 'Add more', files_hint: 'Photos or PDFs go to the reviewer with your work.', files_wait: 'Wait for the files to finish uploading.', files_failed: 'Some files did not upload. Tap Retry or remove them.' },
-  te: { type: 'టైప్', type_here: 'మాట్లాడే బదులు ఇక్కడ టైప్ చేయండి…', send: 'పంపు', type_note: 'ఇక్కడ మైక్రోఫోన్ పనిచేయదు, కాబట్టి టైప్ చేయవచ్చు.',
+  te: { explaining: 'వివరిస్తున్నాను', paused: 'ఆపాను', hear_again: 'మళ్ళీ వినడానికి నొక్కండి', waiting: 'వేరే పని కోసం ఎదురుచూస్తోంది', previous: 'ముందుది', next: 'తర్వాతది', pause: 'ఆపు', resume: 'కొనసాగించు', type: 'టైప్', type_here: 'మాట్లాడే బదులు ఇక్కడ టైప్ చేయండి…', send: 'పంపు', type_note: 'ఇక్కడ మైక్రోఫోన్ పనిచేయదు, కాబట్టి టైప్ చేయవచ్చు.',
     cards_plan: 'మీ పనులు, చేయాల్సిన క్రమంలో', cards_created: 'కొత్త పని', cards_changed: 'మార్చబడింది', cards_about: 'ఈ పని', cards_reviews: 'సమీక్షలు',
     first: 'ముందు ఇది చేయండి', overdue: 'ఆలస్యం', late: 'ఆలస్యం', open: 'పెండింగ్', today: 'ఈ రోజు', no_date: 'తేదీ లేదు', with: 'చేసేవారు', from: 'ఇచ్చినవారు', reviewer: 'సమీక్షకులు', feedback: 'సూచన',
     p_urgent: 'అత్యవసరం', p_high: 'ముఖ్యం', p_normal: 'సాధారణం', p_low: 'తక్కువ', sent_back: 'తిరిగి పంపారు',
     s_todo: 'మొదలుపెట్టలేదు', s_in_progress: 'చేస్తున్నారు', s_blocked: 'ఆగిపోయింది', s_in_review: 'సమీక్షలో', s_on_hold: 'ఆపి ఉంచారు', s_done: 'పూర్తయింది', s_sent_back: 'మళ్ళీ చేయాలి', s_to_review: 'మీరు చూడాలి',
     add_files: 'ఫోటోలు లేదా PDF జోడించండి', more_files: 'ఇంకా జోడించండి', files_hint: 'ఫోటోలు మీ పనితో పాటు సమీక్షకులకు వెళ్తాయి.', files_wait: 'ఫైళ్ళు అప్‌లోడ్ అయ్యే వరకు ఆగండి.', files_failed: 'కొన్ని ఫైళ్ళు అప్‌లోడ్ కాలేదు. మళ్ళీ ప్రయత్నించండి లేదా తీసేయండి.' },
-  hi: { type: 'लिखें', type_here: 'बोलने की जगह यहाँ लिखिए…', send: 'भेजें', type_note: 'यहाँ माइक्रोफ़ोन नहीं चल रहा, इसलिए आप लिख सकते हैं.',
+  hi: { explaining: 'समझा रहा हूँ', paused: 'रुका हुआ', hear_again: 'फिर से सुनने के लिए दबाएँ', waiting: 'दूसरे काम का इंतज़ार', previous: 'पिछला', next: 'अगला', pause: 'रोकें', resume: 'जारी रखें', type: 'लिखें', type_here: 'बोलने की जगह यहाँ लिखिए…', send: 'भेजें', type_note: 'यहाँ माइक्रोफ़ोन नहीं चल रहा, इसलिए आप लिख सकते हैं.',
     cards_plan: 'आपके काम, करने के क्रम में', cards_created: 'नया काम', cards_changed: 'बदला गया', cards_about: 'यह काम', cards_reviews: 'रिव्यू',
     first: 'पहले यह करें', overdue: 'देर हो गई', late: 'लेट', open: 'बाकी', today: 'आज', no_date: 'कोई तारीख नहीं', with: 'किसके पास', from: 'किसने दिया', reviewer: 'रिव्यूअर', feedback: 'सुझाव',
     p_urgent: 'बहुत ज़रूरी', p_high: 'ज़रूरी', p_normal: 'सामान्य', p_low: 'कम', sent_back: 'वापस भेजा',
     s_todo: 'शुरू नहीं हुआ', s_in_progress: 'चल रहा है', s_blocked: 'अटका है', s_in_review: 'रिव्यू में', s_on_hold: 'रोका गया', s_done: 'पूरा', s_sent_back: 'फिर से करना है', s_to_review: 'आपको देखना है',
     add_files: 'फोटो या PDF जोड़ें', more_files: 'और जोड़ें', files_hint: 'फोटो आपके काम के साथ रिव्यूअर को जाएँगी.', files_wait: 'फ़ाइलें अपलोड होने तक रुकिए.', files_failed: 'कुछ फ़ाइलें अपलोड नहीं हुईं. फिर कोशिश करें या हटा दें.' },
-  ta: { cards_plan: 'உங்கள் வேலைகள், வரிசையில்', first: 'முதலில் இதைச் செய்யுங்கள்', overdue: 'தாமதம்', today: 'இன்று', p_urgent: 'அவசரம்', p_high: 'முக்கியம்', p_normal: 'சாதாரணம்', p_low: 'குறைவு', s_done: 'முடிந்தது', s_in_review: 'சரிபார்ப்பில்', add_files: 'புகைப்படம் அல்லது PDF சேர்க்கவும்' },
-  kn: { cards_plan: 'ನಿಮ್ಮ ಕೆಲಸಗಳು, ಕ್ರಮವಾಗಿ', first: 'ಮೊದಲು ಇದನ್ನು ಮಾಡಿ', overdue: 'ತಡವಾಗಿದೆ', today: 'ಇಂದು', p_urgent: 'ತುರ್ತು', p_high: 'ಮುಖ್ಯ', p_normal: 'ಸಾಮಾನ್ಯ', p_low: 'ಕಡಿಮೆ', s_done: 'ಮುಗಿದಿದೆ', s_in_review: 'ಪರಿಶೀಲನೆಯಲ್ಲಿ', add_files: 'ಫೋಟೋ ಅಥವಾ PDF ಸೇರಿಸಿ' },
+  ta: { explaining: 'விளக்குகிறேன்', paused: 'நிறுத்தப்பட்டது', hear_again: 'மீண்டும் கேட்க அழுத்தவும்', previous: 'முந்தையது', next: 'அடுத்தது', pause: 'நிறுத்து', resume: 'தொடர்', cards_plan: 'உங்கள் வேலைகள், வரிசையில்', first: 'முதலில் இதைச் செய்யுங்கள்', overdue: 'தாமதம்', today: 'இன்று', p_urgent: 'அவசரம்', p_high: 'முக்கியம்', p_normal: 'சாதாரணம்', p_low: 'குறைவு', s_done: 'முடிந்தது', s_in_review: 'சரிபார்ப்பில்', add_files: 'புகைப்படம் அல்லது PDF சேர்க்கவும்' },
+  kn: { explaining: 'ವಿವರಿಸುತ್ತಿದ್ದೇನೆ', paused: 'ನಿಲ್ಲಿಸಲಾಗಿದೆ', hear_again: 'ಮತ್ತೆ ಕೇಳಲು ಒತ್ತಿ', previous: 'ಹಿಂದಿನದು', next: 'ಮುಂದಿನದು', pause: 'ನಿಲ್ಲಿಸು', resume: 'ಮುಂದುವರಿಸಿ', cards_plan: 'ನಿಮ್ಮ ಕೆಲಸಗಳು, ಕ್ರಮವಾಗಿ', first: 'ಮೊದಲು ಇದನ್ನು ಮಾಡಿ', overdue: 'ತಡವಾಗಿದೆ', today: 'ಇಂದು', p_urgent: 'ತುರ್ತು', p_high: 'ಮುಖ್ಯ', p_normal: 'ಸಾಮಾನ್ಯ', p_low: 'ಕಡಿಮೆ', s_done: 'ಮುಗಿದಿದೆ', s_in_review: 'ಪರಿಶೀಲನೆಯಲ್ಲಿ', add_files: 'ಫೋಟೋ ಅಥವಾ PDF ಸೇರಿಸಿ' },
 };
 Object.keys(CARD_WORDS).forEach((k) => { WORDS[k] = { ...(WORDS[k] || {}), ...CARD_WORDS[k] }; });
 
