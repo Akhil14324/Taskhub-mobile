@@ -44,6 +44,10 @@ import { showToast, openFocus } from '../../utils/events';
 import useFeature from '../../hooks/useFeature';
 import { printTodo } from '../../utils/printTodo';
 import PlacementField from '../departments/PlacementField';
+import GoalField from '../goalboards/GoalField';
+import WorkflowPanel from './WorkflowPanel';
+import CarryPanel from './CarryPanel';
+import PriorityReasonSheet from './PriorityReasonSheet';
 import ReviewAction from '../review/ReviewAction';
 import TaskReview from '../review/TaskReview';
 import PlaceReminder from './PlaceReminder';
@@ -136,6 +140,7 @@ export function TodoDetailBody({ todoId, onClose, wide = true }) {
   const [deletePrompt, setDeletePrompt] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [workflowOpen, setWorkflowOpen] = useState(false);
+  const [priorityAsk, setPriorityAsk] = useState(null); // a business task's new priority, waiting for its reason
   const [infoOpen, setInfoOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
   const [placeOpen, setPlaceOpen] = useState(false);
@@ -381,6 +386,18 @@ export function TodoDetailBody({ todoId, onClose, wide = true }) {
         <PlacementField todoId={todo.id} />
       </Prop>
 
+      <Prop icon="flag-outline" label="Goal">
+        <GoalField todoId={todo.id} />
+      </Prop>
+
+      <View style={{ paddingVertical: 9, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.gray[200] }}>
+        <WorkflowPanel todoId={todo.id} />
+      </View>
+
+      <View style={{ paddingVertical: 9, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.gray[200] }}>
+        <CarryPanel todo={todo} />
+      </View>
+
       {business && !todo.parent_id && (sections.some((s) => s.business_id === todo.business_id && !s.archived) || todo.business_section_id) && (
         <Prop icon="albums-outline" label="Section" onPress={editable || perms.can_assign ? () => setBizSectionOpen(true) : undefined}>
           <Text style={todo.business_section_id ? styles.propValue : styles.placeholder}>
@@ -437,7 +454,7 @@ export function TodoDetailBody({ todoId, onClose, wide = true }) {
       <Prop icon="flag-outline" label="Priority">
         <View style={styles.chipRow}>
           {[1, 2, 3, 4].map((p) => (
-            <Chip key={p} small icon="flag" color={PRIORITY[p].color} label={PRIORITY[p].short} active={todo.priority === p} onPress={editable ? () => save({ priority: p }) : undefined} />
+            <Chip key={p} small icon="flag" color={PRIORITY[p].color} label={PRIORITY[p].short} active={todo.priority === p} onPress={editable ? () => (p === todo.priority ? null : todo.business_id ? setPriorityAsk(p) : save({ priority: p })) : undefined} />
           ))}
         </View>
       </Prop>
@@ -735,6 +752,10 @@ export function TodoDetailBody({ todoId, onClose, wide = true }) {
       <WorkflowSheet visible={workflowOpen} onClose={() => setWorkflowOpen(false)} todoId={todo.id} initial={{ name: todo.title, recurrence: 'monthly' }} />
       <SaveTemplateSheet visible={templateOpen} onClose={() => setTemplateOpen(false)} todo={todo} />
       <KudosSheet visible={kudosOpen} onClose={() => setKudosOpen(false)} toUser={kudosTarget} todo={todo} />
+      <PriorityReasonSheet
+        open={!!priorityAsk} from={todo?.priority} to={priorityAsk} title={todo?.title} onClose={() => setPriorityAsk(null)}
+        onSave={(reason) => updateTodo(todo.id, { priority: priorityAsk, priority_reason: reason }).catch((err) => { showToast({ message: err.response?.data?.error || 'Could not save', tone: 'error' }); })}
+      />
       <DeclineSheet visible={declineOpen} todo={todo} onClose={() => setDeclineOpen(false)} onDone={() => { onClose?.(); fetchTodos(); }} />
       <ShareToChatSheet
         visible={shareOpen}

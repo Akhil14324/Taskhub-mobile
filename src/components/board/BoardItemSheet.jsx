@@ -31,6 +31,9 @@ import ShareToChatSheet from '../ShareToChatSheet';
 import { PickerSheet } from '../todos/Pickers';
 import { formatDue, formatTime, RECURRENCE_LABELS, todayYmd } from '../../utils/dates';
 import PlacementField from '../departments/PlacementField';
+import GoalField from '../goalboards/GoalField';
+import WorkflowPanel from '../todos/WorkflowPanel';
+import CarryPanel from '../todos/CarryPanel';
 import ReviewAction from '../review/ReviewAction';
 import DescriptionInput from '../todos/DescriptionInput';
 import TaskReview from '../review/TaskReview';
@@ -280,6 +283,15 @@ export default function BoardItemSheet({ item, board, people, actions, onClose, 
           <PlacementField todoId={item.id} />
         </Row>
       )}
+      <Row icon="flag-outline" label="Goal" hint="The department goal this task serves. Its sub-tasks follow it, and finishing it moves the goal's progress.">
+        <GoalField todoId={item.id} />
+      </Row>
+      <View style={{ paddingVertical: 6 }}>
+        <WorkflowPanel todoId={item.id} />
+      </View>
+      <View style={{ paddingVertical: 6 }}>
+        <CarryPanel todo={item} />
+      </View>
       <Row icon="location-outline" label="Place" hint="Get a reminder when you reach a place. Only you see it.">
         <PlaceReminder todoId={item.id} title={item.title} />
       </Row>

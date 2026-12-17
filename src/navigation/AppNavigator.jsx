@@ -43,6 +43,7 @@ import TodosScreen from '../screens/TodosScreen';
 import OrganizationScreen from '../screens/OrganizationScreen';
 import TeamMonitorScreen from '../screens/TeamMonitorScreen';
 import AssistantScreen from '../screens/AssistantScreen';
+import VoiceAssistantScreen from '../screens/VoiceAssistantScreen';
 import useAi from '../hooks/useAi';
 import LeaderboardScreen from '../screens/LeaderboardScreen';
 import AutomationScreen from '../screens/AutomationScreen';
@@ -128,6 +129,7 @@ const PushGroupInfo = T(FramedGroupInfo);
 const PushOrganization = T(FramedOrganization);
 const PushTeamMonitor = T(FramedTeamMonitor);
 const PushAssistant = T(FramedAssistant);
+const PushVoice = T(VoiceAssistantScreen);
 const PushLeaderboard = T(FramedLeaderboard);
 const PushAutomation = T(FramedAutomation);
 const PushBoard = T(BoardScreen);
@@ -168,6 +170,7 @@ const linkingFor = (start, phone) => ({
       PersonMonitor: { path: 'team-monitor/:personId/numbers', ...num },
       PersonBoard: { path: 'team-monitor/:personId', ...num },
       Assistant: 'assistant',
+      Voice: 'voice',
       Leaderboard: 'leaderboard',
       Automations: 'automations',
       Board: { path: 'boards/:id', ...num },
@@ -360,6 +363,7 @@ function MainTabs() {
 
   const ai = useAi();
   const moreItems = [
+    ...(ai ? [{ group: 'Work', label: 'Voice assistant', icon: 'mic-outline', route: 'Voice' }] : []),
     ...(ai ? [{ group: 'Work', label: 'Assistant', icon: 'sparkles-outline', route: 'Assistant' }] : []),
     { group: 'Work', label: 'My work', icon: 'briefcase-outline', route: 'MyWork' },
     { group: 'Work', label: 'Review', icon: 'checkmark-done-circle-outline', route: 'Review' },
@@ -639,6 +643,7 @@ export default function AppNavigator() {
             <Stack.Screen name="Organization" component={PushOrganization} />
             <Stack.Screen name="TeamMonitor" component={PushTeamMonitor} />
             <Stack.Screen name="Assistant" component={PushAssistant} />
+            <Stack.Screen name="Voice" component={PushVoice} />
             <Stack.Screen name="Leaderboard" component={PushLeaderboard} />
             <Stack.Screen name="Automations" component={PushAutomation} />
             <Stack.Screen name="Board" component={PushBoard} />

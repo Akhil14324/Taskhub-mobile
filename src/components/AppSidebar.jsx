@@ -34,6 +34,7 @@ const SECTION_OF = {
   TeamMonitor: 'monitor',
   Reports: 'reports',
   Assistant: 'assistant',
+  Voice: 'voice',
   PersonMonitor: 'monitor',
   PersonBoard: 'monitor',
   Leaderboard: 'leaderboard',
@@ -149,6 +150,7 @@ export default function AppSidebar({ routeName }) {
     { id: 'search', node: (
 <Entry p={p} icon="search-outline" label="Search" hint={hint('app.palette')} onPress={openPalette} />
     ) },
+    ...(ai ? [{ id: 'voice', node: (<Entry p={p} icon="mic-outline" activeIcon="mic" label="Voice assistant" active={section === 'voice'} onPress={() => go('Voice')} />) }] : []),
     ...(ai ? [{ id: 'assistant', node: (<Entry p={p} icon="sparkles-outline" activeIcon="sparkles" label="Assistant" active={section === 'assistant'} onPress={() => go('Assistant')} />) }] : []),
     { id: 'addtask', node: (
 <Entry p={p} icon="add-circle-outline" label="Add task" onPress={() => openQuickAdd()} hint={hint('todo.quickAdd')} />
