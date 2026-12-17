@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, ActivityIndicator, Platform } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, ActivityIndicator, Platform, TextInput } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '../context/ThemeContext';
@@ -46,6 +46,10 @@ export default function VoiceAssistantScreen() {
   const [picker, setPicker] = useState(false);
   const [problem, setProblem] = useState(null);
   const [show, setShow] = useState(null); // the tasks read out or changed, as cards
+  // Typing instead of speaking: for a blocked or missing microphone, or a noisy place. Opens by itself when the mic is refused.
+  const [typing, setTyping] = useState(() => store.get('voice.type', false));
+  const [typed, setTyped] = useState('');
+  const [micBlocked, setMicBlocked] = useState(false);
 
   // Work that goes to a reviewer: photos and PDFs added here go with the yes (the app's own review evidence upload).
   const files = pending?.files || null;
@@ -73,7 +77,7 @@ export default function VoiceAssistantScreen() {
 
   // ---- one exchange with the server -------------------------------------------------------------------------
   const startListeningRef = useRef(() => {});
-  const turn = useCallback(async ({ blob, mime, event, attachmentIds }) => {
+  const turn = useCallback(async ({ blob, mime, event, attachmentIds, text }) => {
     if (busyRef.current) return;
     busyRef.current = true;
     setPhase('thinking');
@@ -84,6 +88,7 @@ export default function VoiceAssistantScreen() {
       if (blob) form.append('audio', blob, `speech.${(mime || '').includes('mp4') ? 'mp4' : (mime || '').includes('ogg') ? 'ogg' : 'webm'}`);
       if (sessionRef.current) form.append('session_id', sessionRef.current);
       form.append('turn_id', turnId);
+      if (text) form.append('text', text);
       if (event) form.append('event', event);
       form.append('lang_hint', lang);
       if (attachmentIds?.length) form.append('attachment_ids', JSON.stringify(attachmentIds));
@@ -129,7 +134,8 @@ export default function VoiceAssistantScreen() {
     await say(data.reply?.text, replyLang, data.audio);
     // Keep talking: listen again right away, unless nothing was heard twice in a row. Never after the greeting: the
     // microphone first opens from the person's own tap, so the browser's permission question comes when they expect it.
-    if (event !== 'open' && aliveRef.current && keepRef.current && missesRef.current < 2) startListeningRef.current();
+    // A typed turn is answered in writing and voice, then waits for more typing: the microphone stays closed.
+    if (event !== 'open' && !text && aliveRef.current && keepRef.current && missesRef.current < 2) startListeningRef.current();
   }, [lang, say]);
 
   const startListening = useCallback(async () => {
@@ -158,7 +164,9 @@ export default function VoiceAssistantScreen() {
     } catch (err) {
       listenRef.current = null;
       tone('error');
-      const text = word(lang, err?.code === 'denied' ? 'denied' : 'offline');
+      const denied = err?.code === 'denied';
+      if (denied) { setMicBlocked(true); setTyping(true); }
+      const text = word(lang, denied ? 'type_note' : 'offline');
       setProblem(text);
       await say(text, lang);
       setPhase('idle');
@@ -203,11 +211,29 @@ export default function VoiceAssistantScreen() {
       await api.put('/voice/profile', { consent: true }, { __skipOops: true });
       turn({ event: 'open' });
     } catch {
+      // No microphone (blocked, or none on this device): carry on by typing. Nothing is recorded.
       tone('error');
-      setProblem(word(lang, 'denied'));
-      say(word(lang, 'denied'), lang);
+      setMicBlocked(true);
+      setTyping(true);
+      setProblem(word(lang, 'type_note'));
+      setPhase('idle');
+      turn({ event: 'open' });
     }
-  }, [lang, say, turn]);
+  }, [lang, turn]);
+
+  const sendTyped = useCallback(() => {
+    const text = typed.trim();
+    if (!text || busyRef.current) return;
+    listenRef.current?.cancel();
+    listenRef.current = null;
+    stopSpeaking();
+    setTyped('');
+    // Typed "yes" takes the uploaded photos with it, like a spoken one.
+    const ids = pendingRef.current?.files ? attRef.current.doneIds() : [];
+    turn({ text: text.slice(0, 1000), attachmentIds: ids });
+  }, [typed, turn]);
+
+  const toggleTyping = () => { const v = !typing; setTyping(v); store.set('voice.type', v); };
 
   // ---- controls -----------------------------------------------------------------------------------------------
   const onMic = useCallback(() => {
@@ -301,6 +327,9 @@ export default function VoiceAssistantScreen() {
             <Ionicons name="language-outline" size={20} color={colors.gray[700]} />
             <Text style={styles.chipText}>{chosenLang ? (status?.languages || []).find((l) => l.code === chosenLang)?.name || chosenLang : word(lang, 'auto')}</Text>
           </AnimatedPressable>
+          <AnimatedPressable onPress={toggleTyping} style={[styles.chip, glass(typing ? 'tint' : 'button')]} accessibilityLabel={word(lang, 'type')}>
+            <Ionicons name="keypad-outline" size={20} color={colors.gray[700]} />
+          </AnimatedPressable>
           <AnimatedPressable onPress={toggleWords} style={[styles.chip, glass(showWords ? 'tint' : 'button')]} accessibilityLabel="Show the words">
             <Ionicons name="reader-outline" size={20} color={colors.gray[700]} />
           </AnimatedPressable>
@@ -392,6 +421,26 @@ export default function VoiceAssistantScreen() {
         )}
       </ScrollView>
 
+      {phase !== 'consent' && typing && (
+        <View style={styles.typeRow}>
+          <TextInput
+            value={typed}
+            onChangeText={setTyped}
+            onSubmitEditing={sendTyped}
+            placeholder={word(lang, 'type_here')}
+            placeholderTextColor={colors.gray[400]}
+            style={styles.typeInput}
+            returnKeyType="send"
+            maxLength={1000}
+            autoFocus={micBlocked}
+            accessibilityLabel={word(lang, 'type_here')}
+          />
+          <AnimatedPressable onPress={sendTyped} disabled={!typed.trim() || phase === 'thinking'} style={[styles.sendButton, { backgroundColor: colors.brand[600] }, (!typed.trim() || phase === 'thinking') && { opacity: 0.45 }]} accessibilityLabel={word(lang, 'send')}>
+            <Ionicons name="send" size={22} color="#fff" />
+          </AnimatedPressable>
+        </View>
+      )}
+
       {phase !== 'consent' && (
         <View style={styles.controls}>
           <Control icon="refresh" text={word(lang, 'repeat')} onPress={onRepeat} styles={styles} colors={colors} disabled={!reply?.text} />
@@ -444,6 +493,9 @@ const createStyles = (colors) => StyleSheet.create({
   problem: { fontSize: fontSize.md, color: colors.red[600], textAlign: 'center', maxWidth: 520 },
   hint: { fontSize: fontSize.sm, color: colors.gray[500], textAlign: 'center', maxWidth: 480 },
   controls: { flexDirection: 'row', justifyContent: 'center', gap: spacing.md, paddingVertical: spacing.md },
+  typeRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingTop: spacing.sm },
+  typeInput: { flex: 1, minHeight: 52, borderRadius: radius.full, borderWidth: 1.5, borderColor: colors.gray[300], backgroundColor: colors.page, paddingHorizontal: spacing.lg, fontSize: fontSize.lg, color: colors.gray[900] },
+  sendButton: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
   control: { width: 112, minHeight: 84, paddingVertical: 6, borderRadius: radius.xl, alignItems: 'center', justifyContent: 'center', gap: 4 },
   controlText: { fontSize: fontSize.sm, fontWeight: '700', color: colors.gray[800], textAlign: 'center' },
   log: { width: '100%', gap: spacing.sm, paddingTop: spacing.md, borderTopWidth: 1, borderTopColor: colors.gray[200] },

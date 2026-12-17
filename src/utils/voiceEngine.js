@@ -222,17 +222,20 @@ const WORDS = {
 
 // Labels of the task cards and the photo step on the voice screen, in the language being spoken.
 const CARD_WORDS = {
-  en: { cards_plan: 'Your tasks, in order', cards_created: 'New task', cards_changed: 'Updated', cards_about: 'This task', cards_reviews: 'Reviews',
+  en: { type: 'Type', type_here: 'Type here instead of speaking…', send: 'Send', type_note: 'The microphone is not available here, so you can type instead.',
+    cards_plan: 'Your tasks, in order', cards_created: 'New task', cards_changed: 'Updated', cards_about: 'This task', cards_reviews: 'Reviews',
     first: 'Do this first', overdue: 'Overdue', late: 'overdue', open: 'open', today: 'Today', no_date: 'No date', with: 'With', from: 'From', reviewer: 'Reviewer', feedback: 'Feedback',
     p_urgent: 'Urgent', p_high: 'High', p_normal: 'Normal', p_low: 'Low', sent_back: 'Sent back',
     s_todo: 'Not started', s_in_progress: 'Working', s_blocked: 'Stuck', s_in_review: 'In review', s_on_hold: 'On hold', s_done: 'Done', s_sent_back: 'Rework', s_to_review: 'For you to review',
     add_files: 'Add photos or PDFs', more_files: 'Add more', files_hint: 'Photos or PDFs go to the reviewer with your work.', files_wait: 'Wait for the files to finish uploading.', files_failed: 'Some files did not upload. Tap Retry or remove them.' },
-  te: { cards_plan: 'మీ పనులు, చేయాల్సిన క్రమంలో', cards_created: 'కొత్త పని', cards_changed: 'మార్చబడింది', cards_about: 'ఈ పని', cards_reviews: 'సమీక్షలు',
+  te: { type: 'టైప్', type_here: 'మాట్లాడే బదులు ఇక్కడ టైప్ చేయండి…', send: 'పంపు', type_note: 'ఇక్కడ మైక్రోఫోన్ పనిచేయదు, కాబట్టి టైప్ చేయవచ్చు.',
+    cards_plan: 'మీ పనులు, చేయాల్సిన క్రమంలో', cards_created: 'కొత్త పని', cards_changed: 'మార్చబడింది', cards_about: 'ఈ పని', cards_reviews: 'సమీక్షలు',
     first: 'ముందు ఇది చేయండి', overdue: 'ఆలస్యం', late: 'ఆలస్యం', open: 'పెండింగ్', today: 'ఈ రోజు', no_date: 'తేదీ లేదు', with: 'చేసేవారు', from: 'ఇచ్చినవారు', reviewer: 'సమీక్షకులు', feedback: 'సూచన',
     p_urgent: 'అత్యవసరం', p_high: 'ముఖ్యం', p_normal: 'సాధారణం', p_low: 'తక్కువ', sent_back: 'తిరిగి పంపారు',
     s_todo: 'మొదలుపెట్టలేదు', s_in_progress: 'చేస్తున్నారు', s_blocked: 'ఆగిపోయింది', s_in_review: 'సమీక్షలో', s_on_hold: 'ఆపి ఉంచారు', s_done: 'పూర్తయింది', s_sent_back: 'మళ్ళీ చేయాలి', s_to_review: 'మీరు చూడాలి',
     add_files: 'ఫోటోలు లేదా PDF జోడించండి', more_files: 'ఇంకా జోడించండి', files_hint: 'ఫోటోలు మీ పనితో పాటు సమీక్షకులకు వెళ్తాయి.', files_wait: 'ఫైళ్ళు అప్‌లోడ్ అయ్యే వరకు ఆగండి.', files_failed: 'కొన్ని ఫైళ్ళు అప్‌లోడ్ కాలేదు. మళ్ళీ ప్రయత్నించండి లేదా తీసేయండి.' },
-  hi: { cards_plan: 'आपके काम, करने के क्रम में', cards_created: 'नया काम', cards_changed: 'बदला गया', cards_about: 'यह काम', cards_reviews: 'रिव्यू',
+  hi: { type: 'लिखें', type_here: 'बोलने की जगह यहाँ लिखिए…', send: 'भेजें', type_note: 'यहाँ माइक्रोफ़ोन नहीं चल रहा, इसलिए आप लिख सकते हैं.',
+    cards_plan: 'आपके काम, करने के क्रम में', cards_created: 'नया काम', cards_changed: 'बदला गया', cards_about: 'यह काम', cards_reviews: 'रिव्यू',
     first: 'पहले यह करें', overdue: 'देर हो गई', late: 'लेट', open: 'बाकी', today: 'आज', no_date: 'कोई तारीख नहीं', with: 'किसके पास', from: 'किसने दिया', reviewer: 'रिव्यूअर', feedback: 'सुझाव',
     p_urgent: 'बहुत ज़रूरी', p_high: 'ज़रूरी', p_normal: 'सामान्य', p_low: 'कम', sent_back: 'वापस भेजा',
     s_todo: 'शुरू नहीं हुआ', s_in_progress: 'चल रहा है', s_blocked: 'अटका है', s_in_review: 'रिव्यू में', s_on_hold: 'रोका गया', s_done: 'पूरा', s_sent_back: 'फिर से करना है', s_to_review: 'आपको देखना है',
