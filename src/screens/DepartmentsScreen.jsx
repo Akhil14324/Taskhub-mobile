@@ -15,9 +15,11 @@ import TodoDetailSheet from '../components/todos/TodoDetailSheet';
 import { on } from '../utils/events';
 import { todayYmd } from '../utils/dates';
 import { toXlsxBook, downloadBytes, XLSX_TYPE } from '../utils/xlsxWrite';
+import { getItemAsync, setItemAsync } from '../utils/secureStorage';
 import { Button, Select } from '../components/departments/parts';
 import ManageTab from '../components/departments/ManageTab';
 import DepartmentTasks from '../components/departments/DepartmentTasks';
+import DepartmentBoard from '../components/departments/DepartmentBoard';
 import useStructure from '../components/departments/useStructure';
 import { applyDepartment, departmentHex, DEPARTMENT_EVENT } from '../components/departments/assign';
 import {
@@ -40,6 +42,10 @@ export default function DepartmentsScreen() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [looseFirst, setLooseFirst] = useState(false);
   const [managing, setManaging] = useState(false);
+  // The two ways to look at departments: the list (a department's tasks) or the Kanban board. Remembered on this device.
+  const [mode, setMode] = useState('list');
+  useEffect(() => { getItemAsync('departments.view').then((v) => { if (v === 'board') setMode('board'); }).catch(() => {}); }, []);
+  const pickMode = (next) => { setMode(next); setItemAsync('departments.view', next).catch(() => {}); };
   const [openId, setOpenId] = useState(null);
   const [width, setWidth] = useState(0);
   const today = todayYmd();
@@ -156,13 +162,15 @@ export default function DepartmentsScreen() {
         </View>
         {/* Together, so on a phone they move under the title as one row. */}
         <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-          {!managing && <Button small icon="funnel-outline" label={filterCount ? `Filters (${filterCount})` : 'Filters'} onPress={() => setFiltersOpen((v) => !v)} />}
-          {!managing && Platform.OS === 'web' && !!data && !!list.length && <Button small icon="download-outline" label="Export" onPress={exportExcel} />}
+          {!managing && <Button small icon="list-outline" label="List" tone={mode === 'list' ? 'solid' : undefined} onPress={() => pickMode('list')} accessibilityLabel="List view" />}
+          {!managing && <Button small icon="albums-outline" label="Board" tone={mode === 'board' ? 'solid' : undefined} onPress={() => pickMode('board')} accessibilityLabel="Board view" />}
+          {!managing && mode === 'list' && <Button small icon="funnel-outline" label={filterCount ? `Filters (${filterCount})` : 'Filters'} onPress={() => setFiltersOpen((v) => !v)} />}
+          {!managing && mode === 'list' && Platform.OS === 'web' && !!data && !!list.length && <Button small icon="download-outline" label="Export" onPress={exportExcel} />}
           {!!structure?.can_admin && <Button small icon={managing ? 'arrow-back' : 'settings-outline'} label={managing ? 'Back to tasks' : 'Manage'} onPress={() => setManaging((v) => !v)} />}
         </View>
       </View>
       <ScrollView contentContainerStyle={{ paddingHorizontal: pad, paddingBottom: 140, gap: spacing.md }} keyboardShouldPersistTaps="handled">
-        {filtersOpen && !managing && !!structure && (
+        {filtersOpen && !managing && mode === 'list' && !!structure && (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, alignItems: 'center' }}>
             <Select grow={!desktop} label="Business" value={filters.business} options={[['all', 'All businesses'], ...myBusinesses(structure, tasks).map((b) => [String(b.id), b.name])]} onChange={set('business')} />
             <Select grow={!desktop} label="Department" value={filters.department} options={departmentOptions(structure, filters.business)} onChange={set('department')} />
@@ -174,14 +182,15 @@ export default function DepartmentsScreen() {
             {!!filterCount && <Button small label="Clear" icon="close" onPress={() => setFilters(EMPTY_FILTERS)} />}
           </View>
         )}
-        {!!error && (
+        {!!error && mode === 'list' && (
           <View style={{ gap: spacing.sm, alignItems: 'flex-start' }}>
             <Text style={{ color: colors.red[600] }}>{error}</Text>
             <Button label="Try again" icon="refresh" onPress={() => { load(); reloadStructure(); }} />
           </View>
         )}
-        {(!data || !structure) && !error && <ActivityIndicator color={BRAND} style={{ marginTop: spacing.xl }} />}
-        {!!data && !!structure && (managing && structure.can_admin ? (
+        {(mode === 'board' ? !structure : (!data || !structure) && !error) && <ActivityIndicator color={BRAND} style={{ marginTop: spacing.xl }} />}
+        {mode === 'board' && !managing && !!structure && <DepartmentBoard structure={structure} reloadStructure={reloadStructure} />}
+        {mode === 'list' && !!data && !!structure && (managing && structure.can_admin ? (
           <ManageTab structure={structure} tasks={tasks} onChanged={() => { reloadStructure(); load(); }} />
         ) : desktop ? (
           <View style={{ flexDirection: 'row', gap: spacing.lg, alignItems: 'flex-start' }}>
@@ -189,7 +198,8 @@ export default function DepartmentsScreen() {
             {tasksPane}
           </View>
         ) : tasksPane || departmentsPane)}
-        {!!data?.truncated && note('Only the first 3000 tasks are shown.')}
+        {mode === 'board' && managing && !!structure?.can_admin && <ManageTab structure={structure} tasks={tasks} onChanged={() => { reloadStructure(); load(); }} />}
+        {mode === 'list' && !!data?.truncated && note('Only the first 3000 tasks are shown.')}
       </ScrollView>
       <TodoDetailSheet todoId={openId} onClose={() => { setOpenId(null); load(); }} />
     </View>
