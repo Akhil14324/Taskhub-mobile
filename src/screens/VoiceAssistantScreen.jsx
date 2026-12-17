@@ -43,10 +43,12 @@ export default function VoiceAssistantScreen() {
   const [reply, setReply] = useState(null); // { text, lang, audio }
   const [log, setLog] = useState([]); // { who: 'you' | 'assistant', text }
   const [showWords, setShowWords] = useState(() => store.get('voice.words', true));
-  const [keepTalking, setKeepTalking] = useState(() => store.get('voice.keep', true));
+  const [keepTalking, setKeepTalking] = useState(() => store.get('voice.keep_on', false)); // off: after each answer, wait for the next tap
   const [picker, setPicker] = useState(false);
   const [problem, setProblem] = useState(null);
   const [show, setShow] = useState(null); // the tasks read out or changed, as cards
+  const showRef = useRef(null);
+  showRef.current = show;
   // Typing instead of speaking: for a blocked or missing microphone, or a noisy place. Opens by itself when the mic is refused.
   const [typing, setTyping] = useState(() => store.get('voice.type', false));
   const [typed, setTyped] = useState('');
@@ -128,6 +130,8 @@ export default function VoiceAssistantScreen() {
       form.append('speak', 'false');
       // While tasks are being explained, short words like "next" or "repeat" steer the explanation.
       if (walkRef.current.isOn()) form.append('walk', '1');
+      const onScreen = walkRef.current.activeId ?? (showRef.current?.items?.length === 1 ? showRef.current.items[0].id : null);
+      if (onScreen) form.append('active_task', String(onScreen));
       return form;
     };
     let data = null;
@@ -239,14 +243,9 @@ export default function VoiceAssistantScreen() {
         setChosenLang(data.profile?.lang || null);
         if (data.profile?.lang) setLang(data.profile.lang);
         if (!data.enabled) { setPhase('off'); return; }
-        if (!data.profile?.consent) {
-          setPhase('consent');
-          // Spoken without leaving the consent screen (say() would move the screen on to the microphone).
-          const l0 = data.profile?.lang || lang;
-          speak({ text: word(l0, 'consent'), bcp: BCP[l0] || 'en-IN', rate: data.profile?.speech_rate || 1 });
-          return;
-        }
-        turn({ event: 'open' });
+        if (!data.profile?.consent) { setPhase('consent'); return; }
+        // Nothing is said, heard or shown until the person taps the microphone (or types).
+        setPhase('idle');
       } catch {
         setPhase('idle');
         setProblem(word(lang, 'offline'));
@@ -265,7 +264,7 @@ export default function VoiceAssistantScreen() {
       stopSpeaking();
       await askMicrophone();
       await api.put('/voice/profile', { consent: true }, { __skipOops: true });
-      turn({ event: 'open' });
+      setPhase('idle');
     } catch {
       // No microphone (blocked, or none on this device): carry on by typing. Nothing is recorded.
       tone('error');
@@ -273,9 +272,8 @@ export default function VoiceAssistantScreen() {
       setTyping(true);
       setProblem(word(lang, 'type_note'));
       setPhase('idle');
-      turn({ event: 'open' });
     }
-  }, [lang, turn]);
+  }, [lang]);
 
   const sendTyped = useCallback(() => {
     const text = typed.trim();
@@ -341,7 +339,7 @@ export default function VoiceAssistantScreen() {
     });
   }, [files, att]);
 
-  const toggleKeep = () => { const v = !keepTalking; setKeepTalking(v); store.set('voice.keep', v); };
+  const toggleKeep = () => { const v = !keepTalking; setKeepTalking(v); store.set('voice.keep_on', v); };
   const toggleWords = () => { const v = !showWords; setShowWords(v); store.set('voice.words', v); };
   const chooseLang = async (code) => {
     setPicker(false);

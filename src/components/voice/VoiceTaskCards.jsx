@@ -73,9 +73,11 @@ export default function VoiceTaskCards({ show, lang, walk = null }) {
             </View>
             {(t.assignee || t.given_by) && (
               <Text style={styles.people} numberOfLines={2}>
-                {[t.assignee && `${w('with')}: ${t.assignee}`, t.given_by && `${w(show.kind === 'reviews' ? 'reviewer' : 'from')}: ${t.given_by}`, t.company].filter(Boolean).join('  ·  ')}
+                {[t.assignee && `${w('with')}: ${t.assignee}`, t.given_by && `${w(show.kind === 'reviews' ? 'reviewer' : 'from')}: ${t.given_by}`, t.department, t.company].filter(Boolean).join('  ·  ')}
               </Text>
             )}
+            {t.waits_for?.length ? <Text style={styles.people}>{`${w('starts_after')}: ${t.waits_for.join(', ')}`}</Text> : null}
+            {t.holds_up ? <Text style={styles.people}>{w('holds_up').replace('{n}', t.holds_up)}</Text> : null}
             {first && show.first_why?.length ? <Text style={styles.why}>{show.first_why.join('. ')}</Text> : null}
             {t.feedback ? <Text style={styles.feedback}>{`${w('feedback')}: ${t.feedback}`}</Text> : null}
             {t.notes ? <Text style={styles.notes} numberOfLines={4}>{t.notes}</Text> : null}
