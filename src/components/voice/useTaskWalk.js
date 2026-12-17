@@ -7,7 +7,9 @@ import { playClip, stopSpeaking, BCP } from '../../utils/voiceEngine';
 // that follows the real playback. Pause, resume, next, previous, repeat and stop work from the buttons, a tap on a
 // card, or spoken commands (the server answers those with `nav`).
 
-const GAP_MS = 650; // a natural pause between two tasks
+const GAP_MS = 1300; // a calm pause between two tasks
+// Each task is read slower than ordinary answers, so it is easy to follow (also the server's voice: `slow`).
+const TASK_PACE = 0.8;
 
 export default function useTaskWalk({ rate = 1, onFinished } = {}) {
   const [walk, setWalk] = useState(null); // { id, lang, segments: [{ id, text }] }
@@ -31,7 +33,7 @@ export default function useTaskWalk({ rate = 1, onFinished } = {}) {
   const audioFor = useCallback((seg, lang) => {
     const key = `${lang}:${seg.id}:${seg.text}`;
     if (!audioCache.current.has(key)) {
-      audioCache.current.set(key, api.post('/voice/speak', { text: seg.text, lang }, { responseType: 'blob', __skipOops: true, timeout: 30000 })
+      audioCache.current.set(key, api.post('/voice/speak', { text: seg.text, lang, slow: true }, { responseType: 'blob', __skipOops: true, timeout: 30000 })
         .then((res) => (res.status === 200 && res.data && res.data.size > 500 ? URL.createObjectURL(res.data) : null))
         .catch(() => null));
     }
@@ -59,7 +61,7 @@ export default function useTaskWalk({ rate = 1, onFinished } = {}) {
     if (run !== runRef.current) return;
     // Load the next one while this one plays, so there is no wait between tasks.
     if (w.segments[i + 1]) audioFor(w.segments[i + 1], w.lang);
-    const clip = playClip({ url, text: seg.text, bcp: BCP[w.lang] || 'en-IN', rate, onProgress: (p) => { if (run === runRef.current) setProgress(p); } });
+    const clip = playClip({ url, text: seg.text, bcp: BCP[w.lang] || 'en-IN', rate: rate * TASK_PACE, onProgress: (p) => { if (run === runRef.current) setProgress(p); } });
     clipRef.current = clip;
     if (stateRef.current === 'paused') clip.pause();
     const how = await clip.done;
