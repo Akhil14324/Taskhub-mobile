@@ -9,7 +9,8 @@ import { addDays } from '../../utils/dates';
 
 // The ten steps of one service (fire, oxygen, plumbing ...) on a hospital site; `who` names the vendor's trade and
 // `key` links it to civil works: the civil contractor makes the service openings once every trade has coordinated
-// with them, and a trade's site is ready only after those openings.
+// with them, and a trade's site is ready only after those openings. A trade's drawings start from the architect's
+// working drawings (`arch_working`, see ARCHITECTURE).
 const TRADES = [['Fire Safety', 'Fire safety', 'fire'], ['Medical Oxygen', 'Medical oxygen', 'oxygen'], ['Plumbing', 'Plumbing', 'plumbing'], ['Electrical', 'Electrical', 'electrical'], ['HVAC', 'HVAC', 'hvac']];
 const serviceSteps = (who, key) => [
   { title: `${who}: vendor identification`, days: 5 },
@@ -18,25 +19,38 @@ const serviceSteps = (who, key) => [
   { title: `${who}: vendor negotiation`, days: 5 },
   { title: `${who}: vendor finalization`, days: 3 },
   { title: `${who}: coordination with the civil contractor`, days: 5, key: key && `${key}_coord` },
-  { title: `${who}: drawing preparation and approval`, days: 10, alongside: true },
+  { title: `${who}: drawing preparation and approval`, days: 10, alongside: true, after: key ? ['arch_working'] : undefined },
   { title: `${who}: site readiness`, days: 5, after: key ? ['civil_openings'] : undefined },
   { title: `${who}: execution`, days: 30 },
   { title: `${who}: inspection and final approval`, days: 5 },
 ];
 
+// The architect's part of a hospital: the layout comes first, and civil's structural drawings and every trade's
+// drawings wait for the working drawings (`arch_working`).
+const ARCHITECTURE = { title: 'Architecture', children: [
+  { title: 'Architecture: brief and space requirements (OT, ICU, wards, OPD)', days: 5 },
+  { title: 'Architecture: concept design and layout (zoning, patient and staff flow)', days: 10 },
+  { title: 'Architecture: design approval by management', days: 3 },
+  { title: 'Architecture: approval drawings for the building plan', days: 7 },
+  { title: 'Architecture: working drawings (plans, sections, elevations)', days: 14, key: 'arch_working' },
+  { title: 'Architecture: coordination with the structural and services drawings', days: 7 },
+  { title: 'Architecture: interior and finish drawings', days: 10 },
+] };
+
 export const PLANS = [
   {
     id: 'hospital_workflow',
     name: 'Hospital construction workflow',
-    description: 'One work category per service, each with its own steps from finding the vendor to the final inspection. The categories run side by side; inside each, a step waits for the one before it (coordination with the civil contractor and the drawings run together).',
+    description: 'Architecture first, then one work category per service, each with its own steps from finding the vendor to the final inspection. The categories run side by side; inside each, a step waits for the one before it (coordination with the civil contractor and the drawings run together). Civil\'s structural drawings and every service\'s drawings wait for the architect\'s working drawings.',
     parallel: true,
     goal: 'Construction',
     tree: () => [
+      ARCHITECTURE,
       ...TRADES.map(([title, who, key]) => ({ title, children: serviceSteps(who, key) })),
       { title: 'Civil Construction', children: [
         { title: 'Civil: contractor identification', days: 7 },
         { title: 'Civil: contractor negotiation and finalization', days: 7 },
-        { title: 'Civil: structural drawings approval', days: 14 },
+        { title: 'Civil: structural drawings approval', days: 14, after: ['arch_working'] },
         { title: 'Civil: site preparation', days: 10 },
         { title: 'Civil: foundation', days: 25 },
         { title: 'Civil: structure', days: 60 },
@@ -193,23 +207,38 @@ export const countNodes = (nodes) => nodes.reduce((sum, n) => sum + 1 + countNod
 
 /**
  * Suggested dates, from `start`: steps one after another (or side by side when `parallel`); a node with steps spans
- * them. Top-level parts follow each other. Returns a new tree with start_date / due_date on every node.
+ * them. Top-level parts follow each other. A node with `after` starts the day after the latest of those keyed steps
+ * ends, and the steps after it move with it. Two passes, so a step may wait for one placed later in the plan (a
+ * trade's site readiness waits for civil's service openings). Returns a new tree with start_date / due_date on every
+ * node.
  */
 export function schedule(nodes, start, parallel = false) {
+  const ends = new Map();
+  place(nodes, start, parallel, ends);
+  return place(nodes, start, parallel, ends);
+}
+
+function place(nodes, start, parallel, ends) {
   let cursor = start;
   let groupStart = start; // where the last step group began (an `alongside` step starts with it)
   let groupEnd = null;
   return nodes.map((n) => {
     const together = !parallel && n.alongside && groupEnd;
-    const begin = parallel ? start : together ? groupStart : cursor;
+    let begin = parallel ? start : together ? groupStart : cursor;
+    const waits = (n.after || []).map((k) => ends.get(k)).filter(Boolean).sort();
+    if (waits.length) {
+      const next = addDays(waits[waits.length - 1], 1);
+      if (next > begin) begin = next;
+    }
     let out;
     if (n.children?.length) {
-      const children = schedule(n.children, begin, !!n.parallel);
+      const children = place(n.children, begin, !!n.parallel, ends);
       const end = children.map((c) => c.due_date).sort().pop();
       out = { ...n, children, start_date: begin, due_date: end };
     } else {
       out = { ...n, start_date: begin, due_date: addDays(begin, Math.max(1, n.days || 1) - 1) };
     }
+    if (n.key) ends.set(n.key, out.due_date);
     if (!parallel) {
       groupEnd = together && groupEnd > out.due_date ? groupEnd : out.due_date;
       if (!together) groupStart = begin;
