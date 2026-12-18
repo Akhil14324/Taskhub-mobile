@@ -76,8 +76,11 @@ export default function useBoard(boardId, { monitorPersonId = null } = {}) {
   useEffect(() => {
     const offBoard = subscribe('board:changed', (p) => { if (Number(p?.boardId) === Number(boardId)) reloadSoon(150); });
     const offTodo = subscribe('todo:changed', (p) => {
-      const items = dataRef.current?.items || [];
-      if (!p?.todoId || p.action === 'created' || p.action === 'assigned' || items.some((t) => t.id === Number(p.todoId))) reloadSoon(350);
+      const d = dataRef.current;
+      const items = d?.items || [];
+      // On "My to-dos" any change to my work can move another task into the top three (a prerequisite done, a task
+      // sent for review), so the board asks again; elsewhere only a change to one of its own items does.
+      if (!p?.todoId || p.action === 'created' || p.action === 'assigned' || d?.board?.kind === 'my_todos' || items.some((t) => t.id === Number(p.todoId))) reloadSoon(350);
     });
     return () => { offBoard(); offTodo(); };
   }, [subscribe, boardId, reloadSoon]);
@@ -107,7 +110,11 @@ export default function useBoard(boardId, { monitorPersonId = null } = {}) {
     if (!todo) return;
     setData((d) => {
       if (!d) return d;
-      const next = d.board.kind === 'my_todos' && !todo.parent_id ? { ...todo, business_section_id: todo.list_id || null } : todo;
+      // A top-three row keeps its place (and a lifted step stays lifted) until the board is asked again.
+      const prev = d.items.find((t) => t.id === todo.id);
+      const top = prev?.top_rank ? { top_rank: prev.top_rank, top_parent: prev.top_parent || null, parent_id: prev.parent_id, ...(todo.business_id ? { list_id: null } : {}) } : null;
+      const base = top ? { ...todo, ...top } : todo;
+      const next = d.board.kind === 'my_todos' && !base.parent_id ? { ...base, business_section_id: base.list_id || null } : base;
       return { ...d, items: d.items.some((t) => t.id === todo.id) ? d.items.map((t) => (t.id === todo.id ? next : t)) : [...d.items, next] };
     });
   }, []);

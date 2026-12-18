@@ -64,7 +64,7 @@ function Line({ children, tone, onPress, label }) {
  * Everything a recommended task needs to be acted on: why now (or what to do instead when it cannot start), who is
  * responsible, whom to contact, when it is due, what it blocks and what finishing it sets off.
  */
-export function PlanDetails({ item, onOpen, onOrder, onHandOver, showResponsible }) {
+export function PlanDetails({ item, onOpen, onOrder, onHandOver, showResponsible, afterTitle = 'After you finish' }) {
   const colors = useColors();
   const p = item.plan || {};
   const waiting = p.readiness === 'blocked' || p.readiness === 'scheduled';
@@ -112,7 +112,7 @@ export function PlanDetails({ item, onOpen, onOrder, onHandOver, showResponsible
             </Line>
           )) : <Line>Nothing</Line>}
         </Block>
-        <Block title="After you finish" icon="arrow-forward-circle-outline">
+        <Block title={afterTitle} icon="arrow-forward-circle-outline">
           {(p.after?.text || []).map((t, i) => <Line key={i}>{t}</Line>)}
         </Block>
       </View>

@@ -78,6 +78,7 @@ const TYPE_ICONS = {
   task_escalated: 'alert-circle',
   follow_up_due: 'call',
   todo_ready: 'play-circle',
+  focus_next: 'flash',
   chat: 'chatbubble',
 };
 

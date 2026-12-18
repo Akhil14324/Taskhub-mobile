@@ -20,6 +20,7 @@ import { Button, Select, Check } from '../components/departments/parts';
 import ManageTab from '../components/departments/ManageTab';
 import DepartmentTasks, { TASK_COLUMNS, DEFAULT_TASK_COLUMNS } from '../components/departments/DepartmentTasks';
 import DepartmentFlow from '../components/departments/DepartmentFlow';
+import useDepartmentPlan from '../components/departments/useDepartmentPlan';
 import DepartmentOverview, { allItems, quickMatch, quickLabel } from '../components/departments/DepartmentOverview';
 import VendorFollowups from '../components/vendors/VendorFollowups';
 import Popover, { anchorOf } from '../components/board/Popover';
@@ -70,7 +71,7 @@ export default function DepartmentsScreen() {
   const [openId, setOpenId] = useState(null);
   const [width, setWidth] = useState(0);
   const [goalFilter, setGoalFilter] = useState('all'); // 'all' | 'none' (Unassigned goal) | a goal id
-  const [layout, setLayout] = useState('list'); // 'list' | 'flow' | 'timeline' | 'overview'
+  const [layout, setLayout] = useState('list'); // 'list' | 'flow' | 'timeline' | 'overview' | 'vendors'
   const [quick, setQuick] = useState(null); // a Manager view count that was clicked: its tasks and steps are listed
   const [columns, setColumns] = useState(DEFAULT_TASK_COLUMNS);
   const [columnsAt, setColumnsAt] = useState(null); // anchor of the Columns menu
@@ -127,6 +128,8 @@ export default function DepartmentsScreen() {
     setPicked({ business: Number(business), department: department === 'none' ? null : Number(department) });
     setManaging(false);
     if (view === 'vendors') { setLayout('vendors'); setQuick(null); if (todoId) setFocusTodoId(Number(todoId)); return; }
+    // Older "Next in your top 3" alerts said view 'focus' (the Top 3 now lives at the top of My to-dos): the list.
+    if (view === 'focus') { setLayout('list'); setQuick(null); }
     if (quickKey) { setLayout('list'); setQuick(quickKey); }
     if (todoId) setOpenId(Number(todoId));
   }, [target]);
@@ -181,6 +184,8 @@ export default function DepartmentsScreen() {
   // The timeline shows what the list shows: the goals' tasks first, then the rest.
   const timelineTasks = [...deptGoals.flatMap((g) => shownTasks.filter((t) => t.goal_id === g.id)), ...unassigned];
   const openable = allWithSteps(layout === 'timeline' ? timelineTasks : shownTasks, steps.kids);
+  // The Workflow view's Smart order (backend GET /departments/plan), asked again after every change and on todo:changed.
+  const planState = useDepartmentPlan(timelineTasks, steps.kids, !!current && layout === 'flow');
   const allOpen = openable.length > 0 && openable.every((id) => openIds.has(id));
   const mayPlanSteps = !!current?.row.id && !!current?.business.can_label;
   // The Goal filter lists the goals of the department on screen (or of every department when none is picked yet).
@@ -309,7 +314,7 @@ export default function DepartmentsScreen() {
         />
       )}
       {layout === 'flow' && (
-        <DepartmentFlow tasks={timelineTasks} kids={steps.kids} today={today} onOpen={(t) => setOpenId(t.id)} onSaved={reloadAll} />
+        <DepartmentFlow tasks={timelineTasks} kids={steps.kids} today={today} onOpen={(t) => setOpenId(t.id)} onSaved={reloadAll} planState={planState} />
       )}
       {layout === 'list' && !!quick && (
         <View style={{ gap: spacing.sm }}>

@@ -323,10 +323,20 @@ export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, 
   }, [data, items, vs.hidden, vs.group_by, vs.group_dir, people]);
 
   // Each group in its own order (its own sort, else the board's). Only the order on screen: no task is changed.
-  const tableItems = useMemo(
-    () => (shown && data ? sortByGroup(shown.items, shown.data.groups, sorting, data.columns, sortCtx) : []),
-    [shown, sorting, data, sortCtx]
-  );
+  // On "My to-dos" the person's top three (`top_rank` from the server, the same three the voice assistant reads)
+  // stand first, in their order, at the top of the first group shown: ordinary rows, no heading of their own.
+  const tableItems = useMemo(() => {
+    if (!shown || !data) return [];
+    const rows = sortByGroup(shown.items, shown.data.groups, sorting, data.columns, sortCtx);
+    if (data.board.kind !== 'my_todos' || vs.group_by) return rows;
+    const tops = rows.filter((t) => t.top_rank && !t.parent_id).sort((a, b) => a.top_rank - b.top_rank);
+    if (!tops.length) return rows;
+    const rest = rows.filter((t) => !(t.top_rank && !t.parent_id));
+    const ids = new Set(shown.data.groups.map((g) => g.id));
+    const loose = rest.some((t) => !t.parent_id && !ids.has(t.business_section_id));
+    const first = loose || !shown.data.groups.length ? null : shown.data.groups[0].id;
+    return [...tops.map((t) => ({ ...t, business_section_id: first })), ...rest];
+  }, [shown, sorting, data, sortCtx, vs.group_by]);
   const sortUi = useMemo(() => {
     if (!data || !shown) return null;
     const hasLoose = shown.items.some((t) => !t.parent_id && !shown.data.groups.some((g) => g.id === t.business_section_id));
@@ -367,6 +377,15 @@ export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, 
   const [sheetId, setSheetId] = useState(null);
   const [sheetTab, setSheetTab] = useState('details');
   const openItem = useCallback((id, tab) => { setSheetTab(tab || 'details'); setSheetId(id); }, []);
+  // A notification ("Number 2 in your top 3: ...") opens the board with that task's window, once it has loaded.
+  const askedItem = Number(ask?.openItem) || null;
+  const openedAsk = useRef(null);
+  useEffect(() => {
+    const key = `${askedItem}:${ask?.ts || ''}`;
+    if (!askedItem || openedAsk.current === key || !data?.items?.some((t) => t.id === askedItem)) return;
+    openedAsk.current = key;
+    openItem(askedItem);
+  }, [askedItem, ask?.ts, data, openItem]);
   const openFull = useCallback((id) => {
     if (todos.some((t) => t.id === id)) { setSheetId(null); setOpenTodoId(id); }
     else showToast({ message: 'Open it from To-do: it is not in your lists yet', icon: 'information-circle' });
@@ -869,7 +888,7 @@ export default function BoardScreen({ route, navigation }) {
       {showDesktopPanel && panel}
       <View style={{ flex: 1, minWidth: 0 }}>
         {id
-          ? <BoardView key={`${id}:${fresh}`} boardId={id} ask={route?.params?.view ? route.params : null} isTab={isTab} onSelect={select} onTogglePanel={toggle} panelOpen={desktop ? panelDesktop : drawer} />
+          ? <BoardView key={`${id}:${fresh}`} boardId={id} ask={route?.params?.view || route?.params?.openItem ? route.params : null} isTab={isTab} onSelect={select} onTogglePanel={toggle} panelOpen={desktop ? panelDesktop : drawer} />
           : (
             <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl, paddingTop: insets.top + spacing.xl }}>
               <View style={{ position: 'absolute', top: desktop ? spacing.md : insets.top + spacing.sm, left: spacing.md }}><PanelToggle onPress={toggle} open={panelDesktop && desktop} /></View>

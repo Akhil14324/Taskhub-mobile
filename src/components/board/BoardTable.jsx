@@ -757,9 +757,19 @@ export default function BoardTable({
                 accessibilityLabel={`Open ${t.title}`}
                 style={{ flex: 1, height: rowH, justifyContent: 'center', cursor: 'pointer' }}
               >
-                <Text numberOfLines={compact ? 3 : rowH > 40 ? 2 : 1} style={{ fontSize: compact ? 13 : 14, lineHeight: compact ? 17 : undefined, color: t.is_done ? colors.gray[400] : colors.gray[800], textDecorationLine: t.is_done ? 'line-through' : 'none' }}>
-                  {t.title}
-                </Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  {/* One of the person's top three on My to-dos: its place in the order to do them. */}
+                  {!!t.top_rank && !t.is_done && (
+                    <View accessibilityLabel={`Number ${t.top_rank} to do`} dataSet={{ tip: `Number ${t.top_rank} of the work to do first` }} style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: BRAND, alignItems: 'center', justifyContent: 'center' }}>
+                      <Text style={{ fontSize: 11, fontWeight: '700', color: '#fff' }}>{t.top_rank}</Text>
+                    </View>
+                  )}
+                  <Text numberOfLines={compact ? 3 : rowH > 40 ? 2 : 1} style={{ flex: 1, fontSize: compact ? 13 : 14, lineHeight: compact ? 17 : undefined, color: t.is_done ? colors.gray[400] : colors.gray[800], textDecorationLine: t.is_done ? 'line-through' : 'none' }}>
+                    {t.title}
+                    {/* A step shown on its own (lifted out of its task while it is in the top three) names its task. */}
+                    {!!t.top_parent?.title && <Text style={{ color: colors.gray[500], fontSize: compact ? 12 : 13 }}>{`  ·  ${t.top_parent.title}`}</Text>}
+                  </Text>
+                </View>
               </Pressable>
             )}
             {!!t.declined_at && t.declined_giver === meta.meId && (
