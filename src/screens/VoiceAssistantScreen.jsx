@@ -8,6 +8,7 @@ import { glass } from '../theme/glass';
 import AnimatedPressable from '../components/AnimatedPressable';
 import BackTitle from '../components/BackTitle';
 import api from '../api/client';
+import { useChat } from '../context/ChatContext';
 import VoiceTaskCards from '../components/voice/VoiceTaskCards';
 import useTaskWalk from '../components/voice/useTaskWalk';
 import { useWorkEvidence, evidenceIds } from '../components/review/ReworkEvidence';
@@ -85,6 +86,34 @@ export default function VoiceAssistantScreen() {
   const walkRef = useRef(walk);
   walkRef.current = walk;
   const resumeWalkRef = useRef(false); // the walk was playing when the person started to speak or type
+
+  // The top three on the screen stays current: when any task changes (finished, added or changed here, in To-Do,
+  // My Work, Review or on another device), the server works it out again and a finished task is replaced at once.
+  // Nothing is read aloud. While a task is being read, or a question or a yes/no is open, it waits for that to end.
+  const { subscribe } = useChat();
+  const staleRef = useRef(false);
+  const refreshTimer = useRef(null);
+  const refreshActive = useCallback(async () => {
+    if (!showRef.current?.active) return;
+    if (busyRef.current || pendingRef.current || walkRef.current.isOn() || listenRef.current) { staleRef.current = true; return; }
+    staleRef.current = false;
+    try {
+      const q = sessionRef.current ? `?session_id=${encodeURIComponent(sessionRef.current)}` : '';
+      const { data } = await api.get(`/voice/active${q}`, { __skipOops: true });
+      if (aliveRef.current && data?.show && showRef.current?.active && !busyRef.current) setShow(data.show);
+    } catch { /* the cards stay as they are */ }
+  }, []);
+  const active = !!show?.active;
+  useEffect(() => {
+    if (!active) return undefined;
+    const later = () => { clearTimeout(refreshTimer.current); refreshTimer.current = setTimeout(refreshActive, 700); };
+    const off = subscribe('todo:changed', later);
+    return () => { off?.(); clearTimeout(refreshTimer.current); };
+  }, [active, subscribe, refreshActive]);
+  // A change that came while a task was being read: show the new three once the reading has ended.
+  useEffect(() => {
+    if (staleRef.current && !walk.active && phase === 'idle' && !pending) refreshActive();
+  }, [walk.active, phase, pending, refreshActive]);
 
   const say = useCallback(async (text, sayLang, audio) => {
     if (!aliveRef.current) return;
