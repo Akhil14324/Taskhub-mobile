@@ -9,7 +9,7 @@ import { childrenMap } from './steps';
  */
 export default function useDepartmentSteps(tasks) {
   const { subscribe } = useChat();
-  const key = useMemo(() => [...new Set(tasks.map((t) => t.id))].sort((a, b) => a - b).slice(0, 300).join(','), [tasks]);
+  const key = useMemo(() => [...new Set(tasks.map((t) => t.id))].sort((a, b) => a - b).join(','), [tasks]);
   const [state, setState] = useState({ key: null, steps: [], truncated: false });
   // Timers and callers from an older render always load for the tasks on screen now, never for the ones they saw.
   const keyRef = useRef(key);
@@ -20,8 +20,12 @@ export default function useDepartmentSteps(tasks) {
     const want = keyRef.current;
     if (!want) { setState({ key: want, steps: [], truncated: false }); return; }
     try {
-      const res = await api.get('/departments/steps', { params: { ids: want }, __skipOops: true });
-      if (ask === asked.current) setState({ key: want, steps: res.data.steps || [], truncated: !!res.data.truncated });
+      // Asked in batches so the address stays short: every task's steps are loaded, however many tasks there are.
+      const ids = want.split(',');
+      const batches = [];
+      for (let i = 0; i < ids.length; i += 300) batches.push(ids.slice(i, i + 300).join(','));
+      const answers = await Promise.all(batches.map((b) => api.get('/departments/steps', { params: { ids: b }, __skipOops: true })));
+      if (ask === asked.current) setState({ key: want, steps: answers.flatMap((r) => r.data.steps || []), truncated: answers.some((r) => r.data.truncated) });
     } catch {
       // An older server has no /steps: the tasks still show, without their steps.
       if (ask === asked.current) setState((s) => ({ ...s, key: want }));

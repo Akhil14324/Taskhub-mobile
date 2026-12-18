@@ -1,10 +1,13 @@
-import { useEffect, useMemo, useRef } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { View, Text, StyleSheet, Pressable } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useColors } from '../../context/ThemeContext';
 import { spacing, radius, fontSize } from '../../theme/theme';
 import { glass } from '../../theme/glass';
 import { word } from '../../utils/voiceEngine';
+import TodoDetailSheet from '../todos/TodoDetailSheet';
+
+const PAGE = 30;
 
 /**
  * What the voice assistant just read out or changed, as cards (the server's `show`): each task's name, priority,
@@ -19,6 +22,9 @@ export default function VoiceTaskCards({ show, lang, walk = null }) {
   const styles = useMemo(() => createStyles(colors), [colors]);
   const refs = useRef(new Map());
   const activeId = walk?.activeId ?? null;
+  const [openId, setOpenId] = useState(null); // the original task, opened from its card
+  const [limit, setLimit] = useState(PAGE);
+  useEffect(() => setLimit(PAGE), [show]);
 
   // Keep the task being explained in view, in the middle of the screen.
   useEffect(() => {
@@ -45,8 +51,10 @@ export default function VoiceTaskCards({ show, lang, walk = null }) {
     const tone = t.status === 'done' ? 'green' : t.overdue || t.rework ? 'red' : t.high ? 'amber' : null;
     const active = activeId != null && Number(activeId) === Number(t.id);
     return (
-      <View
+      <Pressable
         key={`${t.id}-${i}`}
+        onPress={() => setOpenId(t.id)}
+        accessibilityRole="button"
         ref={(el) => { if (el) refs.current.set(t.id, el); else refs.current.delete(t.id); }}
         aria-current={active ? 'true' : undefined}
         style={[styles.card, glass('inset'), tone && { borderLeftWidth: 5, borderLeftColor: colors[tone][500] }, first && { borderWidth: 2, borderColor: colors.brand[500] }, active && styles.cardActive]}
@@ -72,7 +80,7 @@ export default function VoiceTaskCards({ show, lang, walk = null }) {
         </View>
         {(t.assignee || t.given_by) && (
           <Text style={styles.people} numberOfLines={2}>
-            {[t.assignee && `${w('with')}: ${t.assignee}`, t.given_by && `${w(show.kind === 'reviews' ? 'reviewer' : 'from')}: ${t.given_by}`, t.department, t.company].filter(Boolean).join('  ·  ')}
+            {[t.assignee && `${w('with')}: ${t.assignee}`, t.given_by && `${w(show.kind === 'reviews' ? 'reviewer' : 'from')}: ${t.given_by}`, t.department, t.category, t.company].filter(Boolean).join('  ·  ')}
           </Text>
         )}
         {t.waits_for?.length ? <Text style={styles.people}>{`${w('starts_after')}: ${t.waits_for.join(', ')}`}</Text> : null}
@@ -90,7 +98,8 @@ export default function VoiceTaskCards({ show, lang, walk = null }) {
             ))}
           </View>
         ) : null}
-      </View>
+        {t.next_action ? <Text style={styles.people}>{`Next: ${t.next_action}`}</Text> : null}
+      </Pressable>
     );
   };
 
@@ -100,7 +109,14 @@ export default function VoiceTaskCards({ show, lang, walk = null }) {
         <Text style={styles.headText}>{kindTitle || show.title}</Text>
         {counts ? <Text style={styles.headCount}>{counts}</Text> : null}
       </View>
-      {show.items.map(renderCard)}
+      {show.items.slice(0, limit).map((t, i) => (show.grouped && (i === 0 || show.items[i - 1].category !== t.category)
+        ? [<Text key={`h-${i}`} style={styles.subHead}>{t.category || 'Needs classification'} · {show.items.filter((x) => x.category === t.category).length}</Text>, renderCard(t, i)]
+        : renderCard(t, i)))}
+      {show.items.length > limit && (
+        <Pressable onPress={() => setLimit((n) => n + PAGE)} accessibilityRole="button" style={{ alignSelf: 'center', padding: spacing.sm }}>
+          <Text style={{ fontWeight: '700', color: colors.brand[700] }}>{`Show more (${show.items.length - limit})`}</Text>
+        </Pressable>
+      )}
       {show.in_review?.length ? (
         <>
           <View style={styles.head}>
@@ -109,6 +125,7 @@ export default function VoiceTaskCards({ show, lang, walk = null }) {
           {show.in_review.map((t, i) => renderCard(t, show.items.length + i))}
         </>
       ) : null}
+      {openId != null && <TodoDetailSheet todoId={openId} onClose={() => setOpenId(null)} />}
     </View>
   );
 }

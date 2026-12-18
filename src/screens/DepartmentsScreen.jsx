@@ -23,6 +23,7 @@ import DepartmentFlow from '../components/departments/DepartmentFlow';
 import useDepartmentPlan from '../components/departments/useDepartmentPlan';
 import DepartmentOverview, { allItems, quickMatch, quickLabel } from '../components/departments/DepartmentOverview';
 import VendorFollowups from '../components/vendors/VendorFollowups';
+import CategoryWork from '../components/departments/CategoryWork';
 import Popover, { anchorOf } from '../components/board/Popover';
 import { getItemAsync, setItemAsync } from '../utils/secureStorage';
 import { workOrder } from '../utils/workflow';
@@ -71,7 +72,7 @@ export default function DepartmentsScreen() {
   const [openId, setOpenId] = useState(null);
   const [width, setWidth] = useState(0);
   const [goalFilter, setGoalFilter] = useState('all'); // 'all' | 'none' (Unassigned goal) | a goal id
-  const [layout, setLayout] = useState('list'); // 'list' | 'flow' | 'timeline' | 'overview' | 'vendors'
+  const [layout, setLayout] = useState('categories'); // 'categories' | 'list' | 'flow' | 'timeline' | 'overview' | 'vendors'
   const [quick, setQuick] = useState(null); // a Manager view count that was clicked: its tasks and steps are listed
   const [columns, setColumns] = useState(DEFAULT_TASK_COLUMNS);
   const [columnsAt, setColumnsAt] = useState(null); // anchor of the Columns menu
@@ -275,7 +276,7 @@ export default function DepartmentsScreen() {
       </View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm }}>
         <SlideGroup style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }} pillStyle={{ borderRadius: radius.full }}>
-          {[['list', 'List', 'list-outline'], ['flow', 'Workflow', 'git-network-outline'], ['timeline', 'Timeline', 'analytics-outline'], ['overview', 'Manager view', 'speedometer-outline'], ['vendors', 'Vendors', 'call-outline']].map(([key, label, icon]) => (
+          {[['categories', 'Categories', 'folder-outline'], ['list', 'List', 'list-outline'], ['flow', 'Workflow', 'git-network-outline'], ['timeline', 'Timeline', 'analytics-outline'], ['overview', 'Manager view', 'speedometer-outline'], ['vendors', 'Vendors', 'call-outline']].map(([key, label, icon]) => (
             <SlideItem key={key} active={layout === key}>
               <AnimatedPressable
                 onPress={() => { setLayout(key); setQuick(null); }} accessibilityRole="tab" accessibilityState={{ selected: layout === key }} accessibilityLabel={label}
@@ -288,7 +289,7 @@ export default function DepartmentsScreen() {
           ))}
         </SlideGroup>
         {layout === 'list' && width >= 860 && <Button small icon="options-outline" label="Columns" onPress={(e) => setColumnsAt(anchorOf(e))} />}
-        {!!openable.length && layout !== 'overview' && layout !== 'flow' && layout !== 'vendors' && !quick && (
+        {!!openable.length && layout !== 'overview' && layout !== 'flow' && layout !== 'vendors' && layout !== 'categories' && !quick && (
           <Button
             small icon={allOpen ? 'contract-outline' : 'expand-outline'} label={allOpen ? 'Close all steps' : 'Open all steps'}
             onPress={() => setOpenIds(allOpen ? new Set() : new Set(openable))}
@@ -300,6 +301,12 @@ export default function DepartmentsScreen() {
           <Text style={{ fontSize: 12, color: colors.gray[600] }}>Department progress (tasks completed across its active goals)</Text>
           <ProgressBar percent={deptProgress} height={8} />
         </View>
+      )}
+      {layout === 'categories' && (
+        <CategoryWork
+          businessId={current.business.id} departmentId={current.row.id || null}
+          onOpen={(t) => setOpenId(t.id)} canManage={!!current.business.can_label} canAdmin={!!structure?.can_admin}
+        />
       )}
       {layout === 'overview' && (
         <DepartmentOverview
@@ -363,7 +370,7 @@ export default function DepartmentsScreen() {
         </View>
       )}
       {layout === 'list' && !quick && !!allDeptGoals.length && showUnassigned && note('Tasks of this department that are not under a goal. Open a task and pick its goal, or use "Add existing tasks" in a goal\'s menu.')}
-      {layout !== 'vendors' && !allDeptGoals.length && !!current.row.id && !!goalData && note(mayPlan ? 'No goals in this department yet. Add one with New goal to group its tasks under it.' : 'No goals in this department yet.')}
+      {layout !== 'vendors' && layout !== 'categories' && !allDeptGoals.length && !!current.row.id && !!goalData && note(mayPlan ? 'No goals in this department yet. Add one with New goal to group its tasks under it.' : 'No goals in this department yet.')}
       {layout === 'list' && !quick && showUnassigned && (
         <DepartmentTasks
           key={`${current.business.id}:${current.row.id}`}
