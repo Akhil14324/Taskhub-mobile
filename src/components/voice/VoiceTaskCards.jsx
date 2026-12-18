@@ -28,12 +28,71 @@ export default function VoiceTaskCards({ show, lang, walk = null }) {
     if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }, [activeId]);
 
-  if (!show || !show.items?.length) return null;
+  if (!show || (!show.items?.length && !show.in_review?.length)) return null;
   const w = (k) => word(lang, k);
   const kindTitle = { plan: w('cards_plan'), created: w('cards_created'), changed: w('cards_changed'), about: w('cards_about'), reviews: w('cards_reviews') }[show.kind];
   const counts = show.kind === 'plan'
     ? [show.open_count ? `${show.open_count} ${w('open')}` : null, show.overdue_count ? `${show.overdue_count} ${w('late')}` : null].filter(Boolean).join(' · ')
     : null;
+
+  const renderCard = (t, i) => {
+    const first = show.kind === 'plan' && show.first_id === t.id;
+    const tone = t.status === 'done' ? 'green' : t.overdue || t.rework ? 'red' : t.high ? 'amber' : null;
+    const active = activeId != null && Number(activeId) === Number(t.id);
+    return (
+      <View
+        key={`${t.id}-${i}`}
+        ref={(el) => { if (el) refs.current.set(t.id, el); else refs.current.delete(t.id); }}
+        aria-current={active ? 'true' : undefined}
+        style={[styles.card, glass('inset'), tone && { borderLeftWidth: 5, borderLeftColor: colors[tone][500] }, first && { borderWidth: 2, borderColor: colors.brand[500] }, active && styles.cardActive]}
+      >
+        {first && (
+          <View style={styles.firstRow}>
+            <Ionicons name="flag" size={16} color={colors.brand[600]} />
+            <Text style={styles.firstText}>{w('first')}</Text>
+          </View>
+        )}
+        <View style={styles.titleRow}>
+          {t.ref ? <Text style={styles.ref}>{t.ref}</Text> : null}
+          <Text style={styles.title} numberOfLines={3}>{t.title}</Text>
+        </View>
+        <View style={styles.chips}>
+          {t.overdue && <Chip text={w('overdue')} color={colors.red[600]} bg={colors.red[50]} styles={styles} icon="alert-circle" />}
+          {t.rework && <Chip text={w('sent_back')} color={colors.red[600]} bg={colors.red[50]} styles={styles} icon="arrow-undo" />}
+          {t.priority_name && <Chip text={w(`p_${t.priority_name}`)} color={t.high ? colors.amber[700] : colors.gray[700]} bg={t.high ? colors.amber[50] : colors.gray[100]} styles={styles} icon="flag-outline" />}
+          {t.due ? (
+            <Chip text={`${t.due_today ? w('today') : niceDate(t.due, lang)}${t.due_time ? ` ${t.due_time}` : ''}`} color={t.overdue ? colors.red[600] : colors.gray[700]} bg={colors.gray[100]} styles={styles} icon="calendar-outline" />
+          ) : show.kind !== 'reviews' ? <Chip text={w('no_date')} color={colors.gray[500]} bg={colors.gray[100]} styles={styles} icon="calendar-outline" /> : null}
+          {t.status && <Chip text={w(`s_${t.status}`)} color={t.status === 'done' ? colors.green[700] : colors.gray[700]} bg={t.status === 'done' ? colors.green[50] : colors.gray[100]} styles={styles} icon={t.status === 'done' ? 'checkmark-circle' : 'ellipse-outline'} />}
+        </View>
+        {(t.assignee || t.given_by) && (
+          <Text style={styles.people} numberOfLines={2}>
+            {[t.assignee && `${w('with')}: ${t.assignee}`, t.given_by && `${w(show.kind === 'reviews' ? 'reviewer' : 'from')}: ${t.given_by}`, t.department, t.company].filter(Boolean).join('  ·  ')}
+          </Text>
+        )}
+        {t.waits_for?.length ? <Text style={styles.people}>{`${w('starts_after')}: ${t.waits_for.join(', ')}`}</Text> : null}
+        {t.holds_up ? <Text style={styles.people}>{w('holds_up').replace('{n}', t.holds_up)}</Text> : null}
+        {first && show.first_why?.length ? <Text style={styles.why}>{show.first_why.join('. ')}</Text> : null}
+        {t.feedback ? <Text style={styles.feedback}>{`${w('feedback')}: ${t.feedback}`}</Text> : null}
+        {t.notes ? <Text style={styles.notes} numberOfLines={4}>{t.notes}</Text> : null}
+        {t.steps?.length ? (
+          <View style={{ gap: 2 }}>
+            {t.steps.slice(0, 6).map((st, j) => (
+              <View key={j} style={styles.step}>
+                <Ionicons name={st.done ? 'checkbox' : 'square-outline'} size={16} color={st.done ? colors.green[600] : colors.gray[500]} />
+                <Text style={styles.stepText} numberOfLines={1}>{st.title}</Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
+        {active && (
+          <View style={styles.track} role="progressbar" aria-label={w('explaining')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(walk.progress * 100)}>
+            <View style={[styles.bar, { width: `${Math.round(Math.min(1, Math.max(0, walk.progress)) * 1000) / 10}%` }]} />
+          </View>
+        )}
+      </View>
+    );
+  };
 
   return (
     <View style={styles.wrap} accessibilityLabel={kindTitle || show.title}>
@@ -41,64 +100,15 @@ export default function VoiceTaskCards({ show, lang, walk = null }) {
         <Text style={styles.headText}>{kindTitle || show.title}</Text>
         {counts ? <Text style={styles.headCount}>{counts}</Text> : null}
       </View>
-      {show.items.map((t, i) => {
-        const first = show.kind === 'plan' && show.first_id === t.id;
-        const tone = t.status === 'done' ? 'green' : t.overdue || t.rework ? 'red' : t.high ? 'amber' : null;
-        const active = activeId != null && Number(activeId) === Number(t.id);
-        return (
-          <View
-            key={`${t.id}-${i}`}
-            ref={(el) => { if (el) refs.current.set(t.id, el); else refs.current.delete(t.id); }}
-            aria-current={active ? 'true' : undefined}
-            style={[styles.card, glass('inset'), tone && { borderLeftWidth: 5, borderLeftColor: colors[tone][500] }, first && { borderWidth: 2, borderColor: colors.brand[500] }, active && styles.cardActive]}
-          >
-            {first && (
-              <View style={styles.firstRow}>
-                <Ionicons name="flag" size={16} color={colors.brand[600]} />
-                <Text style={styles.firstText}>{w('first')}</Text>
-              </View>
-            )}
-            <View style={styles.titleRow}>
-              {t.ref ? <Text style={styles.ref}>{t.ref}</Text> : null}
-              <Text style={styles.title} numberOfLines={3}>{t.title}</Text>
-            </View>
-            <View style={styles.chips}>
-              {t.overdue && <Chip text={w('overdue')} color={colors.red[600]} bg={colors.red[50]} styles={styles} icon="alert-circle" />}
-              {t.rework && <Chip text={w('sent_back')} color={colors.red[600]} bg={colors.red[50]} styles={styles} icon="arrow-undo" />}
-              {t.priority_name && <Chip text={w(`p_${t.priority_name}`)} color={t.high ? colors.amber[700] : colors.gray[700]} bg={t.high ? colors.amber[50] : colors.gray[100]} styles={styles} icon="flag-outline" />}
-              {t.due ? (
-                <Chip text={`${t.due_today ? w('today') : niceDate(t.due, lang)}${t.due_time ? ` ${t.due_time}` : ''}`} color={t.overdue ? colors.red[600] : colors.gray[700]} bg={colors.gray[100]} styles={styles} icon="calendar-outline" />
-              ) : show.kind !== 'reviews' ? <Chip text={w('no_date')} color={colors.gray[500]} bg={colors.gray[100]} styles={styles} icon="calendar-outline" /> : null}
-              {t.status && <Chip text={w(`s_${t.status}`)} color={t.status === 'done' ? colors.green[700] : colors.gray[700]} bg={t.status === 'done' ? colors.green[50] : colors.gray[100]} styles={styles} icon={t.status === 'done' ? 'checkmark-circle' : 'ellipse-outline'} />}
-            </View>
-            {(t.assignee || t.given_by) && (
-              <Text style={styles.people} numberOfLines={2}>
-                {[t.assignee && `${w('with')}: ${t.assignee}`, t.given_by && `${w(show.kind === 'reviews' ? 'reviewer' : 'from')}: ${t.given_by}`, t.department, t.company].filter(Boolean).join('  ·  ')}
-              </Text>
-            )}
-            {t.waits_for?.length ? <Text style={styles.people}>{`${w('starts_after')}: ${t.waits_for.join(', ')}`}</Text> : null}
-            {t.holds_up ? <Text style={styles.people}>{w('holds_up').replace('{n}', t.holds_up)}</Text> : null}
-            {first && show.first_why?.length ? <Text style={styles.why}>{show.first_why.join('. ')}</Text> : null}
-            {t.feedback ? <Text style={styles.feedback}>{`${w('feedback')}: ${t.feedback}`}</Text> : null}
-            {t.notes ? <Text style={styles.notes} numberOfLines={4}>{t.notes}</Text> : null}
-            {t.steps?.length ? (
-              <View style={{ gap: 2 }}>
-                {t.steps.slice(0, 6).map((st, j) => (
-                  <View key={j} style={styles.step}>
-                    <Ionicons name={st.done ? 'checkbox' : 'square-outline'} size={16} color={st.done ? colors.green[600] : colors.gray[500]} />
-                    <Text style={styles.stepText} numberOfLines={1}>{st.title}</Text>
-                  </View>
-                ))}
-              </View>
-            ) : null}
-            {active && (
-              <View style={styles.track} role="progressbar" aria-label={w('explaining')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(walk.progress * 100)}>
-                <View style={[styles.bar, { width: `${Math.round(Math.min(1, Math.max(0, walk.progress)) * 1000) / 10}%` }]} />
-              </View>
-            )}
+      {show.items.map(renderCard)}
+      {show.in_review?.length ? (
+        <>
+          <View style={styles.head}>
+            <Text style={styles.subHead}>{w('cards_in_review')}</Text>
           </View>
-        );
-      })}
+          {show.in_review.map((t, i) => renderCard(t, show.items.length + i))}
+        </>
+      ) : null}
     </View>
   );
 }
@@ -125,6 +135,7 @@ const createStyles = (colors) => StyleSheet.create({
   wrap: { width: '100%', gap: spacing.sm },
   head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: spacing.sm, paddingHorizontal: 2 },
   headText: { fontSize: fontSize.lg, fontWeight: '800', color: colors.gray[900] },
+  subHead: { fontSize: fontSize.md, fontWeight: '800', color: colors.gray[600], marginTop: spacing.sm },
   headCount: { fontSize: fontSize.sm, fontWeight: '700', color: colors.gray[500] },
   card: { borderRadius: radius.xl, padding: spacing.md, gap: 6, transform: [{ scale: 1 }], transitionProperty: 'transform, box-shadow, background-color', transitionDuration: '300ms', transitionTimingFunction: 'ease-out' },
   cardActive: { transform: [{ scale: 1.03 }], backgroundColor: colors.brand[50], boxShadow: '0 6px 18px rgba(0,0,0,0.12)', zIndex: 1 },
