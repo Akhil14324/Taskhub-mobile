@@ -30,7 +30,10 @@ export default function VoiceTaskCards({ show, lang, walk = null }) {
 
   if (!show || (!show.items?.length && !show.in_review?.length)) return null;
   const w = (k) => word(lang, k);
-  const kindTitle = { plan: w('cards_plan'), created: w('cards_created'), changed: w('cards_changed'), about: w('cards_about'), reviews: w('cards_reviews') }[show.kind];
+  // A list's heading in the screen's language: the server says which list it is (`list`), not only its English title.
+  const listWord = show.kind === 'tasks' && show.list ? w(`list_${show.list}`) : null;
+  const listTitle = listWord && listWord !== `list_${show.list}` ? `${listWord}${show.list_person ? ` · ${show.list_person}` : ''}` : null;
+  const kindTitle = { plan: w('cards_plan'), created: w('cards_created'), changed: w('cards_changed'), about: w('cards_about'), reviews: w('cards_reviews'), task: w('cards_task'), tasks: listTitle }[show.kind];
   const counts = show.kind === 'plan'
     ? [show.open_count ? `${show.open_count} ${w('open')}` : null, show.overdue_count ? `${show.overdue_count} ${w('late')}` : null].filter(Boolean).join(' · ')
     : null;
