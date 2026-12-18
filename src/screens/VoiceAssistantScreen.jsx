@@ -46,14 +46,14 @@ export default function VoiceAssistantScreen() {
   const [reply, setReply] = useState(null); // { text, lang, audio }
   const [log, setLog] = useState([]); // { who: 'you' | 'assistant', text }
   const [showWords, setShowWords] = useState(() => store.get('voice.words', true));
-  const [keepTalking, setKeepTalking] = useState(() => store.get('voice.keep_on', false)); // off: after each answer, wait for the next tap
+  // After each answer the screen waits for the next tap or typed line (the old "Keep talking" switch is gone).
+  const keepTalking = false;
   const [picker, setPicker] = useState(false);
   const [problem, setProblem] = useState(null);
   const [show, setShow] = useState(null); // the tasks read out or changed, as cards
   const showRef = useRef(null);
   showRef.current = show;
   // Typing instead of speaking: for a blocked or missing microphone, or a noisy place. Opens by itself when the mic is refused.
-  const [typing, setTyping] = useState(() => store.get('voice.type', false));
   const [typed, setTyped] = useState('');
   const [micBlocked, setMicBlocked] = useState(false);
 
@@ -264,7 +264,7 @@ export default function VoiceAssistantScreen() {
       // Say what is actually wrong with the microphone (never "cannot reach TaskHub" for a microphone problem).
       const code = err?.code;
       const denied = code === 'denied';
-      if (denied || code === 'no_mic') { setMicBlocked(true); setTyping(true); }
+      if (denied || code === 'no_mic') { setMicBlocked(true); }
       const text = word(lang, denied ? 'type_note' : code === 'no_mic' ? 'no_mic' : code === 'busy' ? 'mic_busy' : code === 'mic' ? 'mic_busy' : 'offline');
       setProblem(text);
       await say(text, lang);
@@ -310,7 +310,6 @@ export default function VoiceAssistantScreen() {
       // No microphone (blocked, or none on this device): carry on by typing. Nothing is recorded.
       tone('error');
       setMicBlocked(true);
-      setTyping(true);
       setProblem(word(lang, 'type_note'));
       setPhase('idle');
     }
@@ -329,8 +328,6 @@ export default function VoiceAssistantScreen() {
     turn({ text: text.slice(0, 1000), attachmentIds: ids });
   }, [typed, turn]);
 
-  const toggleTyping = () => { const v = !typing; setTyping(v); store.set('voice.type', v); };
-
   // ---- controls -----------------------------------------------------------------------------------------------
   const onMic = useCallback(() => {
     if (phase === 'listening') { listenRef.current?.stop(); return; }
@@ -338,21 +335,6 @@ export default function VoiceAssistantScreen() {
     missesRef.current = 0;
     startListening(); // also interrupts the assistant while it speaks
   }, [phase, startListening]);
-
-  const onStop = useCallback(() => {
-    listenRef.current?.cancel();
-    listenRef.current = null;
-    walkRef.current.stop();
-    stopSpeaking();
-    setPhase((p) => (p === 'thinking' ? p : 'idle'));
-  }, []);
-
-  const onRepeat = useCallback(() => {
-    if (walkRef.current.walk) { listenRef.current?.cancel(); walkRef.current.repeat(); return; }
-    if (!reply?.text) return;
-    listenRef.current?.cancel();
-    say(reply.text, reply.lang || lang, reply.audio);
-  }, [reply, lang, say]);
 
   const answer = useCallback(async (yes) => {
     listenRef.current?.cancel();
@@ -380,7 +362,6 @@ export default function VoiceAssistantScreen() {
     });
   }, [files, att]);
 
-  const toggleKeep = () => { const v = !keepTalking; setKeepTalking(v); store.set('voice.keep_on', v); };
   const toggleWords = () => { const v = !showWords; setShowWords(v); store.set('voice.words', v); };
   const chooseLang = async (code) => {
     setPicker(false);
@@ -424,9 +405,6 @@ export default function VoiceAssistantScreen() {
           <AnimatedPressable onPress={() => setPicker((v) => !v)} style={[styles.chip, glass('button')]} accessibilityLabel="Language">
             <Ionicons name="language-outline" size={20} color={colors.gray[700]} />
             <Text style={styles.chipText}>{chosenLang ? (status?.languages || []).find((l) => l.code === chosenLang)?.name || chosenLang : word(lang, 'auto')}</Text>
-          </AnimatedPressable>
-          <AnimatedPressable onPress={toggleTyping} style={[styles.chip, glass(typing ? 'tint' : 'button')]} accessibilityLabel={word(lang, 'type')}>
-            <Ionicons name="keypad-outline" size={20} color={colors.gray[700]} />
           </AnimatedPressable>
           <AnimatedPressable onPress={toggleWords} style={[styles.chip, glass(showWords ? 'tint' : 'button')]} accessibilityLabel="Show the words">
             <Ionicons name="reader-outline" size={20} color={colors.gray[700]} />
@@ -519,7 +497,8 @@ export default function VoiceAssistantScreen() {
         )}
       </ScrollView>
 
-      {phase !== 'consent' && typing && (
+      {/* Always there: speak with the mic, or type here. */}
+      {phase !== 'consent' && (
         <View style={styles.typeRow}>
           <TextInput
             value={typed}
@@ -539,24 +518,8 @@ export default function VoiceAssistantScreen() {
         </View>
       )}
 
-      {phase !== 'consent' && (
-        <View style={styles.controls}>
-          <Control icon="refresh" text={word(lang, 'repeat')} onPress={onRepeat} styles={styles} colors={colors} disabled={!reply?.text} />
-          <Control icon="stop-circle-outline" text={word(lang, 'stop')} onPress={onStop} styles={styles} colors={colors} />
-          <Control icon={keepTalking ? 'infinite' : 'infinite-outline'} text={word(lang, 'keep')} onPress={toggleKeep} styles={styles} colors={colors} on={keepTalking} />
-        </View>
-      )}
 
     </View>
-  );
-}
-
-function Control({ icon, text, onPress, styles, colors, disabled, on }) {
-  return (
-    <AnimatedPressable onPress={onPress} disabled={disabled} style={[styles.control, glass(on ? 'tint' : 'button'), disabled && { opacity: 0.4 }]} accessibilityLabel={text}>
-      <Ionicons name={icon} size={28} color={colors.gray[800]} />
-      <Text style={styles.controlText} numberOfLines={2}>{text}</Text>
-    </AnimatedPressable>
   );
 }
 
@@ -590,12 +553,9 @@ const createStyles = (colors) => StyleSheet.create({
   reply: { fontSize: fontSize.lg, lineHeight: 28, color: colors.gray[800], textAlign: 'center', maxWidth: 560 },
   problem: { fontSize: fontSize.md, color: colors.red[600], textAlign: 'center', maxWidth: 520 },
   hint: { fontSize: fontSize.sm, color: colors.gray[500], textAlign: 'center', maxWidth: 480 },
-  controls: { flexDirection: 'row', justifyContent: 'center', gap: spacing.md, paddingVertical: spacing.md },
-  typeRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingTop: spacing.sm },
+  typeRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingTop: spacing.sm, paddingBottom: spacing.lg, width: '100%', maxWidth: 780, alignSelf: 'center' },
   typeInput: { flex: 1, minHeight: 52, borderRadius: radius.full, borderWidth: 1.5, borderColor: colors.gray[300], backgroundColor: colors.page, paddingHorizontal: spacing.lg, fontSize: fontSize.lg, color: colors.gray[900] },
   sendButton: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
-  control: { width: 112, minHeight: 84, paddingVertical: 6, borderRadius: radius.xl, alignItems: 'center', justifyContent: 'center', gap: 4 },
-  controlText: { fontSize: fontSize.sm, fontWeight: '700', color: colors.gray[800], textAlign: 'center' },
   log: { width: '100%', gap: spacing.sm, paddingTop: spacing.md, borderTopWidth: 1, borderTopColor: colors.gray[200] },
   bubble: { padding: spacing.md, borderRadius: radius.xl, maxWidth: '88%' },
   mine: { alignSelf: 'flex-end', backgroundColor: colors.brand[600] },
