@@ -1,7 +1,7 @@
 // The sound side of the Voice Assistant (screens/VoiceAssistantScreen.jsx), web only.
 // - Recording: the microphone is opened only while the person is talking to the assistant (never in the background).
-//   It listens for the end of speech by itself: after the person has spoken, about 1.3 s of quiet ends the turn.
-//   The first moments measure the room's noise, so a fan or traffic is not taken for speech.
+//   It listens for the end of speech by itself, patiently: about 2 s of quiet after speaking ends the turn (longer
+//   while little has been said). The room's own noise is measured, so a fan or traffic is not taken for speech.
 // - Playing: the server's voice when it sent one (best for Telugu, Hindi, Tamil, Kannada), otherwise the device's own
 //   voice in the right language.
 
@@ -27,8 +27,16 @@ export async function askMicrophone() {
  * One listening turn. Calls onLevel(0..1) for the meter, onSpeech() when speech starts, and resolves with
  * { blob, mime, spoke } when it ends (quiet after speech, the person pressed stop, or time ran out).
  * `cancel()` ends it without a result (blob null).
+ *
+ * Patient on purpose, for slow and soft speakers:
+ * - the room's noise is measured from its quietest moments, so speaking at once is not taken for noise;
+ * - the bar for "speech" is low (the browser's gain control lifts soft voices) and follows the room;
+ * - a pause ends the turn only after `quietMs` (longer while the person has said little: they may be thinking);
+ * - soft speech that never crossed the bar is still sent, and the server's recogniser decides (noise comes back
+ *   as nothing, never as words).
+ * Errors carry a code: denied (permission), no_mic (none found), busy (another app holds it), mic (other).
  */
-export function listenOnce({ onLevel, onSpeech, maxMs = 25000, quietMs = 1300, noSpeechMs = 8000 } = {}) {
+export function listenOnce({ onLevel, onSpeech, maxMs = 45000, quietMs = 1900, thinkingMs = 2600, noSpeechMs = 10000 } = {}) {
   let stopFn = () => {};
   let cancelled = false;
   const done = new Promise((resolve, reject) => {
@@ -37,43 +45,62 @@ export function listenOnce({ onLevel, onSpeech, maxMs = 25000, quietMs = 1300, n
       try {
         stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
       } catch (err) {
-        reject(Object.assign(new Error('mic'), { code: err?.name === 'NotAllowedError' ? 'denied' : 'mic' }));
+        const n = err?.name;
+        const code = n === 'NotAllowedError' || n === 'SecurityError' ? 'denied' : n === 'NotFoundError' || n === 'OverconstrainedError' ? 'no_mic' : n === 'NotReadableError' || n === 'AbortError' ? 'busy' : 'mic';
+        reject(Object.assign(new Error('mic'), { code }));
         return;
       }
       const mime = pickMime();
-      const rec = new window.MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+      let rec;
+      try {
+        rec = new window.MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+      } catch (err) {
+        stream.getTracks().forEach((t) => t.stop());
+        reject(Object.assign(new Error('recorder'), { code: 'mic' }));
+        return;
+      }
       const chunks = [];
       rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
 
       const Ctx = window.AudioContext || window.webkitAudioContext;
-      const ctx = Ctx ? new Ctx() : null;
+      let ctx = null;
       let analyser = null;
-      if (ctx) {
-        analyser = ctx.createAnalyser();
-        analyser.fftSize = 1024;
-        ctx.createMediaStreamSource(stream).connect(analyser);
-      }
+      try {
+        ctx = Ctx ? new Ctx() : null;
+        if (ctx) {
+          // A context made outside the tap may start suspended and would hear only silence.
+          if (ctx.state === 'suspended') await ctx.resume().catch(() => {});
+          analyser = ctx.createAnalyser();
+          analyser.fftSize = 1024;
+          ctx.createMediaStreamSource(stream).connect(analyser);
+        }
+      } catch (_) { analyser = null; }
       const buf = analyser ? new Float32Array(analyser.fftSize) : null;
       const started = performance.now();
-      let floor = 0.008;
-      let calibrated = 0;
+      let floor = 0.01;
+      let calib = [];
       let spoke = false;
+      let softVoice = 0;     // frames clearly above the room, even if under the speech bar
       let speechFrames = 0;
+      let voicedMs = 0;      // how long the person has spoken so far
       let lastVoice = 0;
-      let raf = 0;
+      let lastTick = started;
+      let timer = 0;
       let finished = false;
 
       const finish = (reason) => {
         if (finished) return;
         finished = true;
-        cancelAnimationFrame(raf);
+        clearInterval(timer);
         rec.onstop = () => {
           stream.getTracks().forEach((t) => t.stop());
           ctx?.close?.().catch(() => {});
           onLevel?.(0);
           if (cancelled) return resolve({ blob: null, mime, spoke: false, reason: 'cancelled' });
           const blob = new Blob(chunks, { type: (mime || chunks[0]?.type || 'audio/webm').split(';')[0] });
-          resolve({ blob: spoke ? blob : null, mime: blob.type, spoke, reason });
+          // Soft speech that never crossed the bar still goes to the recogniser.
+          const send = spoke || softVoice >= 8 || reason === 'pressed';
+          resolve({ blob: send && blob.size ? blob : null, mime: blob.type, spoke: send, reason });
         };
         try { rec.state !== 'inactive' ? rec.stop() : rec.onstop(); } catch { rec.onstop(); }
       };
@@ -81,35 +108,45 @@ export function listenOnce({ onLevel, onSpeech, maxMs = 25000, quietMs = 1300, n
 
       const tick = () => {
         const now = performance.now();
+        const dt = now - lastTick;
+        lastTick = now;
         if (analyser) {
           analyser.getFloatTimeDomainData(buf);
           let sum = 0;
           for (let i = 0; i < buf.length; i += 1) sum += buf[i] * buf[i];
           const rms = Math.sqrt(sum / buf.length);
-          // The first ~0.35 s sets the room's noise level; it keeps adapting slowly while nobody speaks.
-          if (now - started < 350) { floor = Math.max(floor, rms); calibrated += 1; }
-          else if (!spoke || now - lastVoice > 600) floor = floor * 0.995 + Math.min(rms, floor * 1.5) * 0.005;
-          const threshold = Math.max(0.015, floor * 2.6);
+          // The room: the quieter half of the first 0.6 s (someone talking at once does not raise it), then it
+          // follows slowly while nobody speaks.
+          if (now - started < 600) {
+            calib.push(rms);
+            const q = calib.slice().sort((x, y) => x - y);
+            floor = Math.min(0.03, Math.max(0.002, q[Math.floor(q.length * 0.3)] || rms));
+          } else if (now - lastVoice > 700) floor = Math.min(0.03, floor * 0.99 + Math.min(rms, floor * 1.5) * 0.01);
+          const threshold = Math.max(0.006, floor * 2.2);
           const loud = rms > threshold;
-          onLevel?.(Math.min(1, rms / Math.max(threshold * 3, 0.05)));
+          if (rms > Math.max(0.004, floor * 1.6)) softVoice += 1;
+          onLevel?.(Math.min(1, rms / Math.max(threshold * 3, 0.04)));
           if (loud) {
             speechFrames += 1;
+            voicedMs += dt;
             lastVoice = now;
             // A few frames in a row, so a door bang or a cough alone is not "speech".
-            if (!spoke && speechFrames >= 6) { spoke = true; onSpeech?.(); }
-          } else if (speechFrames && now - lastVoice > 250) speechFrames = 0;
-          if (spoke && now - lastVoice > quietMs) return finish('quiet');
+            if (!spoke && speechFrames >= 4) { spoke = true; onSpeech?.(); }
+          } else if (speechFrames && now - lastVoice > 300) speechFrames = 0;
+          // A pause between words never ends the turn early: longer patience while little has been said.
+          const patience = voicedMs < 1500 ? thinkingMs : quietMs;
+          if (spoke && now - lastVoice > patience) return finish('quiet');
           if (!spoke && now - started > noSpeechMs) return finish('no_speech');
-        } else if (now - started > 6000) {
+        } else if (now - started > 8000) {
           // No way to measure sound: record a fixed few seconds.
           spoke = true;
           return finish('fixed');
         }
         if (now - started > maxMs) return finish('max');
-        raf = requestAnimationFrame(tick);
       };
       rec.start(250);
-      raf = requestAnimationFrame(tick);
+      // A timer, not animation frames: those stop when the screen is hidden or the phone dims it.
+      timer = setInterval(tick, 40);
     })();
   });
   return {
@@ -358,13 +395,13 @@ export function tone(kind) {
 
 const WORDS = {
   en: { tap: 'Tap and speak', listening: 'Listening… tap when done', thinking: 'Thinking…', speaking: 'Speaking… tap to talk', yes: 'Yes', no: 'No', repeat: 'Repeat', stop: 'Stop', keep: 'Keep talking', lang: 'Language', words: 'Words', auto: 'Automatic',
-    offline: 'Sorry, I cannot reach TaskHub right now. Please check the internet and try again.', denied: 'I need the microphone to hear you. Please allow the microphone for TaskHub in the browser settings.',
+    offline: 'Sorry, I cannot reach TaskHub right now. Please check the internet and try again.', denied: 'I need the microphone to hear you. Please allow the microphone for TaskHub in the browser settings.', no_mic: 'I cannot find a microphone on this device. Please connect one, or type below.', mic_busy: 'Another app is using the microphone. Please close it and tap the microphone again.',
     consent: 'I listen only while the microphone button is red, and only after you tap it. Tap Allow to let me use the microphone.', allow: 'Allow microphone' },
   te: { tap: 'నొక్కి మాట్లాడండి', listening: 'వింటున్నాను…', thinking: 'ఆలోచిస్తున్నాను…', speaking: 'చెబుతున్నాను…', yes: 'అవును', no: 'వద్దు', repeat: 'మళ్ళీ', stop: 'ఆపు', keep: 'మాట్లాడుతూ ఉండండి', lang: 'భాష', words: 'మాటలు', auto: 'ఆటోమేటిక్',
-    offline: 'క్షమించండి, ఇప్పుడు TaskHub అందుబాటులో లేదు. ఇంటర్నెట్ చూసి మళ్ళీ ప్రయత్నించండి.', denied: 'మీ మాట వినడానికి మైక్రోఫోన్ అనుమతి కావాలి. బ్రౌజర్ సెట్టింగ్స్‌లో అనుమతించండి.',
+    offline: 'క్షమించండి, ఇప్పుడు TaskHub అందుబాటులో లేదు. ఇంటర్నెట్ చూసి మళ్ళీ ప్రయత్నించండి.', denied: 'మీ మాట వినడానికి మైక్రోఫోన్ అనుమతి కావాలి. బ్రౌజర్ సెట్టింగ్స్‌లో అనుమతించండి.', no_mic: 'ఈ పరికరంలో మైక్రోఫోన్ కనిపించలేదు. ఒకటి కనెక్ట్ చేయండి, లేదా కింద టైప్ చేయండి.', mic_busy: 'వేరే యాప్ మైక్రోఫోన్ వాడుతోంది. దాన్ని మూసి మళ్ళీ మైక్ నొక్కండి.',
     consent: 'మైక్ బటన్ ఎరుపుగా ఉన్నప్పుడు మాత్రమే నేను వింటాను. మైక్రోఫోన్ వాడటానికి అనుమతించు నొక్కండి.', allow: 'మైక్రోఫోన్ అనుమతించు' },
   hi: { tap: 'दबाकर बोलिए', listening: 'सुन रहा हूँ…', thinking: 'सोच रहा हूँ…', speaking: 'बोल रहा हूँ…', yes: 'हाँ', no: 'नहीं', repeat: 'दोबारा', stop: 'रुको', keep: 'बात जारी रखें', lang: 'भाषा', words: 'शब्द', auto: 'अपने आप',
-    offline: 'माफ़ कीजिए, अभी TaskHub से जुड़ नहीं पा रहा. इंटरनेट देखकर फिर कोशिश कीजिए.', denied: 'आपकी बात सुनने के लिए माइक्रोफ़ोन की अनुमति चाहिए. ब्राउज़र सेटिंग में अनुमति दीजिए.',
+    offline: 'माफ़ कीजिए, अभी TaskHub से जुड़ नहीं पा रहा. इंटरनेट देखकर फिर कोशिश कीजिए.', denied: 'आपकी बात सुनने के लिए माइक्रोफ़ोन की अनुमति चाहिए. ब्राउज़र सेटिंग में अनुमति दीजिए.', no_mic: 'इस डिवाइस पर माइक्रोफ़ोन नहीं मिला. एक लगाइए, या नीचे लिखिए.', mic_busy: 'कोई दूसरा ऐप माइक्रोफ़ोन इस्तेमाल कर रहा है. उसे बंद करके फिर माइक दबाइए.',
     consent: 'मैं तभी सुनता हूँ जब माइक बटन लाल हो. माइक्रोफ़ोन की अनुमति देने के लिए दबाइए.', allow: 'माइक्रोफ़ोन चालू करें' },
   ta: { tap: 'அழுத்திப் பேசுங்கள்', listening: 'கேட்கிறேன்…', thinking: 'யோசிக்கிறேன்…', speaking: 'சொல்கிறேன்…', yes: 'ஆமாம்', no: 'வேண்டாம்', repeat: 'மீண்டும்', stop: 'நிறுத்து', keep: 'பேசிக்கொண்டே இருங்கள்', lang: 'மொழி', words: 'சொற்கள்', auto: 'தானாக',
     offline: 'மன்னிக்கவும், இப்போது TaskHub கிடைக்கவில்லை. இணையத்தைப் பார்த்து மீண்டும் முயற்சிக்கவும்.', denied: 'உங்களைக் கேட்க மைக்ரோஃபோன் அனுமதி தேவை.', consent: 'மைக் பொத்தான் சிவப்பாக இருக்கும்போது மட்டுமே கேட்பேன்.', allow: 'மைக்ரோஃபோனை அனுமதி' },

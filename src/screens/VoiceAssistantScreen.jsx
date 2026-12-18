@@ -35,6 +35,8 @@ export default function VoiceAssistantScreen() {
   const insets = useSafeAreaInsets();
 
   const [phase, setPhase] = useState('loading'); // loading | off | unsupported | consent | idle | listening | thinking | speaking
+  const phaseRef = useRef('loading');
+  phaseRef.current = phase;
   const [status, setStatus] = useState(null);
   const [lang, setLang] = useState(() => store.get('voice.lang', deviceLang()));
   const [chosenLang, setChosenLang] = useState(null); // saved on the server; null = automatic
@@ -200,8 +202,12 @@ export default function VoiceAssistantScreen() {
     if (!aliveRef.current || busyRef.current || listenRef.current) return;
     // Speaking over the explanations pauses them; they carry on if nothing (or only noise) was said.
     if (walkRef.current.pauseIfPlaying()) resumeWalkRef.current = true;
+    const wasTalking = phaseRef.current === 'speaking' || walkRef.current.isOn();
     stopSpeaking();
     setProblem(null);
+    // The assistant's own voice must not be heard as the person's words: let its last sound die away first.
+    if (wasTalking) await new Promise((r) => setTimeout(r, 250));
+    if (!aliveRef.current) return;
     tone('listen');
     setPhase('listening');
     const l = listenOnce({ onLevel: setLevel });
@@ -226,9 +232,11 @@ export default function VoiceAssistantScreen() {
     } catch (err) {
       listenRef.current = null;
       tone('error');
-      const denied = err?.code === 'denied';
-      if (denied) { setMicBlocked(true); setTyping(true); }
-      const text = word(lang, denied ? 'type_note' : 'offline');
+      // Say what is actually wrong with the microphone (never "cannot reach TaskHub" for a microphone problem).
+      const code = err?.code;
+      const denied = code === 'denied';
+      if (denied || code === 'no_mic') { setMicBlocked(true); setTyping(true); }
+      const text = word(lang, denied ? 'type_note' : code === 'no_mic' ? 'no_mic' : code === 'busy' ? 'mic_busy' : code === 'mic' ? 'mic_busy' : 'offline');
       setProblem(text);
       await say(text, lang);
       setPhase('idle');
