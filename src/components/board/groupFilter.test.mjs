@@ -2,8 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
 import {
-  OPERATORS, filterFields, applyFilter, activeRules, pruneFilter, choicesFor, quickRules, newTaskFields, operatorOf,
-} from './groupFilter.js';
+  OPERATORS, filterFields, applyFilter, activeRules, pruneFilter, choicesFor, quickRules, newTaskFields, operatorOf, viewCount, cleanView, hasFilter } from './groupFilter.js';
 
 const col = (id, kind, extra = {}) => ({ id, kind, title: `c${id}`, ...extra });
 const STATUS = col(1, 'status', { system_key: 'status', labels: [['todo', 'Not started'], ['in_progress', 'In progress'], ['done', 'Done']].map(([s, l], i) => ({ id: 100 + i, maps_to: s, label: l })) });
@@ -173,4 +172,15 @@ test('quick conditions and the fields a new task starts with', () => {
   assert.ok(quick.every((q) => operatorOf(q.field, q.op)));
   assert.deepEqual(newTaskFields({ join: 'and', rules: [rule(DEPT, 'any_of', [{ key: '30', label: 'Development' }])] }, FIELDS), { department_id: 30, department_name: 'Development' });
   assert.equal(newTaskFields({ join: 'or', rules: [rule(DEPT, 'any_of', pick(30)), rule(CHECK, 'checked')] }, FIELDS), undefined);
+});
+
+test('a group also keeps the board\'s own filters, counted and tidied', () => {
+  const view = { mine: true, week: false, people: [], assign: 'declined', cols: { name: [], 5: ['l:1'] } };
+  assert.equal(viewCount(view), 3);
+  assert.deepEqual(cleanView(view), { mine: true, assign: 'declined', cols: { 5: ['l:1'] } });
+  assert.equal(cleanView({ people: [], cols: {} }), undefined);
+  assert.equal(hasFilter({ rules: [], view: { done: '7d' } }), true);
+  assert.equal(hasFilter({ rules: [], view: {} }), false);
+  const pruned = pruneFilter({ join: 'and', rules: [], view: { mine: true, cols: { 999999: ['x'], name: ['t:a'] } } }, []);
+  assert.deepEqual(pruned.view, { mine: true, cols: { name: ['t:a'] } });
 });

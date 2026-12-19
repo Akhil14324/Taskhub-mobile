@@ -7,11 +7,12 @@ import { useColors } from '../../context/ThemeContext';
 import { spacing, radius, BRAND } from '../../theme/theme';
 import { CellView, BoardMeta } from './Cells';
 import {
-  groupBlocks, statusBreakdown, numberSummary, formatNumber, paletteHex, canEditColumn, IN_CELL_KINDS, dateRange, itemWordOf,
+  groupBlocks, itemsInGroup, statusBreakdown, numberSummary, formatNumber, paletteHex, canEditColumn, IN_CELL_KINDS, dateRange, itemWordOf,
 } from './model';
 import { mayEdit } from './CellEditorHost';
 import GroupFilterPanel, { GroupFilterButton, GroupFilterEmpty } from './GroupFilter';
-import { EMPTY_FILTER, filterFields, activeRules, applyFilter, pruneFilter, newTaskFields } from './groupFilter';
+import { applyViewFilters } from './boardFilters';
+import { viewCount, EMPTY_FILTER, filterFields, activeRules, applyFilter, pruneFilter, newTaskFields } from './groupFilter';
 import useGroupFilters from '../../hooks/useGroupFilters';
 import Hint from './Hint';
 import ProgressDot from '../ProgressDot';
@@ -270,11 +271,11 @@ function SummaryRow({ items, slots, values, colors }) {
  */
 export default function BoardTable({
   compact = false,
-  board, items, people, collapsed, onToggleGroup, onOpenCell, onOpenName, onOpenItem, onToggleValue,
+  board, items: boardItems, people, collapsed, onToggleGroup, onOpenCell, onOpenName, onOpenItem, onToggleValue,
   onColumnMenu, onRenameColumn, onAddColumn, onGroupMenu, noGroupName, onAddItem, onAddGroup, addingGroup, focus, setFocus,
   pinned = 0, foldDone = false, headerHeight = 'single', itemHeight = 'normal', colorOf, editNameId, onEditNameDone, onRenameItem, onSetDone, onBulkDelete, onBulkDuplicate, onBulkCopy, onBulkMove, moveGroups, onResizeColumn, expandKey = '', order, onOrderChange,
   sortMarks, ownSortGroups, onResetGroupSort,
-  filterScope, filterColumns, filterCtx, groupBy,
+  filterScope, filterColumns, filterCtx, groupBy, handed,
 }) {
   const colors = useColors();
   const UPD = compact ? 36 : UPD_W; // the chat column is narrower on a phone
@@ -315,6 +316,15 @@ export default function BoardTable({
   // Each group has its own filter, saved for this person per board and group; the other groups stay as they were.
   const { filters: groupFilters, setFilter } = useGroupFilters(filterScope);
   const [filterMenu, setFilterMenu] = useState(null); // { anchor, gid }
+  // A group asking for "Assigned by me" or "Declined" also gets the handed-on work that belongs to it.
+  const items = useMemo(() => {
+    const asks = (gid) => ['by_me', 'declined'].includes(groupFilters[String(gid ?? 'none')]?.view?.assign);
+    if (!handed?.length || groupBy) return boardItems;
+    const ids = new Set(groups.map((g) => g.id));
+    const have = new Set(boardItems.map((t) => t.id));
+    const extra = handed.filter((t) => !have.has(t.id) && asks(ids.has(t.business_section_id) ? t.business_section_id : null));
+    return extra.length ? [...boardItems, ...extra] : boardItems;
+  }, [boardItems, handed, groups, groupFilters, groupBy]);
   // Groups made by "Group by" exist only on screen: their filters are kept apart from the board's own groups'.
   const filterKeyOf = (gid) => (groupBy ? `by:${groupBy}:${gid ?? 'none'}` : String(gid ?? 'none'));
   const filtersRef = useRef(groupFilters);
@@ -510,16 +520,33 @@ export default function BoardTable({
   const blocks = useMemo(() => groupBlocks(groups, items, noGroupName).map((b) => {
     const filter = groupFilters[groupBy ? `by:${groupBy}:${b.group.id ?? 'none'}` : String(b.group.id ?? 'none')] || EMPTY_FILTER;
     const fields = filterFields(filterColumns, filterCtx.items, filterCtx, b.group.id, word);
-    const on = activeRules(filter, fields).length;
-    return { ...b, filter, fields, on, every: b.top, top: on ? applyFilter(b.top, filter, fields, filterCtx) : b.top };
-  }), [groups, items, noGroupName, groupFilters, groupBy, filterColumns, filterCtx, word]);
+    const on = activeRules(filter, fields).length + viewCount(filter.view);
+    let { top, children } = b;
+    // The board-style filters first, by the board's own code, over this group's tasks and all their steps.
+    if (viewCount(filter.view)) {
+      const family = [...top];
+      for (let i = 0; i < family.length; i += 1) family.push(...(children.get(family[i].id) || []));
+      const passed = applyViewFilters(family, filter.view, { meId: filterCtx.meId, columns: filterColumns, values: filterCtx.values, people });
+      ({ top, children } = itemsInGroup(passed.map((t) => (t.parent_id ? t : { ...t, business_section_id: null })), null));
+      const own = new Map(b.top.map((t) => [t.id, t])); // the rows themselves, as they were
+      top = top.map((t) => own.get(t.id) || t);
+    }
+    return { ...b, filter, fields, on, every: b.top, allChildren: b.children, children, top: applyFilter(top, filter, fields, filterCtx) };
+  }), [groups, items, noGroupName, groupFilters, groupBy, filterColumns, filterCtx, people, word]);
+  // Like the board: a group's "Finished" or "Assigned" filter opens the steps, once each time it changes.
+  const groupExpand = blocks.map((b) => (b.filter.view?.done || b.filter.view?.assign ? `${b.group.id}:${JSON.stringify([b.filter.view.done, b.filter.view.assign])}` : '')).join('');
+  useEffect(() => {
+    if (!groupExpand) return;
+    const ids = blocks.filter((b) => b.filter.view?.done || b.filter.view?.assign).flatMap((b) => [...b.children.keys()]);
+    setOpenParents((cur) => new Set([...cur, ...ids]));
+  }, [groupExpand]); // eslint-disable-line react-hooks/exhaustive-deps
   // A ticked task a filter has just hidden is unticked, so "Delete" and "Move" only touch what can be seen.
   useEffect(() => {
     const hidden = new Set();
     for (const b of blocks) {
       if (!b.on) continue;
       const kept = new Set(b.top.map((t) => t.id));
-      for (const t of b.every) if (!kept.has(t.id)) { hidden.add(t.id); for (const c of b.children.get(t.id) || []) hidden.add(c.id); }
+      for (const t of b.every) if (!kept.has(t.id)) { hidden.add(t.id); for (const c of b.allChildren.get(t.id) || []) hidden.add(c.id); }
     }
     setSel((cur) => ([...cur].some((id) => hidden.has(id)) ? new Set([...cur].filter((id) => !hidden.has(id))) : cur));
   }, [blocks]);
@@ -1015,7 +1042,7 @@ export default function BoardTable({
       <GroupFilterPanel
         key={filterKeyOf(filterMenu.gid)} anchor={filterMenu.anchor} onClose={() => setFilterMenu(null)}
         groupName={menuBlock.group.name} fields={menuBlock.fields} filter={menuBlock.filter} onChange={(change) => changeFilter(filterMenu.gid, change)}
-        items={menuBlock.every} ctx={filterCtx} shown={menuBlock.top.length} total={menuBlock.every.length} word={word}
+        items={menuBlock.every} ctx={filterCtx} columns={filterColumns} people={people} groupId={filterMenu.gid} shown={menuBlock.top.length} total={menuBlock.every.length} word={word}
       />
     )}
     {ctx && (() => {
