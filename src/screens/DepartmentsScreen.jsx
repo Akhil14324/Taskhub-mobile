@@ -23,7 +23,6 @@ import DepartmentFlow from '../components/departments/DepartmentFlow';
 import useDepartmentPlan from '../components/departments/useDepartmentPlan';
 import DepartmentOverview, { allItems, quickMatch, quickLabel } from '../components/departments/DepartmentOverview';
 import VendorFollowups from '../components/vendors/VendorFollowups';
-import CategoryWork from '../components/departments/CategoryWork';
 import Popover, { anchorOf } from '../components/board/Popover';
 import { getItemAsync, setItemAsync } from '../utils/secureStorage';
 import { workOrder } from '../utils/workflow';
@@ -37,6 +36,12 @@ import useStepDates from '../components/departments/StepDates';
 import DepartmentTimeline from '../components/departments/DepartmentTimeline';
 import StartPlanSheet from '../components/departments/StartPlanSheet';
 import { allWithSteps } from '../components/departments/steps';
+import DepartmentSwitcher, { pickable } from '../components/departments/work/DepartmentSwitcher';
+import WorkView, { WorkHeader } from '../components/departments/work/WorkView';
+import CategoryPanel from '../components/departments/work/CategoryPanel';
+import useDepartmentCards from '../components/departments/work/useDepartmentCards';
+import useQuickActions from '../components/departments/work/useQuickActions';
+import { buildWork } from '../components/departments/workModel';
 import { SlideGroup, SlideItem } from '../components/SlideGroup';
 import AnimatedPressable from '../components/AnimatedPressable';
 import { showToast } from '../utils/events';
@@ -72,7 +77,10 @@ export default function DepartmentsScreen() {
   const [openId, setOpenId] = useState(null);
   const [width, setWidth] = useState(0);
   const [goalFilter, setGoalFilter] = useState('all'); // 'all' | 'none' (Unassigned goal) | a goal id
-  const [layout, setLayout] = useState('categories'); // 'categories' | 'list' | 'flow' | 'timeline' | 'overview' | 'vendors'
+  const [layout, setLayout] = useState('work'); // 'work' | 'list' | 'flow' | 'timeline' | 'overview' | 'vendors'
+  const [chip, setChip] = useState(null); // a header count that was tapped: the Work view lists what it counted
+  const [openCard, setOpenCard] = useState(null); // { id, tab }: the work category panel
+  const [savedPick, setSavedPick] = useState(undefined); // the last department picked on this device
   const [quick, setQuick] = useState(null); // a Manager view count that was clicked: its tasks and steps are listed
   const [columns, setColumns] = useState(DEFAULT_TASK_COLUMNS);
   const [columnsAt, setColumnsAt] = useState(null); // anchor of the Columns menu
@@ -104,6 +112,9 @@ export default function DepartmentsScreen() {
     if (change.saving !== 'start') later();
   }), [later]);
   useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(() => {
+    getItemAsync('departments.pick').then((raw) => { try { setSavedPick(JSON.parse(raw || 'null')); } catch { setSavedPick(null); } });
+  }, []);
   // Which table columns show is kept on the device.
   useEffect(() => {
     getItemAsync('departments.columns').then((raw) => {
@@ -139,10 +150,23 @@ export default function DepartmentsScreen() {
   const counted = useMemo(() => filterTasks(tasks, filters, today), [tasks, filters, today]);
   const list = useMemo(() => (structure ? departmentList(structure, tasks, counted, filters, looseFirst) : []), [structure, tasks, counted, filters, looseFirst]);
 
-  // A wide window always shows a department's tasks: the picked one, else the first that has some.
-  const rows = list.flatMap((g) => g.rows.map((r) => ({ business: g.business, row: r })));
-  const current = (picked && rows.find((x) => x.business.id === picked.business && x.row.id === picked.department))
-    || (desktop ? rows.find((x) => x.row.count) || rows[0] : null);
+  // The department on screen: the one picked, else the last one picked on this device, else the focus business's
+  // first department (the hospital), else the first there is. The switcher at the top changes it.
+  const businesses = useMemo(() => pickable(structure), [structure]);
+  const want = picked || (savedPick !== undefined ? savedPick : null);
+  const current = useMemo(() => {
+    if (!businesses.length || savedPick === undefined) return null;
+    const focus = businesses.find((b) => b.id === structure?.focus_business_id);
+    const biz = businesses.find((b) => b.id === want?.business) || focus || businesses[0];
+    if (want?.department === null && picked && biz.id === want.business) return { business: biz, row: { id: null, name: 'No department yet' } };
+    const dept = biz.departments.find((d) => d.id === want?.department) || biz.departments[0];
+    return dept ? { business: biz, row: dept } : null;
+  }, [businesses, structure, want, picked, savedPick]);
+  const pickDepartment = (business, department) => {
+    const next = { business: business.id, department: department ? department.id : null };
+    setPicked(next); setGoalFilter('all'); setQuick(null); setChip(null); setOpenIds(new Set());
+    if (department) setItemAsync('departments.pick', JSON.stringify(next));
+  };
   const shownTasks = current ? sortTasks(tasksIn(structure, counted, current.business.id, current.row.id)) : [];
 
   // Goal -> tasks: the department's goals (active first), each with its tasks; the rest is "Unassigned goal".
@@ -162,7 +186,15 @@ export default function DepartmentsScreen() {
   const companyGoals = (goalData?.goals || []).filter((g) => g.scope === 'company' && g.status !== 'dropped');
   // Steps: every sub-task (any depth) under the tasks on screen, for the tree and the timeline.
   const steps = useDepartmentSteps(shownTasks);
-  const reloadAll = () => { steps.reload(); load(); };
+  // The Work view and the header counts: one light answer for the department, asked again when anything changes.
+  const cards = useDepartmentCards(current?.business.id, current ? current.row.id : null, !!current);
+  const model = useMemo(() => (cards.data ? buildWork(cards.data.items, cards.data.quotes, cards.data.decisions, cards.data.today || today) : null), [cards.data, today]);
+  const byId = useMemo(() => new Map((cards.data?.items || []).map((t) => [t.id, t])), [cards.data]);
+  const reloadAll = () => { steps.reload(); load(); cards.reload(); };
+  const quickActions = useQuickActions({ onChanged: reloadAll, onOpen: (t) => setOpenId(t.id), candidates: cards.data?.items || [] });
+  const openCategory = (card, tab = 'steps') => setOpenCard({ id: card.id, tab });
+  const openedCard = openCard && model ? model.cards.find((c) => c.id === openCard.id) : null;
+  const pickChip = (key) => { setChip(key); setLayout('work'); setQuick(null); };
   const stepDates = useStepDates({ onSaved: reloadAll });
   const toggle = (id) => setOpenIds((cur) => { const next = new Set(cur); if (next.has(id)) next.delete(id); else next.add(id); return next; });
   const addStep = async (parent, title) => {
@@ -180,7 +212,7 @@ export default function DepartmentsScreen() {
   const everything = allItems(shownTasks, steps.kids);
   const treeProps = { kids: steps.kids, open: openIds, onToggle: toggle, onAddStep: addStep, onDates: stepDates.edit, columns, onChanged: reloadAll, candidates: everything };
   // A clicked count: every task and step of the department that it counted, most urgent first.
-  const quickItems = quick ? workOrder(everything.filter((t) => quickMatch(quick, t, today)), today) : [];
+  const quickItems = quick ? workOrder(everything.filter((t) => quickMatch(quick, t, today, steps.kids)), today) : [];
   const pickQuick = (key) => { setQuick(key); setLayout('list'); };
   // The timeline shows what the list shows: the goals' tasks first, then the rest.
   const timelineTasks = [...deptGoals.flatMap((g) => shownTasks.filter((t) => t.goal_id === g.id)), ...unassigned];
@@ -220,66 +252,20 @@ export default function DepartmentsScreen() {
   const pad = desktop ? spacing.xl : spacing.md;
   const note = (text) => <Text style={{ fontSize: 13, color: colors.gray[500] }}>{text}</Text>;
 
-  const departmentsPane = (
-    <View style={{ gap: spacing.md }}>
-      {list.map(({ business, rows: own }) => (
-        <View key={business.id} style={{ gap: 4 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4 }}>
-            <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: accent(business.color) }} />
-            <Text accessibilityRole="header" style={{ fontSize: 15, fontWeight: '700', color: colors.gray[900] }}>{business.name}</Text>
-          </View>
-          <View style={{ borderWidth: 1, borderColor: colors.gray[200], borderRadius: radius.md, backgroundColor: colors.white, overflow: 'hidden' }}>
-            {own.map((r, i) => {
-              const on_ = current?.business.id === business.id && current.row.id === r.id;
-              return (
-                <Pressable
-                  key={r.id ?? 'none'} onPress={() => { setPicked({ business: business.id, department: r.id }); setGoalFilter('all'); setQuick(null); }}
-                  accessibilityRole="button" accessibilityState={{ selected: on_ }} accessibilityLabel={`${r.name}, ${r.count} ${r.count === 1 ? 'task' : 'tasks'}`}
-                  style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 42, paddingHorizontal: spacing.md, borderTopWidth: i ? 1 : 0, borderColor: colors.gray[200], backgroundColor: on_ ? colors.brand[50] : hovered ? colors.gray[50] : 'transparent' })}
-                >
-                  <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: r.id ? departmentHex(r.name) : colors.gray[300] }} />
-                  <Text numberOfLines={1} style={{ flex: 1, fontSize: 14, color: r.count ? colors.gray[900] : colors.gray[500] }}>{r.name}{r.site_name ? ` · ${r.site_name}` : ''}</Text>
-                  {!!r.id && goalsOf(business.id, r.id).length > 0 && (
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
-                      <Ionicons name="flag-outline" size={12} color={colors.gray[500]} />
-                      <Text style={{ fontSize: 12, color: colors.gray[500] }}>{goalsOf(business.id, r.id).length}</Text>
-                    </View>
-                  )}
-                  <Text style={{ fontSize: 13, color: colors.gray[600] }}>{r.count}</Text>
-                  {!desktop && <Ionicons name="chevron-forward" size={15} color={colors.gray[400]} />}
-                </Pressable>
-              );
-            })}
-            {!own.length && <View style={{ padding: spacing.md }}>{note('No department matches.')}</View>}
-          </View>
-        </View>
-      ))}
-      {!list.length && note('You are not part of a business yet.')}
-    </View>
-  );
-
   const tasksPane = current && (
     <View style={{ gap: spacing.sm, flex: 1, minWidth: 0 }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-      {!desktop && (
-        <Pressable onPress={() => setPicked(null)} accessibilityRole="button" accessibilityLabel="All departments" style={{ flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 36 }}>
-          <Ionicons name="chevron-back" size={18} color={BRAND} />
-          <Text style={{ color: BRAND, fontWeight: '600' }}>All departments</Text>
-        </Pressable>
+      {(mayPlanSteps || mayPlan) && layout !== 'work' && (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm }}>
+          {mayPlanSteps && <Button small icon="git-network-outline" label="Start from a plan" onPress={() => setPlanOpen(true)} />}
+          {mayPlan && <Button small tone="solid" icon="flag-outline" label="New goal" onPress={() => goalActions.edit({ departmentId: current.row.id })} />}
+        </View>
       )}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm }}>
-        <View style={{ flex: 1, minWidth: 180 }}>
-          <Text style={{ fontSize: 18, fontWeight: '700', color: colors.gray[900] }}>{current.row.name}</Text>
-          {note(`${current.business.name} · ${allDeptGoals.length ? `${allDeptGoals.length} ${allDeptGoals.length === 1 ? 'goal' : 'goals'} · ` : ''}${shownTasks.length} ${shownTasks.length === 1 ? 'task' : 'tasks'}`)}
-        </View>
-        {mayPlanSteps && <Button small icon="git-network-outline" label="Start from a plan" onPress={() => setPlanOpen(true)} />}
-        {mayPlan && <Button small tone="solid" icon="flag-outline" label="New goal" onPress={() => goalActions.edit({ departmentId: current.row.id })} />}
-      </View>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm }}>
         <SlideGroup style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }} pillStyle={{ borderRadius: radius.full }}>
-          {[['categories', 'Categories', 'folder-outline'], ['list', 'List', 'list-outline'], ['flow', 'Workflow', 'git-network-outline'], ['timeline', 'Timeline', 'analytics-outline'], ['overview', 'Manager view', 'speedometer-outline'], ['vendors', 'Vendors', 'call-outline']].map(([key, label, icon]) => (
+          {[['work', 'Work', 'albums-outline'], ['list', 'List', 'list-outline'], ['flow', 'Workflow', 'git-network-outline'], ['timeline', 'Timeline', 'analytics-outline'], ['overview', 'Manager view', 'speedometer-outline'], ['vendors', 'Vendors', 'call-outline']].map(([key, label, icon]) => (
             <SlideItem key={key} active={layout === key}>
               <AnimatedPressable
-                onPress={() => { setLayout(key); setQuick(null); }} accessibilityRole="tab" accessibilityState={{ selected: layout === key }} accessibilityLabel={label}
+                onPress={() => { setLayout(key); setQuick(null); if (key !== 'work') setChip(null); }} accessibilityRole="tab" accessibilityState={{ selected: layout === key }} accessibilityLabel={label}
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 6, borderRadius: radius.full }}
               >
                 <Ionicons name={icon} size={15} color={layout === key ? colors.gray[900] : colors.gray[600]} />
@@ -289,23 +275,17 @@ export default function DepartmentsScreen() {
           ))}
         </SlideGroup>
         {layout === 'list' && width >= 860 && <Button small icon="options-outline" label="Columns" onPress={(e) => setColumnsAt(anchorOf(e))} />}
-        {!!openable.length && layout !== 'overview' && layout !== 'flow' && layout !== 'vendors' && layout !== 'categories' && !quick && (
+        {!!openable.length && layout !== 'overview' && layout !== 'flow' && layout !== 'vendors' && layout !== 'work' && !quick && (
           <Button
             small icon={allOpen ? 'contract-outline' : 'expand-outline'} label={allOpen ? 'Close all steps' : 'Open all steps'}
             onPress={() => setOpenIds(allOpen ? new Set() : new Set(openable))}
           />
         )}
       </View>
-      {deptProgress !== null && (
-        <View style={{ gap: 4 }}>
-          <Text style={{ fontSize: 12, color: colors.gray[600] }}>Department progress (tasks completed across its active goals)</Text>
-          <ProgressBar percent={deptProgress} height={8} />
-        </View>
-      )}
-      {layout === 'categories' && (
-        <CategoryWork
-          businessId={current.business.id} departmentId={current.row.id || null}
-          onOpen={(t) => setOpenId(t.id)} canManage={!!current.business.can_label} canAdmin={!!structure?.can_admin}
+      {layout === 'work' && (
+        <WorkView
+          model={model} byId={byId} loading={cards.loading} error={cards.error} onRetry={cards.reload} active={chip} onChip={setChip}
+          today={cards.data?.today || today} quick={quickActions} onOpenCard={openCategory} onOpenItem={(t) => setOpenId(t.id)} canAdd={mayPlanSteps}
         />
       )}
       {layout === 'overview' && (
@@ -370,7 +350,7 @@ export default function DepartmentsScreen() {
         </View>
       )}
       {layout === 'list' && !quick && !!allDeptGoals.length && showUnassigned && note('Tasks of this department that are not under a goal. Open a task and pick its goal, or use "Add existing tasks" in a goal\'s menu.')}
-      {layout !== 'vendors' && layout !== 'categories' && !allDeptGoals.length && !!current.row.id && !!goalData && note(mayPlan ? 'No goals in this department yet. Add one with New goal to group its tasks under it.' : 'No goals in this department yet.')}
+      {layout === 'list' && !allDeptGoals.length && !!current.row.id && !!goalData && note(mayPlan ? 'No goals in this department yet. Add one with New goal to group its tasks under it.' : 'No goals in this department yet.')}
       {layout === 'list' && !quick && showUnassigned && (
         <DepartmentTasks
           key={`${current.business.id}:${current.row.id}`}
@@ -390,7 +370,7 @@ export default function DepartmentsScreen() {
             : <BackTitle title="Departments" style={{ fontSize: 22, fontWeight: '700', color: colors.gray[900] }} />}
         </View>
         {/* Together, so on a phone they move under the title as one row. */}
-        <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, maxWidth: '100%' }}>
           {!managing && <Button small icon="funnel-outline" label={filterCount ? `Filters (${filterCount})` : 'Filters'} onPress={() => setFiltersOpen((v) => !v)} />}
           {!managing && Platform.OS === 'web' && !!data && !!list.length && <Button small icon="download-outline" label="Export" onPress={exportExcel} />}
           {!managing && !!goalData?.can_restructure && <Button small icon="git-merge-outline" label="Restructure" onPress={goalActions.restructure} />}
@@ -417,24 +397,38 @@ export default function DepartmentsScreen() {
             <Button label="Try again" icon="refresh" onPress={() => { load(); reloadStructure(); }} />
           </View>
         )}
-        {(!data || !structure) && !error && <ActivityIndicator color={BRAND} style={{ marginTop: spacing.xl }} />}
-        {!managing && !!goalData && (
+        {!structure && !error && <ActivityIndicator color={BRAND} style={{ marginTop: spacing.xl }} />}
+        {!managing && !!goalData && layout === 'list' && (companyGoals.length > 0) && (
           <CompanyGoals
             goals={companyGoals} today={goalData.today || today} canAdd={!!goalData.can_company}
             onAdd={() => goalActions.edit({ kind: 'company' })} onMenu={goalActions.openMenu}
           />
         )}
-        {!!data && !!structure && (managing && structure.can_admin ? (
+        {!!structure && (managing && structure.can_admin ? (
           <ManageTab structure={structure} tasks={tasks} onChanged={() => { reloadStructure(); load(); }} />
-        ) : desktop ? (
-          <View style={{ flexDirection: 'row', gap: spacing.lg, alignItems: 'flex-start' }}>
-            <View style={{ width: 280 }}>{departmentsPane}</View>
-            {tasksPane}
+        ) : (
+          <View style={{ gap: spacing.lg, width: '100%', maxWidth: 1180, alignSelf: 'center' }}>
+            <DepartmentSwitcher structure={structure} value={current ? { business: current.business.id, department: current.row.id } : null} onPick={pickDepartment} />
+            {!current && !!savedPick !== undefined && <Text style={{ fontSize: 14, color: colors.gray[500] }}>{businesses.length ? 'Pick a department above.' : 'You are not part of a business yet.'}</Text>}
+            {!!current && (
+              <WorkHeader
+                name={current.row.name} businessName={current.business.name} model={model || { progress: { done: 0, total: 0, pct: 0 }, counts: {} }}
+                active={layout === 'work' ? chip : null} onChip={pickChip}
+              />
+            )}
+            {(layout === 'work' || !!data) ? tasksPane : <ActivityIndicator color={BRAND} style={{ marginTop: spacing.xl }} />}
           </View>
-        ) : tasksPane || departmentsPane)}
+        ))}
         {!!data?.truncated && note('Only the first 3000 tasks are shown.')}
       </ScrollView>
-      <TodoDetailSheet todoId={openId} onClose={() => { setOpenId(null); load(); }} />
+      <TodoDetailSheet todoId={openId} onClose={() => { setOpenId(null); load(); cards.reload(); }} />
+      {quickActions.sheets}
+      {!!openedCard && (
+        <CategoryPanel
+          card={openedCard} kids={model.kids} structure={structure} today={cards.data?.today || today} initialTab={openCard.tab}
+          onClose={() => setOpenCard(null)} onChanged={() => { cards.reload(); load(); }} onOpenTask={(t) => setOpenId(t.id)}
+        />
+      )}
       {goalActions.hosts}
       {stepDates.host}
       {!!columnsAt && (

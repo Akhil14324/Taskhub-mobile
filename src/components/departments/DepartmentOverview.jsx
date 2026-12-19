@@ -7,7 +7,8 @@ import { addDays, formatDue } from '../../utils/dates';
 import { paletteHex, paletteInk } from '../board/model';
 import { ProgressBar } from '../goalboards/parts';
 import { ownersOfTask, PRIORITY_NAMES } from './model';
-import { readiness, blockedWhy, followUpDue, dueOf, carriedIn, CONTACT_LABEL, CONTACT_COLOR } from '../../utils/workflow';
+import { readiness, blockedWhy, followUpDue, dueOf, carriedIn, noNextStep, waitingOnDecisionOrDocument, CONTACT_LABEL, CONTACT_COLOR } from '../../utils/workflow';
+import { hasOpenSteps } from './steps';
 import api from '../../api/client';
 import CarrySettingsSheet from './CarrySettingsSheet';
 
@@ -37,9 +38,11 @@ export const QUICK = [
   ['follow', 'Vendor follow-ups', 'call-outline'],
   ['approval', 'Pending approvals', 'checkmark-done-outline'],
   ['delays', 'Delays holding others up', 'git-branch-outline'],
+  ['nonext', 'No next step', 'arrow-forward-circle-outline'],
+  ['decision', 'Waiting on a decision or document', 'help-circle-outline'],
 ];
 
-export function quickMatch(key, t, today) {
+export function quickMatch(key, t, today, kids) {
   if (t.is_done) return false;
   const due = dueOf(t);
   switch (key) {
@@ -53,6 +56,8 @@ export function quickMatch(key, t, today) {
     case 'follow': return followUpDue(t.workflow, today);
     case 'approval': return t.status === 'in_review' || !!t.in_review;
     case 'delays': return !!due && due < today && (t.downstream_count || 0) > 0;
+    case 'nonext': return noNextStep(t, today, hasOpenSteps(t, kids));
+    case 'decision': return waitingOnDecisionOrDocument(t);
     default:
       // 'person:<id>|<name>': the open work of one person (0 = nobody owns it).
       if (String(key).startsWith('person:')) {
@@ -147,7 +152,7 @@ export default function DepartmentOverview({ tasks, kids, goals, today, onOpen, 
     <View style={{ gap: spacing.md }}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
         {QUICK.map(([key, label, icon]) => {
-          const n = open.filter((t) => quickMatch(key, t, today)).length;
+          const n = open.filter((t) => quickMatch(key, t, today, kids)).length;
           const alarm = n > 0 && ['overdue', 'blocked', 'delays', 'critical'].includes(key);
           return (
             <Pressable
