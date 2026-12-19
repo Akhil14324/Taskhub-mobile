@@ -67,7 +67,7 @@ export default function GlobalHost() {
       <AttentionAlert />
       <AutomationHost />
       <PlaceWatcher />
-      <TimeboxMorning userId={user?.id} />
+      <TimeboxMorning userId={user?.voice_home ? null : user?.id} />
       <CatBuddy />
     </>
   );

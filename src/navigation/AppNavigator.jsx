@@ -585,6 +585,17 @@ export default function AppNavigator() {
     });
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // People flagged by the server (`voice_home`) open on the Voice assistant: on start and after signing in. A link or
+  // notification that opens another screen, and a reload of one, still land there.
+  const voiceOpenedFor = useRef(null);
+  useEffect(() => {
+    if (!user) { voiceOpenedFor.current = null; return; }
+    if (!user.voice_home || user.must_change_password || voiceOpenedFor.current === user.id) return;
+    voiceOpenedFor.current = user.id;
+    const path = typeof window !== 'undefined' ? window.location?.pathname : '/';
+    if (['/', '/login', '/change-password', '/boards-home'].includes(path)) whenReady(() => navigationRef.navigate('Voice'));
+  }, [user?.id, user?.voice_home, user?.must_change_password]); // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => {
     if (!user) return;
 

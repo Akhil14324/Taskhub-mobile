@@ -9,6 +9,8 @@ import AnimatedPressable from '../components/AnimatedPressable';
 import BackTitle from '../components/BackTitle';
 import api from '../api/client';
 import { useChat } from '../context/ChatContext';
+import { useAuth } from '../context/AuthContext';
+import { openTab } from '../navigation/navigationRef';
 import VoiceTaskCards from '../components/voice/VoiceTaskCards';
 import useTaskWalk from '../components/voice/useTaskWalk';
 import { useWorkEvidence, evidenceIds } from '../components/review/ReworkEvidence';
@@ -23,6 +25,9 @@ import {
 // The microphone is open only while the button is red, after a tap (or, with "Keep talking" on, right after the
 // assistant asks something); never in the background.
 
+// The way out of the voice page for people who open the app on it.
+const LEAVE = { en: ['My tasks', 'Chat'], te: ['నా పనులు', 'చాట్'], hi: ['मेरे काम', 'चैट'] };
+
 const uuid = () => (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID()
   : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => { const r = (Math.random() * 16) | 0; return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16); }));
 const store = {
@@ -32,6 +37,7 @@ const store = {
 
 export default function VoiceAssistantScreen() {
   const colors = useColors();
+  const voiceHome = !!useAuth().user?.voice_home;
   const styles = useMemo(() => createStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
 
@@ -401,6 +407,17 @@ export default function VoiceAssistantScreen() {
   const ring = phase === 'listening' ? 1 + level * 0.35 : 1;
   const noDeviceVoice = status && status.speak === 'browser' && !deviceCanSpeak(BCP[lang] || 'en-IN') && lang !== 'en';
 
+  const leaveRow = voiceHome && (
+    <View style={styles.leaveRow}>
+      {[['BoardsTab', 'checkbox-outline'], ['ChatList', 'chatbubbles-outline']].map(([tab, icon], i) => (
+        <AnimatedPressable key={tab} onPress={() => openTab(tab)} style={[styles.leave, glass('button')]} accessibilityRole="button" accessibilityLabel={(LEAVE[lang] || LEAVE.en)[i]}>
+          <Ionicons name={icon} size={22} color={colors.gray[800]} />
+          <Text style={styles.controlText}>{(LEAVE[lang] || LEAVE.en)[i]}</Text>
+        </AnimatedPressable>
+      ))}
+    </View>
+  );
+
   if (phase === 'unsupported' || phase === 'off') {
     return (
       <View style={[styles.page, { paddingTop: insets.top + spacing.md }]}>
@@ -413,6 +430,7 @@ export default function VoiceAssistantScreen() {
               : 'This browser cannot record your voice. Open TaskHub in Chrome, Edge or Safari.'}
           </Text>
         </View>
+        {leaveRow}
       </View>
     );
   }
@@ -548,6 +566,7 @@ export default function VoiceAssistantScreen() {
         </View>
       )}
 
+      {leaveRow}
     </View>
   );
 }
@@ -591,6 +610,8 @@ const createStyles = (colors) => StyleSheet.create({
   reply: { fontSize: fontSize.lg, lineHeight: 28, color: colors.gray[800], textAlign: 'center', maxWidth: 560 },
   problem: { fontSize: fontSize.md, color: colors.red[600], textAlign: 'center', maxWidth: 520 },
   hint: { fontSize: fontSize.sm, color: colors.gray[500], textAlign: 'center', maxWidth: 480 },
+  leaveRow: { flexDirection: 'row', justifyContent: 'center', gap: spacing.md },
+  leave: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm, flex: 1, maxWidth: 200, minHeight: 52, borderRadius: radius.full },
   controls: { flexDirection: 'row', justifyContent: 'center', gap: spacing.md, paddingVertical: spacing.md },
   typeRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingTop: spacing.sm },
   typeInput: { flex: 1, minHeight: 52, borderRadius: radius.full, borderWidth: 1.5, borderColor: colors.gray[300], backgroundColor: colors.page, paddingHorizontal: spacing.lg, fontSize: fontSize.lg, color: colors.gray[900] },
