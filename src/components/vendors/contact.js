@@ -36,7 +36,7 @@ export const CHANNELS = [
 export const CHANNEL_LABEL = Object.fromEntries(CHANNELS.map(([k, l]) => [k, l]));
 export const CHANNEL_ICON = Object.fromEntries(CHANNELS.map(([k, , i]) => [k, i]));
 export const VENDOR_KINDS = [['vendor', 'Vendor'], ['contractor', 'Contractor'], ['consultant', 'Consultant']];
-export const PENDING_KINDS = [['drawing', 'Drawing'], ['quotation', 'Quotation'], ['document', 'Document'], ['other', 'Other']];
+export const PENDING_KINDS = [['drawing', 'Drawing'], ['quotation', 'Quotation'], ['document', 'Document'], ['decision', 'Decision'], ['other', 'Other']];
 
 // One shared, briefly cached list of vendor profiles (GET /vendors); `refresh()` after a change.
 let cache = { at: 0, list: null, businesses: [], waiting: null };

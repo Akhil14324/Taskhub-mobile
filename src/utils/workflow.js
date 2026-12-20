@@ -79,7 +79,44 @@ export function stoppedToday(t, today) {
   return (Array.isArray(t.carry) ? t.carry : [t.carry]).find((r) => r && r.day === today && r.reason === 'stopped') || null;
 }
 
-export function flagsOf(t, today) {
+const PENDING_OPEN = (t) => (t?.workflow?.pending || []).filter((p) => p && !p.done);
+
+/**
+ * "No next step": an open task that nobody has said what happens next on. Open, not in review, not blocked, no open
+ * steps under it, no workflow.next_action, and no workflow.follow_up on or after today. `hasOpenSteps` is whether any
+ * step under it is still open (the caller knows the tree). One rule for the header chip, the Manager view tile and the
+ * red row chip (flagsOf), so the count and the list it opens always agree.
+ */
+export function noNextStep(t, today, hasOpenSteps = false) {
+  if (!t || t.is_done || t.status === 'done') return false;
+  if (t.status === 'in_review' || t.in_review) return false;
+  if (readiness(t) === 'blocked') return false;
+  if (hasOpenSteps) return false;
+  const w = t.workflow || {};
+  if (typeof w.next_action === 'string' && w.next_action.trim()) return false;
+  if (w.follow_up && w.follow_up >= today) return false;
+  return true;
+}
+
+/** Open, with something still unticked in "Waiting on" (a decision, document, drawing or quotation). */
+export function waitingOnDecisionOrDocument(t) {
+  if (!t || t.is_done || t.status === 'done') return false;
+  return PENDING_OPEN(t).length > 0;
+}
+
+/** The open "Waiting on" entries of a task: [{ kind, text }]. */
+export const pendingOf = (t) => PENDING_OPEN(t);
+
+/** Waiting for a vendor's answer: open, a vendor named, and the last contact is still unanswered. */
+export function waitingOnVendor(t) {
+  if (!t || t.is_done || t.status === 'done') return false;
+  const w = t.workflow || {};
+  if (!w.vendor && !w.vendor_id) return false;
+  return ['contacted', 'awaiting_response', 'follow_up_required'].includes(w.contact_status);
+}
+
+/** Flags of a task. Pass `{ hasOpenSteps }` (a boolean) to get the red "No next step" chip too. */
+export function flagsOf(t, today, opts = {}) {
   if (!t || t.is_done) return [];
   const out = [];
   const carry = carriedIn(t, today);
@@ -97,6 +134,7 @@ export function flagsOf(t, today) {
   if (readiness(t) === 'ready') out.push({ key: 'ready', label: 'Ready to start', tone: 'green' });
   if (followUpDue(t.workflow, today)) out.push({ key: 'follow', label: 'Follow-up due', tone: 'amber' });
   if (t.status === 'in_review' || t.in_review) out.push({ key: 'review', label: 'Awaiting approval', tone: 'blue' });
+  if (typeof opts.hasOpenSteps === 'boolean' && noNextStep(t, today, opts.hasOpenSteps)) out.push({ key: 'nonext', label: 'No next step', tone: 'red' });
   return out;
 }
 

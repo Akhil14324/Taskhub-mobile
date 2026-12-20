@@ -17,7 +17,7 @@ import { Field, DateButton, FollowUpPicker, StatusChips } from './fields';
  * a meeting, pending drawings / quotations, and photos or PDFs. The task's own status does not change: a vendor's
  * "yes" never finishes or unlocks a task. `task`: { id, title, workflow }.
  */
-export default function LogContactSheet({ task, channel: initialChannel, onClose, onSaved }) {
+export default function LogContactSheet({ task, channel: initialChannel, vendorId, onClose, onSaved }) {
   const colors = useColors();
   const open = !!task;
   const w = task?.workflow || {};
@@ -74,6 +74,7 @@ export default function LogContactSheet({ task, channel: initialChannel, onClose
       const body = {
         channel, notes: notes.trim(), response: response.trim(), status_after: status || undefined,
         committed_date: committed || '', pending, attachment_ids: files.ids,
+        ...(vendorId ? { vendor_id: vendorId } : {}),
         ...(followUp ? { follow_up: followUp } : {}),
         ...(status === 'meeting_scheduled' || meetingDate ? { meeting_date: meetingDate || '', meeting_time: meetingTime || '' } : {}),
       };

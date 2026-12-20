@@ -77,3 +77,11 @@ export function datesText(item, format) {
   if (item.start_date) return `From ${format(item.start_date)}`;
   return 'No dates';
 }
+
+/** Whether any step under a task (any depth) is still open. Without the steps loaded, the server's counts decide. */
+export function hasOpenSteps(task, kids) {
+  const own = kids?.get(task.id);
+  if (!own) return (task.subtask_count || 0) - (task.subtask_done_count || 0) > 0;
+  const walk = (list, depth) => list.some((s) => !s.is_done || (depth < 10 && walk(kids.get(s.id) || [], depth + 1)));
+  return walk(own, 0);
+}

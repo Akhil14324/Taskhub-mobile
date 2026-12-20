@@ -12,7 +12,7 @@ import DepartmentLabel from './DepartmentLabel';
 import DepartmentList from './DepartmentList';
 import { choicesFor, mayMoveDepartment, setDepartment } from './assign';
 import { isOverdue, ownersOfTask } from './model';
-import { flattenTree, datesText } from './steps';
+import { flattenTree, datesText, hasOpenSteps } from './steps';
 import { readiness, blockedWhy, flagsOf, CONTACT_LABEL, CONTACT_COLOR } from '../../utils/workflow';
 import useTaskControls from './TaskControls';
 
@@ -40,9 +40,9 @@ function Owners({ task }) {
 }
 
 /** Small chips under a title: late, due today, how many wait for it, ready, follow-up, approval. */
-export function Flags({ task, today, style }) {
+export function Flags({ task, today, style, hasOpenSteps }) {
   const colors = useColors();
-  const flags = flagsOf(task, today).filter((f) => f.key !== 'ready');
+  const flags = flagsOf(task, today, typeof hasOpenSteps === 'boolean' ? { hasOpenSteps } : {}).filter((f) => f.key !== 'ready');
   if (!flags.length) return null;
   // A carried task says where it stopped and what is next (from "Stop for today").
   const hint = flags.find((f) => f.hint)?.hint;
@@ -210,7 +210,7 @@ export default function DepartmentTasks({
         <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
           <Text numberOfLines={wide ? 2 : 3} style={{ fontSize: depth ? 13 : 14, fontWeight: depth ? '400' : '500', color: task.is_done ? colors.gray[500] : colors.gray[900], textDecorationLine: task.is_done ? 'line-through' : 'none' }}>{task.title}</Text>
           {progress(task)}
-          <Flags task={task} today={today} />
+          <Flags task={task} today={today} hasOpenSteps={hasOpenSteps(task, kids)} />
         </View>
       </View>
     );

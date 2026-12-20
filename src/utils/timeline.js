@@ -206,6 +206,14 @@ export function describeEntry(entry, who = 'Someone') {
       : { icon: 'flag-outline', title: `${who} took it out of its goal`, detail: `${e.from_value || ''}${e.note ? ` · ${e.note}` : ''}`, tone: 'neutral' };
     case 'classified': return { icon: 'git-network', title: `${who} moved it to a department`, detail: `${e.from_value} → ${e.to_value}${e.note ? ` · ${e.note}` : ''}`, tone: 'neutral' };
     case 'priority_changed': return { icon: 'flag', title: `${who} changed priority`, detail: `${PRIO_NAME(e.from_value)} → ${PRIO_NAME(e.to_value)}${e.note ? ` · ${e.note}` : ''}`, tone: 'neutral' };
+    case 'quote_added': return { icon: 'pricetag-outline', title: `${who} added a quote`, detail: e.note, tone: 'neutral' };
+    case 'quote_changed': return { icon: 'pricetag-outline', title: `${who} changed a quote${e.to_value ? `: ${e.to_value}` : ''}`, detail: e.note, tone: 'neutral' };
+    case 'quote_selected': return e.to_value
+      ? { icon: 'ribbon-outline', title: `${who} selected a vendor: ${e.to_value}`, detail: e.note, tone: 'good' }
+      : { icon: 'ribbon-outline', title: `${who} unselected a vendor`, detail: e.note, tone: 'warn' };
+    case 'decision_added': return { icon: 'help-circle-outline', title: `${who} asked for a decision`, detail: e.note, tone: 'warn' };
+    case 'decision_decided': return { icon: 'checkmark-circle-outline', title: `${who} decided: ${e.to_value || ''}`.trim(), detail: e.note, tone: 'good' };
+    case 'decision_reopened': return { icon: 'refresh-circle-outline', title: `${who} reopened a decision`, detail: e.note, tone: 'warn' };
     case 'ready': return { icon: 'play-circle', title: 'Ready to start', detail: e.note, tone: 'good' };
     case 'carried': return { icon: 'arrow-redo-outline', title: e.to_value ? `${who} stopped for the day; it goes on ${WHEN(e.to_value)}` : `${who} took back the stop: it goes on today`, detail: e.note, tone: 'neutral' };
     case 'order_changed': return { icon: 'swap-vertical', title: e.to_value === 'auto' ? `${who} gave it back its worked-out place in the order` : `${who} ${({ first: 'put it first', up: 'moved it up', down: 'moved it down', last: 'put it last' })[e.to_value] || 'changed its place'} in the order of work`, detail: e.note, tone: 'neutral' };
