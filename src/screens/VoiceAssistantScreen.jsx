@@ -12,6 +12,7 @@ import { useChat } from '../context/ChatContext';
 import { useAuth } from '../context/AuthContext';
 import { openTab } from '../navigation/navigationRef';
 import VoiceTaskCards from '../components/voice/VoiceTaskCards';
+import Sources from '../components/documents/Sources';
 import useTaskWalk from '../components/voice/useTaskWalk';
 import { useWorkEvidence, evidenceIds } from '../components/review/ReworkEvidence';
 import { QuickAttachmentStrip } from '../components/todos/QuickAttachments';
@@ -50,6 +51,7 @@ export default function VoiceAssistantScreen() {
   const [level, setLevel] = useState(0);
   const [pending, setPending] = useState(null);
   const [reply, setReply] = useState(null); // { text, lang, audio }
+  const [sources, setSources] = useState([]); // the Drive files the last answer used
   const [log, setLog] = useState([]); // { who: 'you' | 'assistant', text }
   const [showWords, setShowWords] = useState(() => store.get('voice.words', true));
   const [keepTalking, setKeepTalking] = useState(() => store.get('voice.keep_on', false)); // off: after each answer, wait for the next tap
@@ -213,6 +215,7 @@ export default function VoiceAssistantScreen() {
     setPending(data.pending || null);
     if (data.show) setShow(data.show);
     setReply({ ...data.reply, audio: data.audio || null });
+    setSources(data.sources || []);
     setLog((l) => [
       ...l,
       ...(data.heard ? [{ who: 'you', text: data.heard }] : []),
@@ -522,6 +525,7 @@ export default function VoiceAssistantScreen() {
             {problem ? <Text style={styles.problem}>{problem}</Text> : null}
             {noDeviceVoice ? <Text style={styles.hint}>This device has no voice for this language, so answers are shown as words. Ask the owner to turn on server voice.</Text> : null}
 
+            <Sources sources={sources} style={{ alignSelf: 'center', marginTop: spacing.sm }} />
             <VoiceTaskCards show={show} lang={lang} walk={walk} />
 
             {/* The conversation so far scrolls with the cards, so the cards always get the room. */}
