@@ -64,7 +64,7 @@ function StepRow({ a, onOpen, extra }) {
  * the task behind it, and Start / Done / Reopen with the warn gate (what is still open, then "Go ahead anyway" with a reason).
  * People who lead the work can change its length and links, and see what a slip costs (an estimate).
  */
-export default function ActivitySheet({ programmeId, activityId, byId, road, onAddAfter, onClose, onOpen, onOpenTask, onChanged, mayEdit }) {
+export default function ActivitySheet({ programmeId, activityId, byId, road, onAddAfter, onEditStep, onClose, onOpen, onOpenTask, onChanged, mayEdit }) {
   const colors = useColors();
   const [d, setD] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -115,6 +115,11 @@ export default function ActivitySheet({ programmeId, activityId, byId, road, onA
     if (!(await confirmDialog({ title: 'Remove this link?', message: `${other.code || ''} ${other.name} will no longer have to finish first.`, confirmLabel: 'Remove', destructive: true }))) return;
     try { await api.delete(`/programmes/${programmeId}/links`, { data: { pred_id: other.id, succ_id: activityId, type: other.link?.type || 'FS' }, __skipOops: true }); await load(); onChanged?.(); }
     catch (e) { showToast({ message: e?.response?.data?.error || 'Could not remove the link', tone: 'error' }); }
+  };
+  const removeStep = async () => {
+    if (!(await confirmDialog({ title: `Remove "${a.name}" from the plan?`, message: 'Its task goes to the recycle bin, where you can bring it back. The steps before it are linked to the steps after it, so the chain stays whole, and the dates are worked out again.', confirmLabel: 'Remove', destructive: true }))) return;
+    try { const r = await api.delete(`/programmes/${programmeId}/activities/${activityId}`, { __skipOops: true }); showToast({ message: `Removed. ${r.data.reconnected ? `${r.data.reconnected} link${r.data.reconnected === 1 ? '' : 's'} joined the chain back up.` : ''}` }); onClose(); onChanged?.(); }
+    catch (e) { showToast({ message: e?.response?.data?.error || 'Could not remove it', tone: 'error' }); }
   };
   const saveLicence = async () => {
     try {
@@ -189,6 +194,8 @@ export default function ActivitySheet({ programmeId, activityId, byId, road, onA
               {a.status !== 'done' && a.kind !== 'milestone' && <Button tone="solid" icon="checkmark" label="Done" disabled={busy} onPress={() => act('done')} />}
               {a.status === 'done' && <Button icon="refresh" label="Reopen" disabled={busy} onPress={() => act('reopen')} />}
               {!!d.todo_id && <Button icon="open-outline" label="Open task" onPress={() => onOpenTask?.(d.todo_id)} />}
+              {mayEdit && !!onEditStep && a.kind !== 'milestone' && <Button icon="create-outline" label="Fix this step" onPress={() => onEditStep({ id: a.id, name: a.name, kind: a.kind, floor: a.floor, department_id: a.department_id, todo_id: d.todo_id, note: d.note })} />}
+              {mayEdit && a.kind !== 'milestone' && a.status !== 'done' && <Button icon="trash-outline" tone="danger" label="Remove from the plan" onPress={removeStep} />}
               {mayEdit && !!onAddAfter && <Button icon="git-branch-outline" label="Add a step after this" onPress={() => onAddAfter({ id: a.id, code: a.code, name: a.name, department_id: a.department_id })} />}
             </View>
 

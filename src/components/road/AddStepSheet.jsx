@@ -45,19 +45,31 @@ function StepPicker({ programmeId, label, hint, picked, onChange }) {
  * and a task in its work category, with a code. A step needs something that waits for it to be able to move the opening, so
  * the form asks for both what it waits for and what it holds up.
  */
-export default function AddStepSheet({ visible, programmeId, road, departments, floors, onClose, onAdded, start }) {
+export default function AddStepSheet({ visible, programmeId, road, departments, floors, onClose, onAdded, start, edit }) {
   const colors = useColors();
   const [name, setName] = useState(''); const [dept, setDept] = useState(''); const [cat, setCat] = useState('');
   const [kind, setKind] = useState('work'); const [days, setDays] = useState('1'); const [floor, setFloor] = useState(''); const [note, setNote] = useState('');
   const [waits, setWaits] = useState([]); const [unblocks, setUnblocks] = useState([]);
   const [cats, setCats] = useState([]); const [busy, setBusy] = useState(false);
 
+  useEffect(() => { // fixing a step: start from what it is now
+    if (!visible || !edit) return undefined;
+    const fl = floors.find((f) => f.code === edit.floor || f.name === edit.floor);
+    setName(edit.name || ''); setKind(edit.kind && edit.kind !== 'milestone' ? edit.kind : 'work'); setFloor(fl ? fl.code : ''); setNote(edit.note || '');
+    setDept(edit.department_id ? String(edit.department_id) : ''); setWaits([]); setUnblocks([]);
+    let live = true; setCat('');
+    if (edit.todo_id) api.get(`/todos/${edit.todo_id}`, { __skipOops: true }).then((r) => { const t = r.data?.todo || r.data; if (live && t?.parent_id) setWantCat(String(t.parent_id)); }).catch(() => {});
+    return () => { live = false; };
+  }, [visible, edit, floors]);
+  const [wantCat, setWantCat] = useState('');
+  useEffect(() => { if (wantCat && cats.some((c) => String(c.id) === wantCat)) { setCat(wantCat); setWantCat(''); } }, [cats, wantCat]);
+
   useEffect(() => { // start from a step: the new one follows it
-    if (!visible) return;
+    if (!visible || edit) return;
     setName(''); setKind('work'); setDays('1'); setFloor(''); setNote(''); setCat(''); setUnblocks([]);
     setWaits(start ? [{ id: start.id, label: `${start.code ? `${start.code}  ` : ''}${start.name}` }] : []);
     setDept(start?.department_id ? String(start.department_id) : '');
-  }, [visible, start]);
+  }, [visible, start, edit]);
 
   const department = useMemo(() => departments.find((d) => String(d.id) === dept), [departments, dept]);
   useEffect(() => { // the department's work categories: the top-level codes (C12) of its letter
@@ -72,7 +84,16 @@ export default function AddStepSheet({ visible, programmeId, road, departments, 
   }, [department, road.programme.business_id]);
 
   const ok = name.trim() && dept && cat && !busy;
+  const saveEdit = async () => {
+    setBusy(true);
+    try {
+      await api.patch(`/programmes/${programmeId}/activities/${edit.id}`, { name: name.trim(), kind, floor_code: floor || null, department_id: Number(dept), ...(edit.todo_id ? { category_todo_id: Number(cat) } : {}) }, { __skipOops: true });
+      showToast({ message: 'Saved. The plan is worked out again.' }); onAdded?.({ id: edit.id }); onClose();
+    } catch (e) { showToast({ message: e?.response?.data?.error || 'Could not save', tone: 'error' }); }
+    finally { setBusy(false); }
+  };
   const save = async () => {
+    if (edit) return saveEdit();
     setBusy(true);
     try {
       const r = await api.post(`/programmes/${programmeId}/activities`, {
@@ -88,8 +109,8 @@ export default function AddStepSheet({ visible, programmeId, road, departments, 
   return (
     <BottomSheet visible={visible} onClose={onClose} avoidKeyboard>
       <ScrollView style={{ maxHeight: 680 }} contentContainerStyle={{ padding: spacing.md, gap: spacing.md }}>
-        <Text style={{ fontSize: 18, fontWeight: '800', color: colors.gray[900] }}>Add a step to the plan</Text>
-        <Text style={{ fontSize: 13, color: colors.gray[600] }}>It joins the chain: the opening date, float and critical road count it, and it gets a task and a code. Lengths are estimates.</Text>
+        <Text style={{ fontSize: 18, fontWeight: '800', color: colors.gray[900] }}>{edit ? 'Fix this step' : 'Add a step to the plan'}</Text>
+        <Text style={{ fontSize: 13, color: colors.gray[600] }}>{edit ? 'Change the name, kind, floor, department or category. Its task follows, and its code can change when it moves. What it waits for stays as it is: change that in the step.' : 'It joins the chain: the opening date, float and critical road count it, and it gets a task and a code. Lengths are estimates.'}</Text>
         <Input value={name} onChangeText={setName} placeholder="What is the step? e.g. Extra shuttering inspection" accessibilityLabel="Name of the step" />
         <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
           <Select label="Department" value={dept} onChange={setDept} options={[['', 'Choose...'], ...departments.map((d) => [String(d.id), d.name])]} />
@@ -98,15 +119,15 @@ export default function AddStepSheet({ visible, programmeId, road, departments, 
         <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
           <Select label="Kind" value={kind} onChange={setKind} options={KINDS} />
           <Select label="Floor" value={floor} onChange={setFloor} options={[['', 'No floor'], ...floors.map((f) => [f.code, f.name])]} />
-          <Text style={{ fontSize: 13, color: colors.gray[700] }}>Working days</Text>
-          <Input value={days} onChangeText={setDays} keyboardType="number-pad" style={{ width: 70 }} accessibilityLabel="Working days" />
+          {!edit && <Text style={{ fontSize: 13, color: colors.gray[700] }}>Working days</Text>}
+          {!edit && <Input value={days} onChangeText={setDays} keyboardType="number-pad" style={{ width: 70 }} accessibilityLabel="Working days" />}
         </View>
-        <StepPicker programmeId={programmeId} label="It waits for" hint="Steps that must finish before this one can start." picked={waits} onChange={setWaits} />
-        <StepPicker programmeId={programmeId} label="It holds up" hint="Steps that cannot start until this one is done. Without any, it cannot move the opening date." picked={unblocks} onChange={setUnblocks} />
-        <Input value={note} onChangeText={setNote} placeholder="A note (optional)" multiline accessibilityLabel="Note" />
+        {!edit && <StepPicker programmeId={programmeId} label="It waits for" hint="Steps that must finish before this one can start." picked={waits} onChange={setWaits} />}
+        {!edit && <StepPicker programmeId={programmeId} label="It holds up" hint="Steps that cannot start until this one is done. Without any, it cannot move the opening date." picked={unblocks} onChange={setUnblocks} />}
+        {!edit && <Input value={note} onChangeText={setNote} placeholder="A note (optional)" multiline accessibilityLabel="Note" />}
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <Button label="Cancel" onPress={onClose} />
-          <Button tone="solid" icon="add" label="Add to the plan" disabled={!ok} onPress={save} />
+          <Button tone="solid" icon={edit ? 'checkmark' : 'add'} label={edit ? 'Save changes' : 'Add to the plan'} disabled={!ok} onPress={save} />
         </View>
       </ScrollView>
     </BottomSheet>
