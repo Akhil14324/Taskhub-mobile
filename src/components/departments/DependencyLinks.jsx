@@ -7,7 +7,8 @@ import { spacing, radius, BRAND } from '../../theme/theme';
 import { showToast, confirmDialog } from '../../utils/events';
 import { Button, Card, Input, Pill } from './parts';
 import BottomSheet from '../BottomSheet';
-import { codeOf } from './codes';
+import { codeOf, placeOf } from './codes';
+import AbbrText from '../glossary/AbbrText';
 
 /** "Waits for" and "Unblocks" for a department task: code, name, department, status, dates; tap to open; add or remove with a search that takes codes. */
 export default function DependencyLinks({ todo, onOpen, mayEdit }) {
@@ -33,7 +34,7 @@ export default function DependencyLinks({ todo, onOpen, mayEdit }) {
       {rows.map((r) => (
         <View key={r.id + r.source} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <Pressable onPress={() => onOpen?.(r.id)} accessibilityRole="button" accessibilityLabel={`${r.code || ''} ${r.title}`} style={{ flex: 1, paddingVertical: 6 }}>
-            <Text style={{ fontSize: 13, color: colors.gray[900], fontWeight: '600' }}>{r.code ? `${r.code}  ` : ''}{r.title}</Text>
+            <AbbrText style={{ fontSize: 13, color: colors.gray[900], fontWeight: '600' }}>{r.code ? `${r.code}  ` : ''}{r.title}</AbbrText>
             <Text style={{ fontSize: 12, color: colors.gray[500] }}>{r.department || ''} · {r.status}{r.due_date ? ` · due ${String(r.due_date).slice(0, 10)}` : ''}</Text>
           </Pressable>
           {mayEdit && <Pressable onPress={async () => { if (await confirmDialog({ title: 'Remove this link?', message: `${r.code || ''} ${r.title}`, confirmLabel: 'Remove', destructive: true })) change('delete', r.id, dir); }} accessibilityRole="button" accessibilityLabel="Remove link"><Ionicons name="close-circle-outline" size={18} color={colors.gray[400]} /></Pressable>}
@@ -78,14 +79,15 @@ export function OrderControls({ todo, onMoved, mayEdit }) {
   const [cats, setCats] = useState([]); const [cat, setCat] = useState(''); const [pos, setPos] = useState('');
   if (!mayEdit || !todo.business_id) return null;
   const run = (body) => moveTask(todo.id, body, onMoved);
+  const place = placeOf(todo.id); // from the sibling codes, so a category (C12) moves one place, not to the top
   const openSheet = async () => {
     setSheet(true);
     try { const r = await api.get('/department-tools/search', { params: { business_id: todo.business_id, q: (codeOf(todo.id) || 'C').split('.')[0].replace(/\d+$/, '') + '' }, __skipOops: true }); setCats(r.data.filter((x) => /^[A-Za-z]+\d+$/.test(x.code))); } catch { setCats([]); }
   };
   return (
     <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-      <Button small icon="arrow-up" accessibilityLabel="Move up one place" onPress={() => run({ index: Math.max(0, (parseInt((codeOf(todo.id) || '').split('.').pop(), 10) || 1) - 2) })} />
-      <Button small icon="arrow-down" accessibilityLabel="Move down one place" onPress={() => run({ index: parseInt((codeOf(todo.id) || '').split('.').pop(), 10) || 1 })} />
+      <Button small icon="arrow-up" accessibilityLabel="Move up one place" disabled={!place || place.index <= 0} onPress={() => place && run({ index: place.index - 1 })} />
+      <Button small icon="arrow-down" accessibilityLabel="Move down one place" disabled={!place || place.index >= place.count - 1} onPress={() => place && run({ index: place.index + 1 })} />
       <Button small icon="swap-vertical" label="Move to..." onPress={openSheet} />
       <BottomSheet visible={sheet} onClose={() => setSheet(false)} avoidKeyboard>
         <View style={{ padding: spacing.md, gap: spacing.sm }}>

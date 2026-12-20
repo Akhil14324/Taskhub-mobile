@@ -41,6 +41,8 @@ import RoadToOpening from '../components/road/RoadToOpening';
 import { useTaskCodes } from '../components/departments/codes';
 import DepartmentKanban from '../components/departments/DepartmentKanban';
 import DependencyTimeline from '../components/departments/DependencyTimeline';
+import TaskDependencyTimeline from '../components/departments/TaskDependencyTimeline';
+import { moveTask } from '../components/departments/DependencyLinks';
 import { useProgrammeId } from '../components/road/useRoad';
 import WorkView, { WorkHeader } from '../components/departments/work/WorkView';
 import CategoryPanel from '../components/departments/work/CategoryPanel';
@@ -231,7 +233,15 @@ export default function DepartmentsScreen() {
   };
   // Every task and step of the department: what a task may be set to wait for.
   const everything = allItems(shownTasks, steps.kids);
-  const treeProps = { kids: steps.kids, open: openIds, onToggle: toggle, onAddStep: addStep, onDates: stepDates.edit, columns, onChanged: reloadAll, candidates: everything };
+  // Editors can also drag a work category (computer: handle; phone: press and hold) to a new place among the categories.
+  const treeProps = { reorder: isEditor ? {
+    categories: true,
+    onMove: (item, index) => moveTask(item.id, { index }, reloadAll),
+    onInsert: async (parentId, index, title) => {
+      try { const r = await api.post('/todos', { title, parent_id: parentId }, { __skipOops: true }); await moveTask(r.data.id || r.data.todo?.id, { index }, reloadAll); }
+      catch (e) { showToast({ message: e?.response?.data?.error || 'Could not add the step', tone: 'error' }); }
+    },
+  } : undefined, kids: steps.kids, open: openIds, onToggle: toggle, onAddStep: addStep, onDates: stepDates.edit, columns, onChanged: reloadAll, candidates: everything };
   // A clicked count: every task and step of the department that it counted, most urgent first.
   const quickItems = quick ? workOrder(everything.filter((t) => quickMatch(quick, t, today, steps.kids)), today) : [];
   const pickQuick = (key) => { setQuick(key); setLayout('list'); };
@@ -283,7 +293,7 @@ export default function DepartmentsScreen() {
       )}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm }}>
         <SlideGroup style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }} pillStyle={{ borderRadius: radius.full }}>
-          {[['work', 'Work', 'albums-outline'], ['list', 'List', 'list-outline'], ['flow', 'Workflow', 'git-network-outline'], ['timeline', 'Timeline', 'analytics-outline'], ...(progId ? [['deps', 'Dependency timeline', 'git-compare-outline']] : []), ['board', 'Board', 'grid-outline'], ['overview', 'Manager view', 'speedometer-outline'], ['vendors', 'Vendors', 'call-outline']].map(([key, label, icon]) => (
+          {[['work', 'Work', 'albums-outline'], ['list', 'List', 'list-outline'], ['flow', 'Workflow', 'git-network-outline'], ['timeline', 'Timeline', 'analytics-outline'], ['deps', 'Dependency timeline', 'git-compare-outline'], ['board', 'Board', 'grid-outline'], ['overview', 'Manager view', 'speedometer-outline'], ['vendors', 'Vendors', 'call-outline']].map(([key, label, icon]) => (
             <SlideItem key={key} active={layout === key}>
               <AnimatedPressable
                 onPress={() => { setLayout(key); setQuick(null); if (key !== 'work') setChip(null); }} accessibilityRole="tab" accessibilityState={{ selected: layout === key }} accessibilityLabel={label}
@@ -342,6 +352,10 @@ export default function DepartmentsScreen() {
       )}
       {layout === 'deps' && !!progId && (
         <DependencyTimeline programmeId={progId} departmentId={current?.row.id} onOpenTask={(id) => setOpenId(id)} />
+      )}
+      {layout === 'deps' && !progId && (
+        // A business without a programme: the same chart from the ordinary "Dependent on" links; editors change the work from a bar.
+        <TaskDependencyTimeline tasks={everything} mayEdit={isEditor || !!current?.business?.can_label} onChanged={reloadAll} onOpen={(id) => setOpenId(id)} />
       )}
       {layout === 'timeline' && (
         <DepartmentTimeline

@@ -430,6 +430,8 @@ export function TodoDetailBody({ todoId, onClose, wide = true }) {
             {todo.due_date
               ? <DueChip date={todo.due_date} time={todo.due_time} recurrence={todo.recurrence} done={todo.is_done} />
               : <Text style={styles.placeholder}>No date</Text>}
+            {/* A step of the road to opening: the work date is the due date; the latest allowed date is a separate line. */}
+            {!!(todo.can_slip_to || todo.late_finish) && !todo.is_done && <Text style={styles.metaSmall}>Can slip to {formatDue(todo.can_slip_to || todo.late_finish)}</Text>}
           </View>
           {editable && !!todo.due_date && (
             <AnimatedPressable onPress={() => save({ due_date: null, due_time: null, recurrence: null, reminder_offsets: [] })} hitSlop={8}>
@@ -555,13 +557,13 @@ export function TodoDetailBody({ todoId, onClose, wide = true }) {
 
       {business ? (
         <>
-          <Prop icon="person-outline" label="Assigned to" onPress={perms.can_assign ? () => setAssignOpen(true) : undefined}>
+          <Prop icon="person-outline" label={todo.department_id ? 'Lead (optional)' : 'Assigned to'} onPress={perms.can_assign ? () => setAssignOpen(true) : undefined}>
             <View style={styles.valueRow}>
               <Avatar name={todo.assignee_name || todo.business_name || '?'} uri={todo.assignee_picture} size={24} />
               <View style={{ flex: 1 }}>
                 <Text style={styles.propValue}>{(todo.owners || []).length > 1
                   ? todo.owners.map((o) => (o.id === user?.id ? 'You' : o.name)).join(', ')
-                  : todo.assignee_id === user?.id ? 'You' : todo.assignee_name || 'Open to everyone in the business'}</Text>
+                  : todo.assignee_id === user?.id ? 'You' : todo.assignee_name || (todo.department_id ? 'No lead. Not needed.' : 'Open to everyone in the business')}</Text>
                 <Text style={styles.metaSmall}>Set by {isCreator ? 'you' : todo.created_by_name}</Text>
               </View>
               {perms.can_assign && <Ionicons name="swap-horizontal" size={17} color={colors.gray[400]} />}

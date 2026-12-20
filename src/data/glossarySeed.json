@@ -1,0 +1,857 @@
+[
+{
+"id": -1,
+"abbr": "OT",
+"full_form": "Operation theatre",
+"meaning": "The room where surgeries are done.",
+"aliases": [
+"OTs"
+]
+},
+{
+"id": -2,
+"abbr": "ICU",
+"full_form": "Intensive care unit",
+"meaning": "Ward for the sickest patients with ventilators and monitors at every bed.",
+"aliases": []
+},
+{
+"id": -3,
+"abbr": "NICU",
+"full_form": "Neonatal intensive care unit",
+"meaning": "ICU for newborn babies.",
+"aliases": []
+},
+{
+"id": -4,
+"abbr": "OPD",
+"full_form": "Outpatient department",
+"meaning": "Where patients see doctors without being admitted.",
+"aliases": []
+},
+{
+"id": -5,
+"abbr": "ER",
+"full_form": "Emergency room",
+"meaning": "The casualty department that takes accident and emergency cases 24 hours.",
+"aliases": [
+"Casualty"
+]
+},
+{
+"id": -6,
+"abbr": "MLC",
+"full_form": "Medico-legal case",
+"meaning": "An accident or assault or poisoning case that must be written in the MLC register and reported to the police.",
+"aliases": []
+},
+{
+"id": -7,
+"abbr": "CSSD",
+"full_form": "Central sterile services department",
+"meaning": "Where surgical instruments are cleaned and sterilised.",
+"aliases": []
+},
+{
+"id": -8,
+"abbr": "MRI",
+"full_form": "Magnetic resonance imaging",
+"meaning": "Scanner that uses a strong magnet. Its room needs a copper RF cage.",
+"aliases": []
+},
+{
+"id": -9,
+"abbr": "CT",
+"full_form": "Computed tomography",
+"meaning": "X-ray scanner that makes cross-section images. Its room needs lead lining and an AERB licence.",
+"aliases": []
+},
+{
+"id": -10,
+"abbr": "DR",
+"full_form": "Digital radiography",
+"meaning": "Digital X-ray machine.",
+"aliases": []
+},
+{
+"id": -11,
+"abbr": "PACS",
+"full_form": "Picture archiving and communication system",
+"meaning": "Software that stores and shows X-ray CT and MRI images on any screen.",
+"aliases": []
+},
+{
+"id": -12,
+"abbr": "DICOM",
+"full_form": "Digital Imaging and Communications in Medicine",
+"meaning": "The standard file format for scan images.",
+"aliases": []
+},
+{
+"id": -13,
+"abbr": "ECG",
+"full_form": "Electrocardiogram",
+"meaning": "Heart rhythm test.",
+"aliases": []
+},
+{
+"id": -14,
+"abbr": "TMT",
+"full_form": "Treadmill test",
+"meaning": "Heart test done while walking on a treadmill.",
+"aliases": []
+},
+{
+"id": -15,
+"abbr": "EEG",
+"full_form": "Electroencephalogram",
+"meaning": "Brain wave test.",
+"aliases": []
+},
+{
+"id": -16,
+"abbr": "ENMG",
+"full_form": "Electroneuromyography",
+"meaning": "Nerve and muscle test.",
+"aliases": []
+},
+{
+"id": -17,
+"abbr": "HD",
+"full_form": "Haemodialysis",
+"meaning": "The usual kidney dialysis.",
+"aliases": []
+},
+{
+"id": -18,
+"abbr": "HDF",
+"full_form": "Haemodiafiltration",
+"meaning": "An advanced type of dialysis.",
+"aliases": []
+},
+{
+"id": -19,
+"abbr": "MARS",
+"full_form": "Molecular adsorbent recirculating system",
+"meaning": "Liver support dialysis machine.",
+"aliases": []
+},
+{
+"id": -20,
+"abbr": "HFOV",
+"full_form": "High-frequency oscillatory ventilator",
+"meaning": "Special ventilator mostly used for newborns.",
+"aliases": []
+},
+{
+"id": -21,
+"abbr": "ALS",
+"full_form": "Advanced life support",
+"meaning": "Ambulance with a monitor defibrillator and ventilator.",
+"aliases": []
+},
+{
+"id": -22,
+"abbr": "BLS",
+"full_form": "Basic life support",
+"meaning": "Ambulance with basic equipment and oxygen.",
+"aliases": []
+},
+{
+"id": -23,
+"abbr": "PCR",
+"full_form": "Polymerase chain reaction",
+"meaning": "Lab machine for tests like RT-PCR.",
+"aliases": [
+"RT-PCR"
+]
+},
+{
+"id": -24,
+"abbr": "ETO",
+"full_form": "Ethylene oxide",
+"meaning": "Low-temperature steriliser for items that cannot be heated.",
+"aliases": []
+},
+{
+"id": -25,
+"abbr": "HIMS",
+"full_form": "Hospital information management system",
+"meaning": "Software for registration billing patient records pharmacy and lab.",
+"aliases": [
+"HMIS"
+]
+},
+{
+"id": -26,
+"abbr": "EMR",
+"full_form": "Electronic medical record",
+"meaning": "The patient's record kept in software.",
+"aliases": []
+},
+{
+"id": -27,
+"abbr": "NABH",
+"full_form": "National Accreditation Board for Hospitals & Healthcare Providers",
+"meaning": "India's hospital quality accreditation. V Grand plans the entry level first.",
+"aliases": []
+},
+{
+"id": -28,
+"abbr": "AERB",
+"full_form": "Atomic Energy Regulatory Board",
+"meaning": "Approves the room shielding layout and licenses X-ray CT cath lab and C-arm machines.",
+"aliases": []
+},
+{
+"id": -29,
+"abbr": "PESO",
+"full_form": "Petroleum and Explosives Safety Organisation",
+"meaning": "Licenses oxygen tanks and cylinder stores and diesel storage.",
+"aliases": []
+},
+{
+"id": -30,
+"abbr": "SMPV",
+"full_form": "Static and Mobile Pressure Vessels (Unfired) Rules",
+"meaning": "PESO rules that cover the liquid oxygen tank.",
+"aliases": []
+},
+{
+"id": -31,
+"abbr": "PCPNDT",
+"full_form": "Pre-Conception and Pre-Natal Diagnostic Techniques Act",
+"meaning": "Every ultrasound machine must be registered under it. It stops sex determination.",
+"aliases": [
+"PNDT"
+]
+},
+{
+"id": -32,
+"abbr": "NDPS",
+"full_form": "Narcotic Drugs and Psychotropic Substances Act",
+"meaning": "Licence needed to stock morphine fentanyl and similar drugs for OT and ICU.",
+"aliases": []
+},
+{
+"id": -33,
+"abbr": "FSSAI",
+"full_form": "Food Safety and Standards Authority of India",
+"meaning": "Registration needed for the hospital kitchen and canteen.",
+"aliases": []
+},
+{
+"id": -34,
+"abbr": "CPCB",
+"full_form": "Central Pollution Control Board",
+"meaning": "Sets the noise and smoke rules for diesel generators.",
+"aliases": []
+},
+{
+"id": -35,
+"abbr": "CFE",
+"full_form": "Consent for Establishment",
+"meaning": "AP Pollution Control Board approval needed before the hospital is built.",
+"aliases": [
+"Consent to establish"
+]
+},
+{
+"id": -36,
+"abbr": "CFO",
+"full_form": "Consent for Operation",
+"meaning": "AP Pollution Control Board approval needed before the hospital starts working.",
+"aliases": [
+"Consent to operate"
+]
+},
+{
+"id": -37,
+"abbr": "BMW",
+"full_form": "Bio-medical waste",
+"meaning": "Used needles dressings and body tissue. Handled under the BMW Rules 2016 with a common treatment facility and an authorisation.",
+"aliases": []
+},
+{
+"id": -38,
+"abbr": "NOC",
+"full_form": "No objection certificate",
+"meaning": "A department's written OK. Example: Fire NOC from the fire department.",
+"aliases": []
+},
+{
+"id": -39,
+"abbr": "OC",
+"full_form": "Occupancy certificate",
+"meaning": "The municipality's permission to start using the building.",
+"aliases": []
+},
+{
+"id": -40,
+"abbr": "ABDM",
+"full_form": "Ayushman Bharat Digital Mission",
+"meaning": "National digital health system. The hospital gets a facility ID in its registry.",
+"aliases": []
+},
+{
+"id": -41,
+"abbr": "PMJAY",
+"full_form": "Pradhan Mantri Jan Arogya Yojana",
+"meaning": "The central government health scheme (Ayushman Bharat) for cashless treatment.",
+"aliases": [
+"Ayushman Bharat"
+]
+},
+{
+"id": -42,
+"abbr": "NTR Vaidya Seva",
+"full_form": "Dr NTR Vaidya Seva",
+"meaning": "Andhra Pradesh's cashless health scheme (earlier called Aarogyasri). Hospitals must be empanelled by its trust.",
+"aliases": [
+"Aarogyasri"
+]
+},
+{
+"id": -43,
+"abbr": "TPA",
+"full_form": "Third-party administrator",
+"meaning": "The insurance company's agent that approves cashless claims.",
+"aliases": []
+},
+{
+"id": -44,
+"abbr": "DMHO",
+"full_form": "District Medical and Health Officer",
+"meaning": "District office that registers clinical establishments and ultrasound machines.",
+"aliases": []
+},
+{
+"id": -45,
+"abbr": "EPF",
+"full_form": "Employees' Provident Fund",
+"meaning": "Monthly retirement savings for staff. The employer must register.",
+"aliases": []
+},
+{
+"id": -46,
+"abbr": "ESI",
+"full_form": "Employees' State Insurance",
+"meaning": "Health insurance for lower-paid staff. The employer must register.",
+"aliases": []
+},
+{
+"id": -47,
+"abbr": "GST",
+"full_form": "Goods and services tax",
+"meaning": "The tax on bills and quotes.",
+"aliases": []
+},
+{
+"id": -48,
+"abbr": "DPR",
+"full_form": "Detailed project report",
+"meaning": "The document given to the bank for the loan.",
+"aliases": []
+},
+{
+"id": -49,
+"abbr": "BOQ",
+"full_form": "Bill of quantities",
+"meaning": "Item-by-item list of materials quantities and rates.",
+"aliases": []
+},
+{
+"id": -50,
+"abbr": "PO",
+"full_form": "Purchase order",
+"meaning": "The written order placed with a vendor.",
+"aliases": []
+},
+{
+"id": -51,
+"abbr": "AMC",
+"full_form": "Annual maintenance contract",
+"meaning": "Yearly service contract for a machine.",
+"aliases": []
+},
+{
+"id": -52,
+"abbr": "SOP",
+"full_form": "Standard operating procedure",
+"meaning": "Written step-by-step way of doing a job.",
+"aliases": []
+},
+{
+"id": -53,
+"abbr": "QA",
+"full_form": "Quality assurance",
+"meaning": "Checks that work meets the standard.",
+"aliases": []
+},
+{
+"id": -54,
+"abbr": "ISO",
+"full_form": "International Organization for Standardization",
+"meaning": "Standards body. In OTs the ISO class tells how clean the air is.",
+"aliases": []
+},
+{
+"id": -55,
+"abbr": "NBC",
+"full_form": "National Building Code of India",
+"meaning": "The national building rules.",
+"aliases": []
+},
+{
+"id": -56,
+"abbr": "HVAC",
+"full_form": "Heating ventilation and air conditioning",
+"meaning": "The AC and fresh-air system.",
+"aliases": []
+},
+{
+"id": -57,
+"abbr": "AC",
+"full_form": "Air conditioning",
+"meaning": "",
+"aliases": []
+},
+{
+"id": -58,
+"abbr": "AHU",
+"full_form": "Air handling unit",
+"meaning": "Big unit that filters and cools air and sends it through ducts. Used for OTs and ICU.",
+"aliases": []
+},
+{
+"id": -59,
+"abbr": "VRF",
+"full_form": "Variable refrigerant flow",
+"meaning": "AC system where one outdoor unit runs many indoor units.",
+"aliases": []
+},
+{
+"id": -60,
+"abbr": "VAV",
+"full_form": "Variable air volume",
+"meaning": "Box in the duct that adjusts the air sent to each room.",
+"aliases": []
+},
+{
+"id": -61,
+"abbr": "HEPA",
+"full_form": "High-efficiency particulate air filter",
+"meaning": "Filter that removes 99.97% of fine dust and germs. Used in OTs ICU and isolation rooms.",
+"aliases": []
+},
+{
+"id": -62,
+"abbr": "TR",
+"full_form": "Tonne of refrigeration",
+"meaning": "Unit of AC capacity. 1 TR is about 3.5 kW of cooling.",
+"aliases": []
+},
+{
+"id": -63,
+"abbr": "MEP",
+"full_form": "Mechanical electrical and plumbing",
+"meaning": "All the building services together.",
+"aliases": []
+},
+{
+"id": -64,
+"abbr": "DG",
+"full_form": "Diesel generator",
+"meaning": "The backup power set.",
+"aliases": []
+},
+{
+"id": -65,
+"abbr": "AMF",
+"full_form": "Automatic mains failure panel",
+"meaning": "Starts the generator by itself when grid power goes.",
+"aliases": []
+},
+{
+"id": -66,
+"abbr": "APFC",
+"full_form": "Automatic power factor correction panel",
+"meaning": "Keeps the power factor high to avoid electricity board penalties.",
+"aliases": []
+},
+{
+"id": -67,
+"abbr": "HT",
+"full_form": "High tension",
+"meaning": "The 11 kV supply from the electricity board. The transformer steps it down.",
+"aliases": []
+},
+{
+"id": -68,
+"abbr": "LT",
+"full_form": "Low tension",
+"meaning": "The 415/433 V supply after the transformer.",
+"aliases": []
+},
+{
+"id": -69,
+"abbr": "kVA",
+"full_form": "Kilovolt-ampere",
+"meaning": "Size of a transformer generator or UPS.",
+"aliases": []
+},
+{
+"id": -70,
+"abbr": "UPS",
+"full_form": "Uninterruptible power supply",
+"meaning": "Battery backup so OT ICU and IT equipment never lose power.",
+"aliases": []
+},
+{
+"id": -71,
+"abbr": "DB",
+"full_form": "Distribution board",
+"meaning": "Panel of breakers feeding one floor or area.",
+"aliases": []
+},
+{
+"id": -72,
+"abbr": "VFD",
+"full_form": "Variable frequency drive",
+"meaning": "Speed control for pumps and fans that saves power.",
+"aliases": []
+},
+{
+"id": -73,
+"abbr": "LED",
+"full_form": "Light-emitting diode",
+"meaning": "Energy-saving light fitting.",
+"aliases": []
+},
+{
+"id": -74,
+"abbr": "IP65",
+"full_form": "Ingress protection 65",
+"meaning": "Light fitting that is dust-tight and safe from water jets.",
+"aliases": []
+},
+{
+"id": -75,
+"abbr": "ESE",
+"full_form": "Early streamer emission",
+"meaning": "A type of lightning arrester on the roof.",
+"aliases": []
+},
+{
+"id": -76,
+"abbr": "APSPDCL",
+"full_form": "Andhra Pradesh Southern Power Distribution Company Limited",
+"meaning": "The electricity board for Ongole. It gives the HT connection.",
+"aliases": [
+"DISCOM"
+]
+},
+{
+"id": -77,
+"abbr": "CEIG",
+"full_form": "Chief Electrical Inspector to Government",
+"meaning": "AP office that approves electrical drawings and inspects the HT yard and generators before they are switched on.",
+"aliases": [
+"Electrical Inspectorate"
+]
+},
+{
+"id": -78,
+"abbr": "BMS",
+"full_form": "Building management system",
+"meaning": "Software that watches and controls AC pumps lights and alarms.",
+"aliases": []
+},
+{
+"id": -79,
+"abbr": "CCTV",
+"full_form": "Closed-circuit television",
+"meaning": "Security cameras.",
+"aliases": []
+},
+{
+"id": -80,
+"abbr": "PA",
+"full_form": "Public address system",
+"meaning": "Speakers for announcements and emergency code calls.",
+"aliases": []
+},
+{
+"id": -81,
+"abbr": "LAN",
+"full_form": "Local area network",
+"meaning": "The hospital's computer network cabling.",
+"aliases": []
+},
+{
+"id": -82,
+"abbr": "IT",
+"full_form": "Information technology",
+"meaning": "Computers network and software.",
+"aliases": []
+},
+{
+"id": -83,
+"abbr": "STP",
+"full_form": "Sewage treatment plant",
+"meaning": "Treats toilet and kitchen waste water.",
+"aliases": []
+},
+{
+"id": -84,
+"abbr": "ETP",
+"full_form": "Effluent treatment plant",
+"meaning": "Treats lab and chemical waste water before it is let out.",
+"aliases": []
+},
+{
+"id": -85,
+"abbr": "MBBR",
+"full_form": "Moving bed biofilm reactor",
+"meaning": "One type of STP technology.",
+"aliases": []
+},
+{
+"id": -86,
+"abbr": "RO",
+"full_form": "Reverse osmosis",
+"meaning": "Water purifier. Dialysis needs RO water.",
+"aliases": []
+},
+{
+"id": -87,
+"abbr": "KLD",
+"full_form": "Kilolitres per day",
+"meaning": "Water or sewage flow. 1 KLD is 1000 litres a day.",
+"aliases": []
+},
+{
+"id": -88,
+"abbr": "KL",
+"full_form": "Kilolitre",
+"meaning": "1000 litres.",
+"aliases": []
+},
+{
+"id": -89,
+"abbr": "MGPS",
+"full_form": "Medical gas pipeline system",
+"meaning": "Pipes that carry oxygen suction medical air and nitrous oxide to beds and OTs.",
+"aliases": []
+},
+{
+"id": -90,
+"abbr": "O2",
+"full_form": "Oxygen",
+"meaning": "",
+"aliases": []
+},
+{
+"id": -91,
+"abbr": "N2O",
+"full_form": "Nitrous oxide",
+"meaning": "Anaesthetic gas used in OTs.",
+"aliases": []
+},
+{
+"id": -92,
+"abbr": "LOX",
+"full_form": "Liquid oxygen",
+"meaning": "Oxygen stored as a liquid in a big tank. Needs a PESO licence.",
+"aliases": []
+},
+{
+"id": -93,
+"abbr": "AGSS",
+"full_form": "Anaesthetic gas scavenging system",
+"meaning": "Removes waste anaesthetic gas from the OT.",
+"aliases": []
+},
+{
+"id": -94,
+"abbr": "DIN",
+"full_form": "German standard (Deutsches Institut für Normung)",
+"meaning": "One of the two gas outlet types. The other is the British Standard type.",
+"aliases": []
+},
+{
+"id": -95,
+"abbr": "MRL",
+"full_form": "Machine-room-less lift",
+"meaning": "Lift with its motor inside the shaft so no machine room is needed on the roof.",
+"aliases": []
+},
+{
+"id": -96,
+"abbr": "RF",
+"full_form": "Radio frequency",
+"meaning": "The copper cage around the MRI room that blocks outside signals.",
+"aliases": []
+},
+{
+"id": -97,
+"abbr": "PCC",
+"full_form": "Plain cement concrete",
+"meaning": "Bed of concrete laid before the foundation.",
+"aliases": []
+},
+{
+"id": -98,
+"abbr": "OPC",
+"full_form": "Ordinary Portland cement",
+"meaning": "The common cement. 53 is its grade.",
+"aliases": []
+},
+{
+"id": -99,
+"abbr": "MT",
+"full_form": "Metric tonne",
+"meaning": "1000 kg.",
+"aliases": []
+},
+{
+"id": -100,
+"abbr": "GI",
+"full_form": "Galvanised iron",
+"meaning": "Zinc-coated steel pipe or sheet.",
+"aliases": []
+},
+{
+"id": -101,
+"abbr": "VDF",
+"full_form": "Vacuum dewatered flooring",
+"meaning": "Hard concrete floor finish used in the cellar.",
+"aliases": []
+},
+{
+"id": -102,
+"abbr": "RH",
+"full_form": "Relative humidity",
+"meaning": "How much moisture is in the air. OTs need it controlled.",
+"aliases": []
+},
+{
+"id": -103,
+"abbr": "DPR loan",
+"full_form": "Detailed project report loan",
+"meaning": "The term loan applied for using the DPR.",
+"aliases": []
+},
+{
+"id": -104,
+"abbr": "FS",
+"full_form": "Finish to start",
+"meaning": "The next step can start only after this one finishes.",
+"aliases": []
+},
+{
+"id": -105,
+"abbr": "SS",
+"full_form": "Start to start",
+"meaning": "The next step can start once this one has started.",
+"aliases": []
+},
+{
+"id": -106,
+"abbr": "FF",
+"full_form": "Finish to finish",
+"meaning": "The next step can finish only after this one finishes.",
+"aliases": []
+},
+{
+"id": -107,
+"abbr": "wd",
+"full_form": "Working days",
+"meaning": "Monday to Saturday counted as working days. Holidays are left out.",
+"aliases": []
+},
+{
+"id": -108,
+"abbr": "Float",
+"full_form": "Float",
+"meaning": "How many working days a step can slip before it delays the opening.",
+"aliases": []
+},
+{
+"id": -109,
+"abbr": "M1-M6",
+"full_form": "Milestones",
+"meaning": "M1 plan starts. M2 structure complete. M3 HT power on. M4 building complete. M5 licences in hand. M6 hospital opens.",
+"aliases": []
+},
+{
+"id": -110,
+"abbr": "GF",
+"full_form": "Ground floor",
+"meaning": "",
+"aliases": []
+},
+{
+"id": -111,
+"abbr": "CEL",
+"full_form": "Cellar",
+"meaning": "The basement floor.",
+"aliases": []
+},
+{
+"id": -112,
+"abbr": "F1-F4",
+"full_form": "1st to 4th floor",
+"meaning": "",
+"aliases": []
+},
+{
+"id": -113,
+"abbr": "Task code",
+"full_form": "Task code",
+"meaning": "Letter of the department plus category number plus step number. C12.07 is Construction category 12 step 7.",
+"aliases": []
+},
+{
+"id": -114,
+"abbr": "A",
+"full_form": "Approvals & Licences",
+"meaning": "Department letter in task codes.",
+"aliases": []
+},
+{
+"id": -115,
+"abbr": "C",
+"full_form": "Construction & MEP",
+"meaning": "Department letter in task codes.",
+"aliases": []
+},
+{
+"id": -116,
+"abbr": "F",
+"full_form": "Finance & Loan",
+"meaning": "Department letter in task codes.",
+"aliases": []
+},
+{
+"id": -117,
+"abbr": "P",
+"full_form": "Purchase & Vendors",
+"meaning": "Department letter in task codes.",
+"aliases": []
+},
+{
+"id": -118,
+"abbr": "S",
+"full_form": "Hospital Setup & Handover",
+"meaning": "Department letter in task codes.",
+"aliases": []
+},
+{
+"id": -119,
+"abbr": "D",
+"full_form": "HR & Doctors",
+"meaning": "Department letter in task codes.",
+"aliases": []
+}
+]

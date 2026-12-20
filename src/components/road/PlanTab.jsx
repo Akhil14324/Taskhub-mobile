@@ -42,6 +42,8 @@ export default function PlanTab({ road, acts, links, byId, floors, departments, 
     for (const g of groups) { out.push({ type: 'head', label: g.label, y, n: g.rows.length }); y += ROW; for (const a of g.rows) { out.push({ type: 'row', a, y }); y += ROW; } }
     return { rows: out, height: y + 20 };
   }, [groups]);
+  // Bars take the colour of the department's letter (A, C, F, P, S, D), never of the name's first letter: HR & Doctors and Hospital Setup both start with H.
+  const letterOf = useMemo(() => new Map(departments.map((d) => [d.id, d.code_letter || d.letter || (d.name || '').charAt(0).toUpperCase()])), [departments]);
   const rowOf = useMemo(() => new Map(flat.rows.filter((r) => r.type === 'row').map((r) => [r.a.id, r])), [flat]);
 
   const from = road.programme.data_date; const to = road.programme.opening_date;
@@ -86,7 +88,7 @@ export default function PlanTab({ road, acts, links, byId, floors, departments, 
               {viewRows.map((r) => {
                 if (r.type === 'head') return <G key={`h${r.label}`}><Rect x={0} y={r.y} width={LEFT + scale.width} height={ROW} fill={colors.gray[100]} /><SvgText x={8} y={r.y + 16} fontSize={11} fontWeight="700" fill={colors.gray[800]}>{r.label} ({r.n})</SvgText></G>;
                 const a = r.a; const [x1, x2] = bar(a); const dim = focusIds && !focusIds.has(a.id);
-                const col = a.status === 'done' ? colors.green[500] : a.is_critical ? BRAND : hexOf(DEPT_COLOR[(a.department || '').charAt(0)] || 'blue');
+                const col = a.status === 'done' ? colors.green[500] : a.is_critical ? BRAND : hexOf(DEPT_COLOR[letterOf.get(a.department_id) || (a.department || '').charAt(0)] || 'blue');
                 const wx = a.late_finish ? LEFT + scale.x(a.late_finish) + scale.pxPerDay : null;
                 return (
                   <G key={a.id} opacity={dim ? 0.15 : 1} onPress={() => onOpen(a.id)}>
@@ -96,6 +98,7 @@ export default function PlanTab({ road, acts, links, byId, floors, departments, 
                       : <>
                         {wx && a.status !== 'done' && wx > LEFT + x2 && <Line x1={LEFT + x2} y1={r.y + 12} x2={wx} y2={r.y + 12} stroke={col} strokeWidth={1} opacity={0.35} />}
                         <Rect x={LEFT + x1} y={r.y + 6} width={Math.max(3, x2 - x1)} height={12} rx={3} fill={col} opacity={a.status === 'done' ? 0.55 : 1} />
+                        {a.slip_days > 0 && a.status !== 'done' && <SvgText x={LEFT + x2 + 4} y={r.y + 16} fontSize={9.5} fontWeight="700" fill={colors.red[600]}>{`+${a.slip_days} wd`}</SvgText>}
                       </>}
                   </G>
                 );
@@ -112,7 +115,7 @@ export default function PlanTab({ road, acts, links, byId, floors, departments, 
           </ScrollView>
         </ScrollView>
       </View>
-      <Text style={{ fontSize: 12, color: colors.gray[500] }}>Orange bars are on the critical road; the thin line after a bar is its float (how far it can slip). Diamonds are milestones. Tap a bar for the step.</Text>
+      <Text style={{ fontSize: 12, color: colors.gray[500] }}>Orange bars are on the critical road; other bars take the colour of their department letter. The thin line after a bar is its float (how far it can slip), and red +N wd is how much later than the baseline it now finishes. Diamonds are milestones. Tap a bar for the step.</Text>
     </View>
   );
 }

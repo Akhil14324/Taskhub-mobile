@@ -9,6 +9,7 @@ import { showToast, confirmDialog } from '../../utils/events';
 import { Button, Card, Pill, Input, Select } from '../departments/parts';
 import { fmtDate, KIND_LABEL, STATUS_LABEL, rupees } from './model';
 import PhotoStrip from './PhotoStrip';
+import AbbrText from '../glossary/AbbrText';
 
 const REASONS = [['rain', 'Rain'], ['labour', 'Labour'], ['material_late', 'Material late'], ['drawing_late', 'Drawing late'], ['payment_late', 'Payment late'], ['approval_late', 'Approval late'], ['design_change', 'Design change'], ['other', 'Other']];
 
@@ -48,10 +49,10 @@ function StepRow({ a, onOpen, extra }) {
       style={({ hovered }) => ({ flexDirection: 'row', gap: 8, alignItems: 'flex-start', paddingVertical: 8, paddingHorizontal: 8, borderRadius: radius.md, backgroundColor: hovered ? colors.gray[100] : 'transparent' })}>
       <Ionicons name={a.status === 'done' ? 'checkmark-circle' : a.is_critical ? 'flash' : 'ellipse-outline'} size={16} color={a.status === 'done' ? colors.green[600] : a.is_critical ? BRAND : colors.gray[400]} style={{ marginTop: 2 }} />
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text style={{ fontSize: 13, color: colors.gray[900], fontWeight: '600' }}>{a.code ? `${a.code}  ` : ''}{a.name}</Text>
+        <AbbrText style={{ fontSize: 13, color: colors.gray[900], fontWeight: '600' }}>{a.code ? `${a.code}  ` : ''}{a.name}</AbbrText>
         <Text style={{ fontSize: 12, color: colors.gray[500] }}>
           {a.department}{a.floor ? ` · ${a.floor}` : ''} · {a.status === 'done' ? 'done' : `${fmtDate(a.early_start, { weekday: false })} to ${fmtDate(a.early_finish, { weekday: false })}`}
-          {a.total_float != null && a.status !== 'done' ? ` · float ${a.total_float} wd` : ''}{extra ? ` · ${extra}` : ''}
+          {a.total_float != null && a.status !== 'done' ? ` · float ${a.total_float} wd` : ''}{a.slip_days > 0 && a.status !== 'done' ? ` · +${a.slip_days} wd vs baseline` : ''}{extra ? ` · ${extra}` : ''}
         </Text>
       </View>
     </Pressable>
@@ -63,7 +64,7 @@ function StepRow({ a, onOpen, extra }) {
  * the task behind it, and Start / Done / Reopen with the warn gate (what is still open, then "Go ahead anyway" with a reason).
  * People who lead the work can change its length and links, and see what a slip costs (an estimate).
  */
-export default function ActivitySheet({ programmeId, activityId, byId, onClose, onOpen, onOpenTask, onChanged, mayEdit }) {
+export default function ActivitySheet({ programmeId, activityId, byId, road, onClose, onOpen, onOpenTask, onChanged, mayEdit }) {
   const colors = useColors();
   const [d, setD] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -73,12 +74,13 @@ export default function ActivitySheet({ programmeId, activityId, byId, onClose, 
   const [dur, setDur] = useState('');
   const [link, setLink] = useState('');
   const [hits, setHits] = useState([]);
+  const [lic, setLic] = useState(null); // { ref_no, issued_on, valid_until } while the certificate details are asked after an approval is done
 
   const load = useCallback(async () => {
     if (!activityId) return;
     try { const r = await api.get(`/programmes/${programmeId}/activities/${activityId}`, { __skipOops: true }); setD(r.data); setDur(String(r.data.activity.duration_days || '')); } catch { setD(null); }
   }, [programmeId, activityId]);
-  useEffect(() => { setD(null); setAsk(null); setCost(null); if (activityId) load(); }, [activityId, load]);
+  useEffect(() => { setD(null); setAsk(null); setCost(null); setLic(null); if (activityId) load(); }, [activityId, load]);
   useEffect(() => { if (!link.trim()) { setHits([]); return undefined; } const t = setTimeout(async () => {
     try { const r = await api.get(`/programmes/${programmeId}/resolve`, { params: { q: link }, __skipOops: true }); setHits(r.data.matches || []); } catch { setHits([]); }
   }, 250); return () => clearTimeout(t); }, [link, programmeId]);
@@ -87,8 +89,9 @@ export default function ActivitySheet({ programmeId, activityId, byId, onClose, 
   const act = async (verb, body = {}) => {
     setBusy(true);
     try {
-      await api.post(`/programmes/${programmeId}/activities/${activityId}/${verb}`, body, { __skipOops: true });
+      await api.post(`/programmes/${programmeId}/activities/${activityId}/${verb}`, body, { __skipOops: true, __gateAsked: true });
       setAsk(null); showToast({ message: verb === 'done' ? 'Marked done' : verb === 'start' ? 'Started' : 'Reopened' });
+      if (verb === 'done' && a?.kind === 'approval') setLic({ ref_no: '', issued_on: '', valid_until: '' });
       await load(); onChanged?.();
     } catch (e) {
       const r = e?.response?.data || {};
@@ -113,6 +116,12 @@ export default function ActivitySheet({ programmeId, activityId, byId, onClose, 
     try { await api.delete(`/programmes/${programmeId}/links`, { data: { pred_id: other.id, succ_id: activityId, type: other.link?.type || 'FS' }, __skipOops: true }); await load(); onChanged?.(); }
     catch (e) { showToast({ message: e?.response?.data?.error || 'Could not remove the link', tone: 'error' }); }
   };
+  const saveLicence = async () => {
+    try {
+      await api.put(`/programmes/${programmeId}/licences/${activityId}`, { ref_no: lic.ref_no.trim(), issued_on: lic.issued_on.trim() || null, valid_until: lic.valid_until.trim() || null }, { __skipOops: true });
+      setLic(null); showToast({ message: 'Licence saved' }); onChanged?.();
+    } catch (e) { showToast({ message: e?.response?.data?.error || 'Could not save the licence', tone: 'error' }); }
+  };
   const runCost = async () => { try { const r = await api.get(`/programmes/${programmeId}/delay-cost`, { params: { activity: activityId, days }, __skipOops: true }); setCost(r.data); } catch { setCost(null); } };
 
   return (
@@ -122,8 +131,8 @@ export default function ActivitySheet({ programmeId, activityId, byId, onClose, 
         {!!d && (
           <>
             <View style={{ gap: 4 }}>
-              <Text style={{ fontSize: 12, color: colors.gray[500], fontWeight: '700' }}>{a.code || a.key} · {KIND_LABEL[a.kind] || a.kind}{a.is_critical ? ' · on the critical road' : ''}</Text>
-              <Text style={{ fontSize: 18, fontWeight: '800', color: colors.gray[900] }}>{a.name}</Text>
+              <AbbrText badges style={{ fontSize: 12, color: colors.gray[500], fontWeight: '700' }}>{a.code || a.key} · {KIND_LABEL[a.kind] || a.kind}{a.is_critical ? ' · on the critical road' : ''}</AbbrText>
+              <AbbrText style={{ fontSize: 18, fontWeight: '800', color: colors.gray[900] }}>{a.name}</AbbrText>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
                 <Pill label={STATUS_LABEL[a.status]} color={a.status === 'done' ? colors.green[600] : a.status === 'in_progress' ? BRAND : colors.gray[600]} />
                 {!!a.department && <Pill label={a.department} color={colors.gray[600]} />}
@@ -131,11 +140,11 @@ export default function ActivitySheet({ programmeId, activityId, byId, onClose, 
                 {a.total_float != null && a.status !== 'done' && <Pill label={`Float ${a.total_float} wd`} color={a.total_float < 0 ? colors.red[600] : a.total_float < 10 ? colors.amber[600] : colors.green[600]} />}
               </View>
               <Text style={{ fontSize: 13, color: colors.gray[700], marginTop: 4 }}>
-                Early {fmtDate(a.early_start)} to {fmtDate(a.early_finish)} · Latest finish {fmtDate(a.late_finish)}
+                Work date {fmtDate(a.early_start)} to {fmtDate(a.early_finish)} · Can slip to {fmtDate(a.late_finish)}
               </Text>
               <Text style={{ fontSize: 12, color: colors.gray[500] }}>{a.duration_days} working days (estimate){row?.slip_days > 0 ? ` · ${row.slip_days} wd later than the baseline` : ''}{d.baseline ? ` · baseline finish ${fmtDate(d.baseline.ef, { weekday: false })}` : ''}</Text>
               {!!d.conditional && <Text style={{ fontSize: 12, color: colors.amber[700] }}>Only if: {d.conditional.replace(/_/g, ' ')}</Text>}
-              {!!d.note && <Text style={{ fontSize: 13, color: colors.gray[700] }}>{d.note}</Text>}
+              {!!d.note && <AbbrText style={{ fontSize: 13, color: colors.gray[700] }}>{d.note}</AbbrText>}
             </View>
 
             {!!ask && ask.kind === 'gate' && (
@@ -153,6 +162,20 @@ export default function ActivitySheet({ programmeId, activityId, byId, onClose, 
             {!!ask && ask.kind === 'delay-edit' && (
               <ReasonBox title="What caused the delay?" message={ask.message} chips={REASONS} confirm="Save"
                 onCancel={() => setAsk(null)} onSend={({ reason, note }) => patch({ ...ask.payload, delay: { reason, note, days: ask.days } })} />
+            )}
+
+            {!!lic && (
+              <Card>
+                <Text style={{ fontSize: 15, fontWeight: '700', color: colors.gray[900] }}>Copy the details from the certificate</Text>
+                <Text style={{ fontSize: 13, color: colors.gray[700] }}>The renewal task is made 60 days before it runs out. You can also do this later from the Approvals tab.</Text>
+                <Input value={lic.ref_no} onChangeText={(v) => setLic({ ...lic, ref_no: v })} placeholder="Reference number" />
+                <Input value={lic.issued_on} onChangeText={(v) => setLic({ ...lic, issued_on: v })} placeholder="Issued on (YYYY-MM-DD)" />
+                <Input value={lic.valid_until} onChangeText={(v) => setLic({ ...lic, valid_until: v })} placeholder="Valid until (YYYY-MM-DD)" />
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <Button label="Later" onPress={() => setLic(null)} />
+                  <Button tone="solid" label="Save licence" disabled={!lic.ref_no.trim() && !lic.valid_until.trim()} onPress={saveLicence} />
+                </View>
+              </Card>
             )}
 
             {!!d.todo_id && (
@@ -224,8 +247,8 @@ export default function ActivitySheet({ programmeId, activityId, byId, onClose, 
               {!!cost && (
                 <Text style={{ fontSize: 13, color: colors.gray[900] }}>
                   {cost.opening_slip_days > 0
-                    ? `The opening moves ${cost.opening_slip_days} working days to ${fmtDate(cost.new_opening)}, about ${rupees(cost.rupees)} (estimate).`
-                    : `The opening does not move: it has ${Math.max(0, cost.float_days ?? 0)} working days of float on this path.`}
+                    ? `The opening moves ${cost.opening_slip_days} working days past ${fmtDate(cost.target_opening || road?.programme?.opening_date, { weekday: false })}, to ${fmtDate(cost.new_early_opening || cost.new_opening)}. About ${rupees(cost.rupees)} (estimate).`
+                    : `Opening stays on ${fmtDate(cost.target_opening || road?.programme?.opening_date, { weekday: false }) || 'the target date'}. The earliest it can open becomes ${fmtDate(cost.new_early_opening || cost.new_opening)}, so there is no cost.`}
                   {cost.cannot_fix_checks?.length ? `\nChecks that cannot be fixed later: ${cost.cannot_fix_checks.map((c) => c.title).join('; ')}` : ''}
                 </Text>
               )}

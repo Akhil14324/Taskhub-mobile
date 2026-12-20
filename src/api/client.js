@@ -1,6 +1,6 @@
 import axios from 'axios';
 import * as SecureStore from '../utils/secureStorage';
-import { showToast, emit } from '../utils/events';
+import { showToast, emit, askGate } from '../utils/events';
 import { API_URL } from '../config';
 import { busyStart, busyEnd } from '../utils/busy';
 
@@ -82,6 +82,20 @@ api.interceptors.response.use(
     const isCanceled = error.code === 'ERR_CANCELED' || error.name === 'CanceledError';
     const isNetworkError = error.code === 'ERR_NETWORK' || error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT';
     const isTransient = isNetworkError || status === 502 || status === 503 || status === 504;
+
+    // The gate on finishing a department task (backend 409 gate_open): predecessors are still open. Ask once, with a
+    // reason box, and send the same request again with `override_reason`. Every tick, status change and Kanban move
+    // comes through here, so no screen has to handle it itself. "Not yet" rejects with the original error.
+    if (config && status === 409 && error.response?.data?.code === 'gate_open' && !config.__gateAsked) {
+      config.__gateAsked = true;
+      const reason = await askGate(error.response.data.blocking || []);
+      if (reason) {
+        let body = config.data;
+        try { body = typeof body === 'string' ? JSON.parse(body || '{}') : (body || {}); } catch { body = {}; }
+        config.data = JSON.stringify({ ...body, override_reason: reason });
+        return api(config);
+      }
+    }
 
     // Transient failures (flaky connection, server waking up, a deploy in progress) on
     // read requests are retried quietly so the user never notices them.

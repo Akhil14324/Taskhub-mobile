@@ -8,6 +8,8 @@ import { spacing, BRAND } from '../../../theme/theme';
 import TodoComments from '../../todos/TodoComments';
 import CarryPanel from '../../todos/CarryPanel';
 import { TimelineEntries } from '../../todos/TimeHealth';
+import AbbrText from '../../glossary/AbbrText';
+import { splitRecords } from '../../../utils/records';
 
 const SectionTitle = ({ children }) => {
   const colors = useColors();
@@ -26,8 +28,22 @@ export default function NotesTab({ todo }) {
   useEffect(() => { setLog(null); load(); }, [load]);
   useEffect(() => subscribe('todo:changed', (e) => { if (!e?.todoId || Number(e.todoId) === todo.id) load(); }), [subscribe, todo.id, load]);
   const read = todo.workflow?.last_response;
+  // Facts that were written as tasks (moved here by the server) come first, then the ordinary notes.
+  const { records, rest } = splitRecords(todo.description ?? todo.notes);
   return (
     <View style={{ gap: spacing.lg }}>
+      {!!records.length && (
+        <View style={{ gap: 4 }}>
+          <SectionTitle>Records</SectionTitle>
+          {records.map((r, i) => <AbbrText key={i} style={{ fontSize: 14, lineHeight: 20, color: colors.gray[800] }}>{r}</AbbrText>)}
+        </View>
+      )}
+      {!!rest && (
+        <View style={{ gap: 4 }}>
+          <SectionTitle>Notes</SectionTitle>
+          <AbbrText style={{ fontSize: 14, lineHeight: 20, color: colors.gray[800] }}>{rest}</AbbrText>
+        </View>
+      )}
       {!!read && (
         <View style={{ gap: 4 }}>
           <SectionTitle>Our read</SectionTitle>

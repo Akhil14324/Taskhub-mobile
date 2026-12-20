@@ -9,6 +9,7 @@ import { formatDue } from '../../../utils/dates';
 import { ProgressBar } from '../../goalboards/parts';
 import { dueOf } from '../../../utils/workflow';
 import { Flags } from '../DepartmentTasks';
+import AbbrText from '../../glossary/AbbrText';
 
 const REASON = { overdue: ['Overdue', 'red'], nonext: ['No next step', 'red'], decision: ['Decision open', 'purple'] };
 
@@ -43,7 +44,7 @@ export default function WorkCard({ card, today, quick, onOpen }) {
       <Pressable onPress={() => onOpen(card, 'steps')} accessibilityRole="button" accessibilityLabel={`Open ${card.title}`} style={{ gap: spacing.sm }}>
         <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm }}>
           {attention && <View accessibilityLabel="Needs attention" style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: colors.red[500], marginTop: 7 }} />}
-          <Text style={{ flex: 1, fontSize: 17, lineHeight: 23, fontWeight: '700', color: colors.gray[900] }}>{codeOf(card.id) ? <CodeTag id={card.id} style={{ fontSize: 13 }} /> : null}{codeOf(card.id) ? '  ' : ''}{card.title}</Text>
+          <Text style={{ flex: 1, fontSize: 17, lineHeight: 23, fontWeight: '700', color: colors.gray[900] }}>{codeOf(card.id) ? <CodeTag id={card.id} style={{ fontSize: 13 }} /> : null}{codeOf(card.id) ? '  ' : ''}<AbbrText>{card.title}</AbbrText></Text>
           <Ionicons name="chevron-forward" size={18} color={colors.gray[400]} style={{ marginTop: 3 }} />
         </View>
         {attention && card.reasons.some((r) => r !== 'nonext') && (
@@ -57,7 +58,7 @@ export default function WorkCard({ card, today, quick, onOpen }) {
         <Text style={{ fontSize: 13, color: colors.gray[500] }}>{card.has_steps ? `${card.done} of ${card.total} steps done` : 'No steps yet'}</Text>
         {card.next && card.next.id !== card.id ? (
           <Line icon="arrow-forward-circle-outline" label="Next:">
-            <Text style={{ color: colors.gray[900], fontWeight: '600' }}>{card.next.title}</Text>
+            <AbbrText style={{ color: colors.gray[900], fontWeight: '600' }}>{card.next.title}</AbbrText>
             {card.owner ? `, ${card.owner}` : ', no owner yet'}{due ? ` · ${formatDue(due)}` : ''}
           </Line>
         ) : card.total > 1 && !card.next ? <Line icon="checkmark-circle-outline" label="">Every step is done.</Line> : null}

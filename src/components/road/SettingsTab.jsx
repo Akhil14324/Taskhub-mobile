@@ -7,6 +7,7 @@ import { showToast } from '../../utils/events';
 import { Button, Card, Check, Input, Select } from '../departments/parts';
 import { fmtDate } from './model';
 import useDirectory from '../../hooks/useDirectory';
+import ShortFormsCard from '../glossary/ShortFormsCard';
 
 const DAYS = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat'], [0, 'Sun']];
 const REASON_LABEL = { rain: 'Rain', labour: 'Labour', material_late: 'Material late', drawing_late: 'Drawing late', payment_late: 'Payment late', approval_late: 'Approval late', design_change: 'Design change', other: 'Other' };
@@ -101,6 +102,7 @@ export default function SettingsTab({ programmeId, road, may, onChanged }) {
           {delays.entries.slice(0, 10).map((d) => <Text key={d.id} style={{ fontSize: 12, color: colors.gray[700] }}>{fmtDate(String(d.logged_at).slice(0, 10), { weekday: false })} · {d.key} {d.activity.slice(0, 48)} · +{d.days} wd · {REASON_LABEL[d.reason] || d.reason}{d.note ? ` (${d.note})` : ''}</Text>)}
         </>}
       </Card>
+      <ShortFormsCard />
       <EditorsCard businessId={p.business_id} may={may} />
       {!!events.length && (
         <Card>
