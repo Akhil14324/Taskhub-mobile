@@ -115,7 +115,7 @@ export default function ConnectionsTab({ programmeId, road, acts, links, byId, t
     const stubs = [];
     for (const l of links) {
       const to = ids.has(l.succ) && !ids.has(l.pred); const from = ids.has(l.pred) && !ids.has(l.succ);
-      if (to || from) { const other = byId.get(to ? l.pred : l.succ); if (other) stubs.push({ dir: to ? 'in' : 'out', step: byId.get(to ? l.succ : l.pred), other }); }
+      if (to || from) { const other = byId.get(to ? l.pred : l.succ); if (other && !(other.kind === 'milestone' && !other.code)) stubs.push({ dir: to ? 'in' : 'out', step: byId.get(to ? l.succ : l.pred), other }); }
     }
     return (
       <View style={{ gap: spacing.sm }}>
