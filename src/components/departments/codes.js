@@ -3,6 +3,7 @@ import { Text } from 'react-native';
 import api from '../../api/client';
 import { useChat } from '../../context/ChatContext';
 import { useColors } from '../../context/ThemeContext';
+import { showToast } from '../../utils/events';
 
 /**
  * Task codes (backend services/taskCodes.js): <department letter><category number>.<step number>, e.g. C12.07. They are worked
@@ -24,7 +25,9 @@ export function useTaskCodes(businessId) {
       .catch(() => {});
     load();
     const later = () => { clearTimeout(timer); timer = setTimeout(load, 900); };
-    const off = [subscribe('todo:changed', later), subscribe('programme:changed', later)];
+    // A linked task was ticked anywhere: say what it unblocked (the server sends the names with the event).
+    const onProgramme = (p) => { if (p?.kind === 'done' && p.unblocked?.length) showToast({ message: `Unblocked: ${p.unblocked.slice(0, 3).join('; ')}${p.unblocked.length > 3 ? ` and ${p.unblocked.length - 3} more` : ''}` }); later(); };
+    const off = [subscribe('todo:changed', later), subscribe('programme:changed', onProgramme)];
     return () => { live = false; clearTimeout(timer); off.forEach((f) => f && f()); };
   }, [businessId, subscribe]);
   return tick;
