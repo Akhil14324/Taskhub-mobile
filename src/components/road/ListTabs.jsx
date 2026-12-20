@@ -7,6 +7,7 @@ import { spacing, radius, BRAND } from '../../theme/theme';
 import { showToast } from '../../utils/events';
 import { Button, Card, Input, Pill } from '../departments/parts';
 import { fmtDate, rupees } from './model';
+import AbbrText from '../glossary/AbbrText';
 
 const useList = (url, deps = []) => {
   const [rows, setRows] = useState(null);
@@ -37,7 +38,7 @@ export function ApprovalsTab({ programmeId, acts, today, onOpen, may, onChanged 
           <Pressable key={l.activity_id} onPress={() => onOpen(l.activity_id)} accessibilityRole="button">
             <Card>
               <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-                <Text style={{ flex: 1, fontSize: 14, fontWeight: '700', color: colors.gray[900] }}>{l.code ? `${l.code}  ` : ''}{l.name}</Text>
+                <AbbrText style={{ flex: 1, fontSize: 14, fontWeight: '700', color: colors.gray[900] }}>{l.code ? `${l.code}  ` : ''}{l.name}</AbbrText>
                 <Pill label={l.a.status === 'done' ? 'Done' : late ? 'Late' : l.a.status === 'in_progress' ? 'Applied' : 'Not started'} color={l.a.status === 'done' ? colors.green[600] : late ? colors.red[600] : colors.gray[600]} />
               </View>
               <Text style={{ fontSize: 12, color: colors.gray[600] }}>Needed by {fmtDate(l.a.late_finish, { weekday: false })} · float {l.a.total_float ?? '-'} wd (estimate)</Text>
@@ -129,7 +130,7 @@ export function DrawingsTab({ programmeId, may }) {
       {(rows || []).map((i) => (
         <Card key={i.id}>
           <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-            <Text style={{ flex: 1, fontSize: 14, fontWeight: '700', color: colors.gray[900] }}>{i.code}  {i.title}</Text>
+            <AbbrText style={{ flex: 1, fontSize: 14, fontWeight: '700', color: colors.gray[900] }}>{i.code}  {i.title}</AbbrText>
             <Pill label={i.status} color={i.status === 'closed' ? colors.green[600] : i.status === 'open' ? colors.red[600] : colors.amber[600]} />
           </View>
           <Text style={{ fontSize: 12, color: colors.gray[700] }}>{i.detail}</Text>

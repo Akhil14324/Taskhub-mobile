@@ -14,6 +14,27 @@ import { showToast } from '../../utils/events';
 const store = new Map();
 export const codeOf = (id) => (id == null ? null : store.get(Number(id)) || null);
 
+/**
+ * Where a task stands among its siblings, from the codes: steps share the part before the dot (C12.03 among C12.*),
+ * categories share a department letter (C12 among C*). Returns { index, count } counted from 0, or null when unknown.
+ * Never read a position out of the number in a code: codes can skip numbers, and a category has no step number.
+ */
+export function placeOf(id) {
+  const code = codeOf(id);
+  if (!code) return null;
+  const dot = code.indexOf('.');
+  const isStep = dot > 0;
+  const head = isStep ? code.slice(0, dot) : code.replace(/\d+$/, '');
+  const key = (c) => parseInt(isStep ? c.slice(c.indexOf('.') + 1) : c.replace(/^\D+/, ''), 10) || 0;
+  const mates = [];
+  for (const [tid, c] of store) {
+    if (isStep ? (c.startsWith(`${head}.`)) : (!c.includes('.') && c.replace(/\d+$/, '') === head)) mates.push({ tid, n: key(c) });
+  }
+  mates.sort((a, b) => a.n - b.n);
+  const index = mates.findIndex((m) => m.tid === Number(id));
+  return index < 0 ? null : { index, count: mates.length };
+}
+
 export function useTaskCodes(businessId) {
   const { subscribe } = useChat();
   const [tick, setTick] = useState(0);

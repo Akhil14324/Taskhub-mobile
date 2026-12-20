@@ -7,6 +7,7 @@ import { glass } from '../../theme/glass';
 import AnimatedPressable from '../AnimatedPressable';
 import Modal from '../Modal';
 import { tint } from '../kit';
+import AbbrText from '../glossary/AbbrText';
 
 export function Button({ label, icon, onPress, tone, disabled, accessibilityLabel, small }) {
   const colors = useColors();
@@ -31,7 +32,7 @@ export function Card({ children, style }) {
 export function Pill({ label, color }) {
   return (
     <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: radius.full, backgroundColor: tint(color, 0.14) }}>
-      <Text style={{ fontSize: 12, fontWeight: '700', color }}>{label}</Text>
+      <AbbrText badges style={{ fontSize: 12, fontWeight: '700', color }}>{typeof label === 'string' ? label : String(label ?? '')}</AbbrText>
     </View>
   );
 }

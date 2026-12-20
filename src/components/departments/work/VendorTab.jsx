@@ -22,9 +22,12 @@ export default function VendorTab({ todo, onOpenTask, onChanged }) {
     try { await api.post(`/department-tools/tasks/${todo.id}/current-vendor`, { quote_id: q.id }, { __skipOops: true }); showToast({ message: `${q.vendor} is now the current vendor` }); loadQuoted(); onChanged?.(); }
     catch (e) { showToast({ message: e?.response?.data?.error || 'Could not set the vendor', tone: 'error' }); }
   };
+  // Tapping a name only opens the profile. A quote with no profile yet gets one made (or linked), which never changes the
+  // category's current vendor: only "Set as current vendor" does that.
   const openProfile = async (q) => {
     if (q.vendor_id) { setProfile(q.vendor_id); return; }
-    try { const r = await api.post(`/department-tools/tasks/${todo.id}/current-vendor`, { quote_id: q.id }, { __skipOops: true }); if (r.data.vendor_id) setProfile(r.data.vendor_id); loadQuoted(); } catch { /* needs edit rights */ }
+    try { const r = await api.post(`/department-tools/tasks/${todo.id}/vendor-profile`, { quote_id: q.id }, { __skipOops: true }); if (r.data.vendor_id) setProfile(r.data.vendor_id); loadQuoted(); }
+    catch (e) { showToast({ message: e?.response?.status === 403 || e?.response?.status === 404 ? 'You cannot open this vendor profile yet' : (e?.response?.data?.error || 'Could not open the vendor'), tone: 'error' }); }
   };
   return (
     <View style={{ gap: spacing.md }}>

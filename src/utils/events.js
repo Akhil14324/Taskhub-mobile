@@ -45,6 +45,14 @@ export function confirmDialog({ title, message, confirmLabel = 'OK', cancelLabel
   });
 }
 
+/**
+ * The department gate: a task with unfinished predecessors was being finished (the server answered 409 gate_open).
+ * Resolves to the reason typed, or null when the person chose Not yet. `blocking` is [{ code?, name|title }].
+ */
+export function askGate(blocking = []) {
+  return new Promise((resolve) => emit('gate:ask', { blocking, resolve }));
+}
+
 /** Open quick add from anywhere: { text?, defaults? } (a chat message, shared text, a voice note...). */
 export function openQuickAdd(payload = {}) {
   emit('quickadd:open', payload);

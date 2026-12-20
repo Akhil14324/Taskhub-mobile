@@ -8,6 +8,7 @@ import { spacing, radius, BRAND } from '../../theme/theme';
 import { showToast } from '../../utils/events';
 import { Button, Card, Check, Input } from '../departments/parts';
 import { fmtDate, openingTone, rupees } from './model';
+import AbbrText from '../glossary/AbbrText';
 
 const TONE = (colors) => ({ green: colors.green[600], amber: colors.amber[600], red: colors.red[600], grey: colors.gray[600] });
 
@@ -30,7 +31,7 @@ function Row({ a, onOpen, note }) {
   return (
     <Pressable onPress={() => onOpen(a.id)} accessibilityRole="button" accessibilityLabel={`${a.code || ''} ${a.name}`}
       style={({ hovered }) => ({ paddingVertical: 8, paddingHorizontal: 6, borderRadius: radius.md, backgroundColor: hovered ? colors.gray[100] : 'transparent' })}>
-      <Text style={{ fontSize: 14, color: colors.gray[900], fontWeight: '600' }}>{a.code ? `${a.code}  ` : ''}{a.name}</Text>
+      <AbbrText style={{ fontSize: 14, color: colors.gray[900], fontWeight: '600' }}>{a.code ? `${a.code}  ` : ''}{a.name}</AbbrText>
       <Text style={{ fontSize: 12, color: colors.gray[500] }}>
         {a.department}{a.floor ? ` · ${a.floor}` : ''} · {note || `starts ${fmtDate(a.early_start)}`}{a.total_float != null && a.is_critical ? ' · critical road' : ''}
       </Text>
@@ -69,7 +70,7 @@ function Proposals({ programmeId, open, onClose, onDone, may }) {
           <View key={r.id} style={{ flexDirection: 'row', gap: 8, alignItems: 'center', paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: colors.gray[100] }}>
             {may && <Check on={sel.has(r.id)} label={`Select ${r.title}`} onPress={() => setSel((s) => { const n = new Set(s); if (n.has(r.id)) n.delete(r.id); else n.add(r.id); return n; })} />}
             <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={{ fontSize: 13, color: colors.gray[900], fontWeight: '600' }}>{r.code ? `${r.code}  ` : ''}{r.title}</Text>
+              <AbbrText style={{ fontSize: 13, color: colors.gray[900], fontWeight: '600' }}>{r.code ? `${r.code}  ` : ''}{r.title}</AbbrText>
               <Text style={{ fontSize: 12, color: colors.gray[500] }}>{fmtDate(r.from_date, { weekday: false })} to {fmtDate(r.to_date, { weekday: false })}</Text>
             </View>
             {may && <Button small label="Apply" onPress={() => run('apply', [r.id])} />}
@@ -91,7 +92,7 @@ function Conflicts({ programmeId, items, may, onChanged }) {
   };
   return items.map((c) => (
     <View key={c.id} style={{ paddingVertical: 6, gap: 4 }}>
-      <Text style={{ fontSize: 14, color: colors.gray[900], fontWeight: '600' }}>{c.code}  {c.title}</Text>
+      <AbbrText style={{ fontSize: 14, color: colors.gray[900], fontWeight: '600' }}>{c.code}  {c.title}</AbbrText>
       <Text style={{ fontSize: 12, color: colors.gray[600] }}>{c.detail}</Text>
       {may && open !== c.id && <View style={{ flexDirection: 'row' }}><Button small label="Resolve" onPress={() => setOpen(c.id)} /></View>}
       {open === c.id && (

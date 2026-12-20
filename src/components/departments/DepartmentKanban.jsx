@@ -9,6 +9,7 @@ import { Button, Card, Input, Select } from './parts';
 import { codeOf } from './codes';
 import { ColumnsManager, showValue } from './CustomColumns';
 import useDirectory from '../../hooks/useDirectory';
+import AbbrText from '../glossary/AbbrText';
 
 const COLORS = ['grey', 'orange', 'red', 'purple', 'blue', 'green', 'aquamarine', 'pink', 'brown', 'black'];
 const MAPS = [['todo', 'Not started'], ['in_progress', 'Working on it'], ['blocked', 'Waiting'], ['in_review', 'For approval'], ['on_hold', 'On hold'], ['done', 'Done']];
@@ -99,7 +100,7 @@ export default function DepartmentKanban({ departmentId, mayEdit, onOpen, versio
                     <View key={c.id} style={{ backgroundColor: colors.white, borderRadius: radius.md, borderWidth: 1, borderColor: colors.gray[200], padding: 8, gap: 4 }}>
                       <Pressable onPress={() => onOpen?.(c.id)} accessibilityRole="button" accessibilityLabel={`Open ${c.title}`}>
                         <Text style={{ fontSize: 12, fontWeight: '800', color: colors.brand[700] || colors.gray[600] }}>{c.code || codeOf(c.id) || ''}</Text>
-                        <Text numberOfLines={3} style={{ fontSize: 13, color: colors.gray[900], fontWeight: '600' }}>{c.title}</Text>
+                        <AbbrText numberOfLines={3} style={{ fontSize: 13, color: colors.gray[900], fontWeight: '600' }}>{c.title}</AbbrText>
                       </Pressable>
                       {custom.cols.map((cc) => { const t = showValue(cc, custom.vals[c.id]?.[cc.id], people); return t ? <Text key={cc.id} style={{ fontSize: 12, color: colors.gray[600] }}>{cc.title}: {t}</Text> : null; })}
                       {mayEdit && <Select label={`Move ${c.title}`} value={String(col.id)} onChange={(v) => v !== String(col.id) && move(c, v)} options={data.columns.map((x) => [String(x.id), x.label])} />}

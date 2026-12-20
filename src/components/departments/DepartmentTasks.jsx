@@ -1,4 +1,4 @@
-import { codeOf } from './codes';
+import { codeOf, placeOf } from './codes';
 import { useRef, useState } from 'react';
 import { View, Text, Pressable, TextInput, ActivityIndicator, ScrollView, Platform } from 'react-native';
 import useWebReorder, { makeDraggable } from '../../hooks/useWebReorder';
@@ -18,6 +18,7 @@ import { isOverdue, ownersOfTask } from './model';
 import { flattenTree, datesText, hasOpenSteps } from './steps';
 import { readiness, blockedWhy, flagsOf, CONTACT_LABEL, CONTACT_COLOR } from '../../utils/workflow';
 import useTaskControls from './TaskControls';
+import AbbrText from '../glossary/AbbrText';
 
 // Every column the table can show (Task is always there). Which ones show is the person's choice (`columns`).
 export const TASK_COLUMNS = [
@@ -136,15 +137,28 @@ export default function DepartmentTasks({
   const colors = useColors();
   // Tick, status, priority, owner and "waits for" change in place (TaskControls); the row itself opens the task.
   const ctl = useTaskControls({ onChanged, candidates: candidates || tasks });
+  // `reorder.categories` also lets top-level tasks (work categories) be dragged; their new place is read from the codes, because
+  // a list may show only some of a department's categories.
+  const sameParent = (a, b) => (a ?? null) === (b ?? null);
   useWebReorder(rootRef, {
     enabled: !!reorder && Platform.OS === 'web',
+    touch: true, // press and hold on a phone or tablet
     onReorder: (ids) => {
-      const rowsNow = rowsRef.current.filter((x) => x.item && x.depth > 0);
+      const rowsNow = rowsRef.current.filter((x) => x.item && (x.depth > 0 || reorder.categories));
       if (!ids.length) return;
       const parent = rowsNow.find((x) => x.item.id === ids[0])?.item.parent_id;
-      const current = rowsNow.filter((x) => x.item.parent_id === parent).map((x) => x.item.id);
+      const current = rowsNow.filter((x) => sameParent(x.item.parent_id, parent)).map((x) => x.item.id);
       const moved = ids.find((id) => { const a = current.filter((x) => x !== id); const b = ids.filter((x) => x !== id); return a.length === b.length && a.every((v, i) => v === b[i]) && current.indexOf(id) !== ids.indexOf(id); });
-      if (moved) reorder.onMove(rowsNow.find((x) => x.item.id === moved).item, ids.indexOf(moved));
+      if (!moved) return;
+      const item = rowsNow.find((x) => x.item.id === moved).item;
+      const at = ids.indexOf(moved);
+      if (!item.parent_id) { // a category: the place of its new neighbour in the whole department
+        const me = placeOf(moved); const above = ids[at - 1]; const below = ids[at + 1];
+        const nb = above != null ? placeOf(above) : below != null ? placeOf(below) : null;
+        if (!me || !nb) return;
+        const index = above != null ? nb.index + (me.index > nb.index ? 1 : 0) : nb.index - (me.index < nb.index ? 1 : 0);
+        reorder.onMove(item, Math.max(0, index));
+      } else reorder.onMove(item, at);
     },
   });
   const rowsRef = useRef([]);
@@ -224,18 +238,18 @@ export default function DepartmentTasks({
             <Ionicons name={r.open ? 'chevron-down' : 'chevron-forward'} size={15} color={colors.gray[600]} />
           </Pressable>
         ) : <View style={{ width: 22 }} />}
-        {!!reorder && depth > 0 && (
+        {!!reorder && (depth > 0 || reorder.categories) && (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
-            {Platform.OS === 'web' && <View ref={makeDraggable} dataSet={{ dragHandle: '1' }} accessibilityLabel="Drag to move this step" style={{ cursor: 'grab', padding: 2 }}><Ionicons name="reorder-three" size={16} color={colors.gray[400]} /></View>}
-            <Pressable hitSlop={8} accessibilityRole="button" accessibilityLabel="Insert a step above" onPress={() => { const sibs = rowsRef.current.filter((x) => x.item && x.item.parent_id === task.parent_id && x.depth > 0); setInserting({ parentId: task.parent_id, index: Math.max(0, sibs.findIndex((x) => x.item.id === task.id)) }); setNewTitle(''); }}>
+            {Platform.OS === 'web' && <View ref={makeDraggable} dataSet={{ dragHandle: '1' }} accessibilityLabel={depth > 0 ? 'Drag to move this step' : 'Drag to move this category'} style={{ cursor: 'grab', padding: 2 }}><Ionicons name="reorder-three" size={16} color={colors.gray[400]} /></View>}
+            {depth > 0 && <Pressable hitSlop={8} accessibilityRole="button" accessibilityLabel="Insert a step above" onPress={() => { const sibs = rowsRef.current.filter((x) => x.item && x.item.parent_id === task.parent_id && x.depth > 0); setInserting({ parentId: task.parent_id, index: Math.max(0, sibs.findIndex((x) => x.item.id === task.id)) }); setNewTitle(''); }}>
               <Ionicons name="add-circle-outline" size={16} color={colors.gray[400]} />
-            </Pressable>
+            </Pressable>}
           </View>
         )}
         {ctl.tick(task)}
         <Text style={{ fontSize: 12, fontWeight: '700', color: codeOf(task.id) ? colors.brand[700] || colors.gray[600] : colors.gray[500], minWidth: codeOf(task.id) ? 54 : 18, paddingTop: wide ? 0 : 2 }}>{codeOf(task.id) || num}</Text>
         <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-          <Text numberOfLines={wide ? 2 : 3} style={{ fontSize: depth ? 13 : 14, fontWeight: depth ? '400' : '500', color: task.is_done ? colors.gray[500] : colors.gray[900], textDecorationLine: task.is_done ? 'line-through' : 'none' }}>{task.title}</Text>
+          <AbbrText numberOfLines={wide ? 2 : 3} style={{ fontSize: depth ? 13 : 14, fontWeight: depth ? '400' : '500', color: task.is_done ? colors.gray[500] : colors.gray[900], textDecorationLine: task.is_done ? 'line-through' : 'none' }}>{task.title}</AbbrText>
           {progress(task)}
           <Flags task={task} today={today} hasOpenSteps={hasOpenSteps(task, kids)} />
         </View>
@@ -263,7 +277,7 @@ export default function DepartmentTasks({
       ) : (
         <Pressable
           key={r.item.id} onPress={() => onOpen(r.item)} accessibilityLabel={`${r.num} ${r.item.title}`}
-          dataSet={reorder && r.depth > 0 ? { todoRow: String(r.item.id), group: String(r.item.parent_id) } : undefined}
+          dataSet={reorder && (r.depth > 0 || reorder.categories) ? { todoRow: String(r.item.id), group: String(r.item.parent_id ?? 'top') } : undefined}
           style={({ hovered }) => ({ borderBottomWidth: 1, borderColor: colors.gray[200], paddingHorizontal: spacing.md, paddingVertical: r.depth ? 7 : 10, gap: wide ? spacing.sm : 6, flexDirection: wide ? 'row' : 'column', alignItems: wide ? 'center' : 'stretch', backgroundColor: hovered ? colors.gray[50] : r.depth ? colors.gray[50] : 'transparent' })}
         >
           {wide ? (

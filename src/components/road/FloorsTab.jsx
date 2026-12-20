@@ -8,6 +8,7 @@ import { Button, Input } from '../departments/parts';
 import { showToast } from '../../utils/events';
 import { FLOOR_STAGES, floorStage, fmtDate } from './model';
 import PhotoStrip from './PhotoStrip';
+import AbbrText from '../glossary/AbbrText';
 
 const ORDER = ['CEL', 'GF', 'F1', 'F2', 'F3', 'F4', 'ROOF'];
 
@@ -70,7 +71,7 @@ export default function FloorsTab({ programmeId, acts, floors, today, onOpen, ma
             <Text style={{ fontSize: 17, fontWeight: '800', color: colors.gray[900] }}>{cell.floor.name} · {cell.stage}</Text>
             {cell.steps.map((a) => (
               <Pressable key={a.id} onPress={() => { setCell(null); onOpen(a.id); }} accessibilityRole="button" style={{ paddingVertical: 6 }}>
-                <Text style={{ fontSize: 14, color: colors.gray[900], fontWeight: '600' }}>{a.code ? `${a.code}  ` : ''}{a.name}</Text>
+                <AbbrText style={{ fontSize: 14, color: colors.gray[900], fontWeight: '600' }}>{a.code ? `${a.code}  ` : ''}{a.name}</AbbrText>
                 <Text style={{ fontSize: 12, color: colors.gray[500] }}>{a.status === 'done' ? 'Done' : `${fmtDate(a.early_start, { weekday: false })} to ${fmtDate(a.early_finish, { weekday: false })} · float ${a.total_float ?? '-'}`}</Text>
               </Pressable>
             ))}
@@ -101,7 +102,7 @@ function CheckRow({ c, may, onSign, programmeId, onChanged }) {
   };
   return (
     <View style={{ gap: 6, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: colors.gray[100] }}>
-      <Text style={{ fontSize: 13, color: colors.gray[900], fontWeight: '600' }}>{c.status === 'done' ? 'Done: ' : c.status === 'na' ? 'Not needed: ' : ''}{c.title}</Text>
+      <AbbrText style={{ fontSize: 13, color: colors.gray[900], fontWeight: '600' }}>{c.status === 'done' ? 'Done: ' : c.status === 'na' ? 'Not needed: ' : ''}{c.title}</AbbrText>
       {!!c.if_missed && c.status === 'open' && <Text style={{ fontSize: 12, color: colors.gray[600] }}>If missed: {c.if_missed}</Text>}
       {isPour && SIGNERS.map((role) => (
         <View key={role} style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>

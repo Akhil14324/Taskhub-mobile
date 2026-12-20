@@ -12,7 +12,7 @@ const DROP_MARK_AFTER = 'inset 0 -2px 0 #D4621A';
  * Rows only reorder within their own group (a section / list). onReorder(ids) gets the new
  * order of that group's row ids.
  */
-export default function useWebReorder(containerRef, { enabled, onReorder }) {
+export default function useWebReorder(containerRef, { enabled, onReorder, touch = false }) {
   useEffect(() => {
     if (Platform.OS !== 'web' || !enabled) return undefined;
     const root = containerRef.current;
@@ -69,6 +69,64 @@ export default function useWebReorder(containerRef, { enabled, onReorder }) {
       dragRow = null;
     };
 
+    // Phones and tablets: press and hold a row (about half a second) and it lifts; slide to its new place and let go. Same
+    // rows, same groups, same onReorder as the mouse drag. A short touch still scrolls and taps as usual.
+    let press = null; let lifted = null; let overT = null; let suppressClick = false;
+    const HOLD_MS = 450; const SLOP = 8;
+    const orderFrom = (row, over) => {
+      const group = row.dataset.group;
+      const after = over.dataset.dropAfter === '1';
+      const rows = [...root.querySelectorAll('[data-todo-row]')].filter((r) => r.dataset.group === group && r !== row);
+      const at = rows.indexOf(over);
+      rows.splice(after ? at + 1 : at, 0, row);
+      return rows.map((r) => Number(r.dataset.todoRow));
+    };
+    const clearT = () => { if (overT) overT.style.boxShadow = ''; overT = null; };
+    const endTouch = (commit) => {
+      clearTimeout(press?.timer);
+      if (lifted) {
+        lifted.style.opacity = ''; lifted.style.transform = '';
+        const row = lifted; const over = overT;
+        clearT(); lifted = null; suppressClick = true; setTimeout(() => { suppressClick = false; }, 350);
+        if (commit && over && over !== row) onReorder(orderFrom(row, over));
+      }
+      press = null;
+    };
+    const onPointerDown = (e) => {
+      if (e.pointerType === 'mouse') return;
+      const row = rowOf(e.target);
+      if (!row || !row.dataset.group) return;
+      press = { row, x: e.clientX, y: e.clientY, timer: setTimeout(() => {
+        lifted = row; row.style.opacity = '0.55';
+        try { navigator.vibrate && navigator.vibrate(12); } catch { /* not every phone vibrates */ }
+      }, HOLD_MS) };
+    };
+    const onPointerMove = (e) => {
+      if (!press) return;
+      if (!lifted) { if (Math.hypot(e.clientX - press.x, e.clientY - press.y) > SLOP) { clearTimeout(press.timer); press = null; } return; }
+      const hit = document.elementFromPoint(e.clientX, e.clientY);
+      const row = rowOf(hit);
+      if (!row || row === lifted || row.dataset.group !== lifted.dataset.group) return;
+      const rect = row.getBoundingClientRect();
+      const after = e.clientY > rect.top + rect.height / 2;
+      if (overT && overT !== row) overT.style.boxShadow = '';
+      overT = row; row.style.boxShadow = after ? DROP_MARK_AFTER : DROP_MARK; row.dataset.dropAfter = after ? '1' : '0';
+    };
+    const onTouchMove = (e) => { if (lifted && e.cancelable) e.preventDefault(); }; // the page must not scroll while a row is held
+    const onUp = () => endTouch(true);
+    const onCancel = () => endTouch(false);
+    const onClickCapture = (e) => { if (suppressClick) { e.stopPropagation(); e.preventDefault(); } };
+    const onContext = (e) => { if (press || lifted) e.preventDefault(); };
+    if (touch) {
+      root.addEventListener('pointerdown', onPointerDown);
+      root.addEventListener('pointermove', onPointerMove);
+      root.addEventListener('pointerup', onUp);
+      root.addEventListener('pointercancel', onCancel);
+      root.addEventListener('touchmove', onTouchMove, { passive: false });
+      root.addEventListener('click', onClickCapture, true);
+      root.addEventListener('contextmenu', onContext);
+    }
+
     root.addEventListener('dragstart', onDragStart);
     root.addEventListener('dragover', onDragOver);
     root.addEventListener('drop', onDrop);
@@ -78,9 +136,19 @@ export default function useWebReorder(containerRef, { enabled, onReorder }) {
       root.removeEventListener('dragover', onDragOver);
       root.removeEventListener('drop', onDrop);
       root.removeEventListener('dragend', onDragEnd);
+      if (touch) {
+        root.removeEventListener('pointerdown', onPointerDown);
+        root.removeEventListener('pointermove', onPointerMove);
+        root.removeEventListener('pointerup', onUp);
+        root.removeEventListener('pointercancel', onCancel);
+        root.removeEventListener('touchmove', onTouchMove);
+        root.removeEventListener('click', onClickCapture, true);
+        root.removeEventListener('contextmenu', onContext);
+        endTouch(false);
+      }
       onDragEnd();
     };
-  }, [containerRef, enabled, onReorder]);
+  }, [containerRef, enabled, onReorder, touch]);
 }
 
 /** Ref callback that makes a handle element draggable (web only). */
