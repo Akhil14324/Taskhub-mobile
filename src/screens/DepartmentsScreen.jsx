@@ -37,6 +37,8 @@ import DepartmentTimeline from '../components/departments/DepartmentTimeline';
 import StartPlanSheet from '../components/departments/StartPlanSheet';
 import { allWithSteps } from '../components/departments/steps';
 import DepartmentSwitcher, { pickable } from '../components/departments/work/DepartmentSwitcher';
+import RoadToOpening from '../components/road/RoadToOpening';
+import { useProgrammeId } from '../components/road/useRoad';
 import WorkView, { WorkHeader } from '../components/departments/work/WorkView';
 import CategoryPanel from '../components/departments/work/CategoryPanel';
 import useDepartmentCards from '../components/departments/work/useDepartmentCards';
@@ -162,7 +164,17 @@ export default function DepartmentsScreen() {
     const dept = biz.departments.find((d) => d.id === want?.department) || biz.departments[0];
     return dept ? { business: biz, row: dept } : null;
   }, [businesses, structure, want, picked, savedPick]);
+  // The road to opening (migration 115): a business with a programme opens on it; the switcher's first entry.
+  const progId = useProgrammeId(current?.business?.id);
+  const [roadFor, setRoadFor] = useState(null); // the business whose road is showing
+  useEffect(() => {
+    if (!current || progId === undefined) return;
+    if (!progId) { setRoadFor(null); return; }
+    if (roadFor !== current.business.id && !route.params?.departmentId && !route.params?.view) setRoadFor(current.business.id);
+  }, [progId, current?.business?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const roadOn = !!progId && !!current && roadFor === current.business.id;
   const pickDepartment = (business, department) => {
+    setRoadFor(null);
     const next = { business: business.id, department: department ? department.id : null };
     setPicked(next); setGoalFilter('all'); setQuick(null); setChip(null); setOpenIds(new Set());
     if (department) setItemAsync('departments.pick', JSON.stringify(next));
@@ -408,15 +420,17 @@ export default function DepartmentsScreen() {
           <ManageTab structure={structure} tasks={tasks} onChanged={() => { reloadStructure(); load(); }} />
         ) : (
           <View style={{ gap: spacing.lg, width: '100%', maxWidth: 1180, alignSelf: 'center' }}>
-            <DepartmentSwitcher structure={structure} value={current ? { business: current.business.id, department: current.row.id } : null} onPick={pickDepartment} />
-            {!current && !!savedPick !== undefined && <Text style={{ fontSize: 14, color: colors.gray[500] }}>{businesses.length ? 'Pick a department above.' : 'You are not part of a business yet.'}</Text>}
-            {!!current && (
+            <DepartmentSwitcher structure={structure} value={current && !roadOn ? { business: current.business.id, department: current.row.id } : current ? { business: current.business.id, department: null } : null} onPick={pickDepartment}
+              road={progId && current ? { active: roadOn, onPick: () => setRoadFor(current.business.id) } : null} />
+            {roadOn && <RoadToOpening programmeId={progId} onOpenTask={(id) => setOpenId(id)} />}
+            {!roadOn && !current && !!savedPick !== undefined && <Text style={{ fontSize: 14, color: colors.gray[500] }}>{businesses.length ? 'Pick a department above.' : 'You are not part of a business yet.'}</Text>}
+            {!!current && !roadOn && (
               <WorkHeader
                 name={current.row.name} businessName={current.business.name} model={model || { progress: { done: 0, total: 0, pct: 0 }, counts: {} }}
                 active={layout === 'work' ? chip : null} onChip={pickChip}
               />
             )}
-            {(layout === 'work' || !!data) ? tasksPane : <ActivityIndicator color={BRAND} style={{ marginTop: spacing.xl }} />}
+            {roadOn ? null : (layout === 'work' || !!data) ? tasksPane : <ActivityIndicator color={BRAND} style={{ marginTop: spacing.xl }} />}
           </View>
         ))}
         {!!data?.truncated && note('Only the first 3000 tasks are shown.')}

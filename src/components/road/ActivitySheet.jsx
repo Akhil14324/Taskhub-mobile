@@ -1,0 +1,231 @@
+import { useCallback, useEffect, useState } from 'react';
+import { View, Text, ScrollView, Pressable, ActivityIndicator } from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import api from '../../api/client';
+import BottomSheet from '../BottomSheet';
+import { useColors } from '../../context/ThemeContext';
+import { spacing, radius, BRAND } from '../../theme/theme';
+import { showToast, confirmDialog } from '../../utils/events';
+import { Button, Card, Pill, Input, Select } from '../departments/parts';
+import { fmtDate, KIND_LABEL, STATUS_LABEL, rupees } from './model';
+
+const REASONS = [['rain', 'Rain'], ['labour', 'Labour'], ['material_late', 'Material late'], ['drawing_late', 'Drawing late'], ['payment_late', 'Payment late'], ['approval_late', 'Approval late'], ['design_change', 'Design change'], ['other', 'Other']];
+
+/** Ask something with a short text answer (a reason). Resolves to the text, or null when cancelled. */
+function ReasonBox({ title, message, chips, onCancel, onSend, confirm = 'Go ahead anyway', required = true }) {
+  const colors = useColors();
+  const [text, setText] = useState('');
+  const [chip, setChip] = useState(null);
+  const ok = !required || (chips ? !!chip : !!text.trim());
+  return (
+    <Card style={{ borderColor: colors.amber[400] || colors.gray[300] }}>
+      <Text style={{ fontSize: 15, fontWeight: '700', color: colors.gray[900] }}>{title}</Text>
+      {!!message && <Text style={{ fontSize: 13, color: colors.gray[700] }}>{message}</Text>}
+      {!!chips && (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+          {chips.map(([k, l]) => (
+            <Pressable key={k} onPress={() => setChip(k)} accessibilityRole="button" accessibilityState={{ selected: chip === k }}
+              style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.full, backgroundColor: chip === k ? BRAND : colors.gray[100] }}>
+              <Text style={{ fontSize: 13, color: chip === k ? '#fff' : colors.gray[800], fontWeight: '600' }}>{l}</Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
+      <Input value={text} onChangeText={setText} placeholder={chips ? 'A short note (optional)' : 'A short reason'} multiline />
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <Button label="Not yet" onPress={onCancel} />
+        <Button tone="solid" label={confirm} disabled={!ok} onPress={() => onSend({ reason: chip || text.trim(), note: chips ? text.trim() : '', text: text.trim() })} />
+      </View>
+    </Card>
+  );
+}
+
+function StepRow({ a, onOpen, extra }) {
+  const colors = useColors();
+  return (
+    <Pressable onPress={() => onOpen(a.id)} accessibilityRole="button" accessibilityLabel={`${a.code || ''} ${a.name}`}
+      style={({ hovered }) => ({ flexDirection: 'row', gap: 8, alignItems: 'flex-start', paddingVertical: 8, paddingHorizontal: 8, borderRadius: radius.md, backgroundColor: hovered ? colors.gray[100] : 'transparent' })}>
+      <Ionicons name={a.status === 'done' ? 'checkmark-circle' : a.is_critical ? 'flash' : 'ellipse-outline'} size={16} color={a.status === 'done' ? colors.green[600] : a.is_critical ? BRAND : colors.gray[400]} style={{ marginTop: 2 }} />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={{ fontSize: 13, color: colors.gray[900], fontWeight: '600' }}>{a.code ? `${a.code}  ` : ''}{a.name}</Text>
+        <Text style={{ fontSize: 12, color: colors.gray[500] }}>
+          {a.department}{a.floor ? ` · ${a.floor}` : ''} · {a.status === 'done' ? 'done' : `${fmtDate(a.early_start, { weekday: false })} to ${fmtDate(a.early_finish, { weekday: false })}`}
+          {a.total_float != null && a.status !== 'done' ? ` · float ${a.total_float} wd` : ''}{extra ? ` · ${extra}` : ''}
+        </Text>
+      </View>
+    </Pressable>
+  );
+}
+
+/**
+ * One step of the road to opening: dates, what it waits for (the driving one first), what it unblocks, the checks it gates,
+ * the task behind it, and Start / Done / Reopen with the warn gate (what is still open, then "Go ahead anyway" with a reason).
+ * People who lead the work can change its length and links, and see what a slip costs (an estimate).
+ */
+export default function ActivitySheet({ programmeId, activityId, byId, onClose, onOpen, onOpenTask, onChanged, mayEdit }) {
+  const colors = useColors();
+  const [d, setD] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [ask, setAsk] = useState(null); // { kind, body, blocking?, ... }
+  const [days, setDays] = useState('4');
+  const [cost, setCost] = useState(null);
+  const [dur, setDur] = useState('');
+  const [link, setLink] = useState('');
+  const [hits, setHits] = useState([]);
+
+  const load = useCallback(async () => {
+    if (!activityId) return;
+    try { const r = await api.get(`/programmes/${programmeId}/activities/${activityId}`, { __skipOops: true }); setD(r.data); setDur(String(r.data.activity.duration_days || '')); } catch { setD(null); }
+  }, [programmeId, activityId]);
+  useEffect(() => { setD(null); setAsk(null); setCost(null); if (activityId) load(); }, [activityId, load]);
+  useEffect(() => { if (!link.trim()) { setHits([]); return undefined; } const t = setTimeout(async () => {
+    try { const r = await api.get(`/programmes/${programmeId}/resolve`, { params: { q: link }, __skipOops: true }); setHits(r.data.matches || []); } catch { setHits([]); }
+  }, 250); return () => clearTimeout(t); }, [link, programmeId]);
+
+  const a = d?.activity; const row = byId?.get(activityId) || a;
+  const act = async (verb, body = {}) => {
+    setBusy(true);
+    try {
+      await api.post(`/programmes/${programmeId}/activities/${activityId}/${verb}`, body, { __skipOops: true });
+      setAsk(null); showToast({ message: verb === 'done' ? 'Marked done' : verb === 'start' ? 'Started' : 'Reopened' });
+      await load(); onChanged?.();
+    } catch (e) {
+      const r = e?.response?.data || {};
+      if (e?.response?.status === 409 && r.code === 'gate_open') setAsk({ kind: 'gate', verb, body, blocking: r.blocking || [] });
+      else if (e?.response?.status === 409 && r.code === 'photo_needed') setAsk({ kind: 'photo', verb, body });
+      else if (e?.response?.status === 409 && r.code === 'delay_reason') setAsk({ kind: 'delay', verb, body, days: r.days, message: r.error });
+      else showToast({ message: r.error || 'That did not work', tone: 'error' });
+    } finally { setBusy(false); }
+  };
+  const patch = async (payload) => {
+    setBusy(true);
+    try { await api.patch(`/programmes/${programmeId}/activities/${activityId}`, payload, { __skipOops: true }); setAsk(null); showToast({ message: 'Saved. Dates are being worked out again.' }); await load(); onChanged?.(); }
+    catch (e) { const r = e?.response?.data || {}; if (r.code === 'delay_reason') setAsk({ kind: 'delay-edit', payload, days: r.days, message: r.error }); else showToast({ message: r.error || 'Could not save', tone: 'error' }); }
+    finally { setBusy(false); }
+  };
+  const addLink = async (other) => {
+    try { await api.post(`/programmes/${programmeId}/links`, { pred_id: other.id, succ_id: activityId }, { __skipOops: true }); setLink(''); setHits([]); showToast({ message: `${other.code || other.name} now has to finish first` }); await load(); onChanged?.(); }
+    catch (e) { showToast({ message: e?.response?.data?.error || 'Could not add the link', tone: 'error' }); }
+  };
+  const dropLink = async (other) => {
+    if (!(await confirmDialog({ title: 'Remove this link?', message: `${other.code || ''} ${other.name} will no longer have to finish first.`, confirmLabel: 'Remove', destructive: true }))) return;
+    try { await api.delete(`/programmes/${programmeId}/links`, { data: { pred_id: other.id, succ_id: activityId, type: other.link?.type || 'FS' }, __skipOops: true }); await load(); onChanged?.(); }
+    catch (e) { showToast({ message: e?.response?.data?.error || 'Could not remove the link', tone: 'error' }); }
+  };
+  const runCost = async () => { try { const r = await api.get(`/programmes/${programmeId}/delay-cost`, { params: { activity: activityId, days }, __skipOops: true }); setCost(r.data); } catch { setCost(null); } };
+
+  return (
+    <BottomSheet visible={!!activityId} onClose={onClose} avoidKeyboard>
+      <ScrollView style={{ maxHeight: 640 }} contentContainerStyle={{ padding: spacing.md, gap: spacing.md }}>
+        {!d && <ActivityIndicator color={BRAND} />}
+        {!!d && (
+          <>
+            <View style={{ gap: 4 }}>
+              <Text style={{ fontSize: 12, color: colors.gray[500], fontWeight: '700' }}>{a.code || a.key} · {KIND_LABEL[a.kind] || a.kind}{a.is_critical ? ' · on the critical road' : ''}</Text>
+              <Text style={{ fontSize: 18, fontWeight: '800', color: colors.gray[900] }}>{a.name}</Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
+                <Pill label={STATUS_LABEL[a.status]} color={a.status === 'done' ? colors.green[600] : a.status === 'in_progress' ? BRAND : colors.gray[600]} />
+                {!!a.department && <Pill label={a.department} color={colors.gray[600]} />}
+                {!!a.floor && <Pill label={a.floor} color={colors.gray[600]} />}
+                {a.total_float != null && a.status !== 'done' && <Pill label={`Float ${a.total_float} wd`} color={a.total_float < 0 ? colors.red[600] : a.total_float < 10 ? colors.amber[600] : colors.green[600]} />}
+              </View>
+              <Text style={{ fontSize: 13, color: colors.gray[700], marginTop: 4 }}>
+                Early {fmtDate(a.early_start)} to {fmtDate(a.early_finish)} · Latest finish {fmtDate(a.late_finish)}
+              </Text>
+              <Text style={{ fontSize: 12, color: colors.gray[500] }}>{a.duration_days} working days (estimate){row?.slip_days > 0 ? ` · ${row.slip_days} wd later than the baseline` : ''}{d.baseline ? ` · baseline finish ${fmtDate(d.baseline.ef, { weekday: false })}` : ''}</Text>
+              {!!d.conditional && <Text style={{ fontSize: 12, color: colors.amber[700] }}>Only if: {d.conditional.replace(/_/g, ' ')}</Text>}
+              {!!d.note && <Text style={{ fontSize: 13, color: colors.gray[700] }}>{d.note}</Text>}
+            </View>
+
+            {!!ask && ask.kind === 'gate' && (
+              <ReasonBox title="These are still open" message={ask.blocking.map((b) => `${b.code || ''} ${b.name}`.trim()).join('\n')}
+                onCancel={() => setAsk(null)} onSend={({ text }) => act(ask.verb, { ...ask.body, override_reason: text })} />
+            )}
+            {!!ask && ask.kind === 'photo' && (
+              <ReasonBox title="Add a site photo" message="Add at least one photo to the task (open the task, Files), or say why there is none." confirm="Go without a photo"
+                onCancel={() => setAsk(null)} onSend={({ text }) => act(ask.verb, { ...ask.body, skip_photo_reason: text })} />
+            )}
+            {!!ask && ask.kind === 'delay' && (
+              <ReasonBox title="What caused the delay?" message={ask.message} chips={REASONS} confirm="Save"
+                onCancel={() => setAsk(null)} onSend={({ reason, note }) => act(ask.verb, { ...ask.body, delay: { reason, note } })} />
+            )}
+            {!!ask && ask.kind === 'delay-edit' && (
+              <ReasonBox title="What caused the delay?" message={ask.message} chips={REASONS} confirm="Save"
+                onCancel={() => setAsk(null)} onSend={({ reason, note }) => patch({ ...ask.payload, delay: { reason, note, days: ask.days } })} />
+            )}
+
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {a.status === 'open' && a.kind !== 'milestone' && <Button icon="play" label="Start" disabled={busy} onPress={() => act('start')} />}
+              {a.status !== 'done' && a.kind !== 'milestone' && <Button tone="solid" icon="checkmark" label="Done" disabled={busy} onPress={() => act('done')} />}
+              {a.status === 'done' && <Button icon="refresh" label="Reopen" disabled={busy} onPress={() => act('reopen')} />}
+              {!!d.todo_id && <Button icon="open-outline" label="Open task" onPress={() => onOpenTask?.(d.todo_id)} />}
+            </View>
+
+            <View>
+              <Text style={{ fontSize: 13, fontWeight: '800', color: colors.gray[700] }}>{d.ready || a.status === 'done' ? 'Waits for' : 'Waits for (open)'}</Text>
+              {!d.blockers.length && <Text style={{ fontSize: 13, color: colors.gray[500], padding: 8 }}>{a.status === 'done' ? 'Done.' : 'Nothing open. It can start.'}</Text>}
+              {d.blockers.map((b) => (
+                <View key={b.id}>
+                  <StepRow a={b} onOpen={onOpen} extra={b.driving ? 'sets its date' : ''} />
+                  {mayEdit && <Pressable onPress={() => dropLink(b)} accessibilityRole="button" style={{ position: 'absolute', right: 6, top: 8 }}><Ionicons name="close-circle-outline" size={16} color={colors.gray[400]} /></Pressable>}
+                </View>
+              ))}
+            </View>
+
+            <View>
+              <Text style={{ fontSize: 13, fontWeight: '800', color: colors.gray[700] }}>Unblocks · {d.unblocks.downstream_count} open steps downstream, {d.unblocks.downstream_critical} critical</Text>
+              {d.unblocks.direct.slice(0, 8).map((u) => <StepRow key={u.id} a={u} onOpen={onOpen} />)}
+              {d.unblocks.direct.length > 8 && <Text style={{ fontSize: 12, color: colors.gray[500], padding: 8 }}>and {d.unblocks.direct.length - 8} more</Text>}
+            </View>
+
+            {!!d.checks.length && (
+              <View>
+                <Text style={{ fontSize: 13, fontWeight: '800', color: colors.gray[700] }}>Checks it gates</Text>
+                {d.checks.map((c) => (
+                  <Text key={c.id} style={{ fontSize: 13, color: colors.gray[800], paddingVertical: 4 }}>
+                    {c.status === 'done' ? 'Done: ' : c.status === 'na' ? 'Not needed: ' : ''}{c.title}{c.impact === 'cannot_fix' ? ' (cannot be fixed later)' : ''}
+                  </Text>
+                ))}
+              </View>
+            )}
+
+            {mayEdit && (
+              <Card>
+                <Text style={{ fontSize: 13, fontWeight: '800', color: colors.gray[700] }}>Change the plan</Text>
+                <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+                  <Text style={{ fontSize: 13, color: colors.gray[700] }}>Working days (estimate)</Text>
+                  <Input value={dur} onChangeText={setDur} keyboardType="number-pad" style={{ width: 70 }} />
+                  <Button small label="Save" disabled={busy || String(a.duration_days) === dur} onPress={() => patch({ duration_days: Number(dur) })} />
+                </View>
+                <Text style={{ fontSize: 13, color: colors.gray[700] }}>This one waits for:</Text>
+                <Input value={link} onChangeText={setLink} placeholder="Search a code (A2.03) or a name" />
+                {hits.filter((h) => h.id !== activityId).slice(0, 6).map((h) => (
+                  <Pressable key={h.id} onPress={() => addLink(h)} accessibilityRole="button" style={{ paddingVertical: 6 }}>
+                    <Text style={{ fontSize: 13, color: BRAND }}>{h.code ? `${h.code}  ` : ''}{h.name}</Text>
+                  </Pressable>
+                ))}
+              </Card>
+            )}
+
+            <Card>
+              <Text style={{ fontSize: 13, fontWeight: '800', color: colors.gray[700] }}>If this slips by</Text>
+              <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+                <Input value={days} onChangeText={setDays} keyboardType="number-pad" style={{ width: 70 }} />
+                <Text style={{ fontSize: 13, color: colors.gray[700] }}>working days</Text>
+                <Button small label="Work it out" onPress={runCost} />
+              </View>
+              {!!cost && (
+                <Text style={{ fontSize: 13, color: colors.gray[900] }}>
+                  {cost.opening_slip_days > 0
+                    ? `The opening moves ${cost.opening_slip_days} working days to ${fmtDate(cost.new_opening)}, about ${rupees(cost.rupees)} (estimate).`
+                    : `The opening does not move: it has ${Math.max(0, cost.float_days ?? 0)} working days of float on this path.`}
+                  {cost.cannot_fix_checks?.length ? `\nChecks that cannot be fixed later: ${cost.cannot_fix_checks.map((c) => c.title).join('; ')}` : ''}
+                </Text>
+              )}
+            </Card>
+          </>
+        )}
+      </ScrollView>
+    </BottomSheet>
+  );
+}
