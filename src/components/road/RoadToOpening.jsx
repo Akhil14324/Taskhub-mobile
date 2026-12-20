@@ -78,8 +78,8 @@ export default function RoadToOpening({ programmeId, onOpenTask }) {
       {tab === 'drawings' && <DrawingsTab programmeId={programmeId} may={may} />}
       {tab === 'settings' && <SettingsTab programmeId={programmeId} road={r.road} may={may} onChanged={r.reload} />}
 
-      <ActivitySheet programmeId={programmeId} activityId={openId} byId={r.byId} road={r.road} onAddAfter={(a) => { setOpenId(null); setAdding({ start: a }); }} mayEdit={may} onClose={() => setOpenId(null)} onOpen={open} onOpenTask={(id) => { setOpenId(null); onOpenTask?.(id); }} onChanged={r.reload} />
-      <AddStepSheet visible={!!adding} start={adding?.start} programmeId={programmeId} road={r.road} departments={r.departments} floors={r.floors} onClose={() => setAdding(null)} onAdded={(a) => { r.reload(); setOpenId(a.id); }} />
+      <ActivitySheet programmeId={programmeId} activityId={openId} byId={r.byId} road={r.road} onAddAfter={(a) => { setOpenId(null); setAdding({ start: a }); }} onEditStep={(a) => { setOpenId(null); setAdding({ edit: a }); }} mayEdit={may} onClose={() => setOpenId(null)} onOpen={open} onOpenTask={(id) => { setOpenId(null); onOpenTask?.(id); }} onChanged={r.reload} />
+      <AddStepSheet visible={!!adding} start={adding?.start} edit={adding?.edit} programmeId={programmeId} road={r.road} departments={r.departments} floors={r.floors} onClose={() => setAdding(null)} onAdded={(a) => { r.reload(); setOpenId(a.id); }} />
       <BottomSheet visible={sheet != null} onClose={() => setSheet(null)}>
         <ScrollView style={{ maxHeight: 620 }} contentContainerStyle={{ padding: spacing.md, gap: spacing.sm }}>
           <Text style={{ fontSize: 17, fontWeight: '800', color: colors.gray[900] }}>Next 2 weeks</Text>
