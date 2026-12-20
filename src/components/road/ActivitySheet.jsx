@@ -9,6 +9,7 @@ import { showToast, confirmDialog } from '../../utils/events';
 import { Button, Card, Pill, Input, Select } from '../departments/parts';
 import { fmtDate, KIND_LABEL, STATUS_LABEL, rupees } from './model';
 import PhotoStrip from './PhotoStrip';
+import { AddCheckSheet } from './AddPlanItemSheets';
 import AbbrText from '../glossary/AbbrText';
 
 const REASONS = [['rain', 'Rain'], ['labour', 'Labour'], ['material_late', 'Material late'], ['drawing_late', 'Drawing late'], ['payment_late', 'Payment late'], ['approval_late', 'Approval late'], ['design_change', 'Design change'], ['other', 'Other']];
@@ -74,6 +75,7 @@ export default function ActivitySheet({ programmeId, activityId, byId, road, onA
   const [dur, setDur] = useState('');
   const [link, setLink] = useState('');
   const [hits, setHits] = useState([]);
+  const [addCheck, setAddCheck] = useState(false);
   const [lic, setLic] = useState(null); // { ref_no, issued_on, valid_until } while the certificate details are asked after an approval is done
 
   const load = useCallback(async () => {
@@ -130,6 +132,8 @@ export default function ActivitySheet({ programmeId, activityId, byId, road, onA
   const runCost = async () => { try { const r = await api.get(`/programmes/${programmeId}/delay-cost`, { params: { activity: activityId, days }, __skipOops: true }); setCost(r.data); } catch { setCost(null); } };
 
   return (
+    <>
+    <AddCheckSheet visible={addCheck && !!a} programmeId={programmeId} gate={a ? { id: a.id, name: a.name } : null} onClose={() => setAddCheck(false)} onAdded={load} />
     <BottomSheet visible={!!activityId} onClose={onClose} avoidKeyboard>
       <ScrollView style={{ maxHeight: 640 }} contentContainerStyle={{ padding: spacing.md, gap: spacing.md }}>
         {!d && <ActivityIndicator color={BRAND} />}
@@ -196,6 +200,7 @@ export default function ActivitySheet({ programmeId, activityId, byId, road, onA
               {!!d.todo_id && <Button icon="open-outline" label="Open task" onPress={() => onOpenTask?.(d.todo_id)} />}
               {mayEdit && !!onEditStep && a.kind !== 'milestone' && <Button icon="create-outline" label="Fix this step" onPress={() => onEditStep({ id: a.id, name: a.name, kind: a.kind, floor: a.floor, department_id: a.department_id, todo_id: d.todo_id, note: d.note })} />}
               {mayEdit && a.kind !== 'milestone' && a.status !== 'done' && <Button icon="trash-outline" tone="danger" label="Remove from the plan" onPress={removeStep} />}
+              {mayEdit && <Button icon="shield-checkmark-outline" label="Add a check before this" onPress={() => setAddCheck(true)} />}
               {mayEdit && !!onAddAfter && <Button icon="git-branch-outline" label="Add a step after this" onPress={() => onAddAfter({ id: a.id, code: a.code, name: a.name, department_id: a.department_id })} />}
             </View>
 
@@ -265,5 +270,6 @@ export default function ActivitySheet({ programmeId, activityId, byId, road, onA
         )}
       </ScrollView>
     </BottomSheet>
+    </>
   );
 }

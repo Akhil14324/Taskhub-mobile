@@ -74,7 +74,7 @@ export default function RoadToOpening({ programmeId, onOpenTask }) {
       {tab === 'plan' && <PlanTab road={r.road} acts={r.acts} links={r.links} byId={r.byId} floors={r.floors} departments={r.departments} today={r.today} onOpen={open} />}
       {tab === 'floors' && <FloorsTab programmeId={programmeId} acts={r.acts} floors={r.floors} today={r.today} onOpen={open} may={may} />}
       {tab === 'approvals' && <ApprovalsTab programmeId={programmeId} acts={r.acts.filter((a) => a.kind === 'approval')} today={r.today} onOpen={open} may={may} onChanged={r.reload} />}
-      {tab === 'orders' && <OrdersTab programmeId={programmeId} today={r.today} onOpenTask={onOpenTask} may={may} />}
+      {tab === 'orders' && <OrdersTab programmeId={programmeId} businessId={r.road.programme.business_id} today={r.today} onOpenTask={onOpenTask} may={may} />}
       {tab === 'drawings' && <DrawingsTab programmeId={programmeId} may={may} />}
       {tab === 'settings' && <SettingsTab programmeId={programmeId} road={r.road} may={may} onChanged={r.reload} />}
 

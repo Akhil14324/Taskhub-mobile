@@ -9,6 +9,7 @@ import { showToast } from '../../utils/events';
 import { FLOOR_STAGES, floorStage, fmtDate } from './model';
 import PhotoStrip from './PhotoStrip';
 import AbbrText from '../glossary/AbbrText';
+import { AddCheckSheet } from './AddPlanItemSheets';
 
 const ORDER = ['CEL', 'GF', 'F1', 'F2', 'F3', 'F4', 'ROOF'];
 
@@ -20,6 +21,7 @@ const ORDER = ['CEL', 'GF', 'F1', 'F2', 'F3', 'F4', 'ROOF'];
 export default function FloorsTab({ programmeId, acts, floors, today, onOpen, may }) {
   const colors = useColors();
   const [cell, setCell] = useState(null);
+  const [addCheck, setAddCheck] = useState(false);
   const [checks, setChecks] = useState([]);
   const rows = ORDER.map((c) => floors.find((f) => f.code === c)).filter(Boolean);
   const grid = new Map();
@@ -65,6 +67,7 @@ export default function FloorsTab({ programmeId, acts, floors, today, onOpen, ma
         </View>
       </ScrollView>
       <Text style={{ fontSize: 12, color: colors.gray[500] }}>Green has room, amber has under 10 working days of float, red is late or has none. Steps are placed by their names; the floor of a step is as on the drawings.</Text>
+      <AddCheckSheet visible={addCheck && !!cell} programmeId={programmeId} floor={cell?.floor} onClose={() => setAddCheck(false)} onAdded={() => cell && open(cell.floor, cell.stage)} />
       <BottomSheet visible={!!cell} onClose={() => setCell(null)}>
         <ScrollView style={{ maxHeight: 620 }} contentContainerStyle={{ padding: spacing.md, gap: spacing.sm }}>
           {!!cell && <>
@@ -75,7 +78,10 @@ export default function FloorsTab({ programmeId, acts, floors, today, onOpen, ma
                 <Text style={{ fontSize: 12, color: colors.gray[500] }}>{a.status === 'done' ? 'Done' : `${fmtDate(a.early_start, { weekday: false })} to ${fmtDate(a.early_finish, { weekday: false })} · float ${a.total_float ?? '-'}`}</Text>
               </Pressable>
             ))}
-            <Text style={{ fontSize: 14, fontWeight: '800', color: colors.gray[800], marginTop: 8 }}>Checks for this floor</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 }}>
+              <Text style={{ flex: 1, fontSize: 14, fontWeight: '800', color: colors.gray[800] }}>Checks for this floor</Text>
+              {may && <Button small icon="add" label="Add a check" onPress={() => setAddCheck(true)} />}
+            </View>
             {!checks.length && <Text style={{ fontSize: 13, color: colors.gray[500] }}>No checks are tied to this floor.</Text>}
             {checks.map((c) => <CheckRow key={c.id} c={c} may={may} onSign={sign} programmeId={programmeId} onChanged={() => open(cell.floor, cell.stage)} />)}
           </>}
