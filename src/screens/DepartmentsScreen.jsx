@@ -38,6 +38,9 @@ import StartPlanSheet from '../components/departments/StartPlanSheet';
 import { allWithSteps } from '../components/departments/steps';
 import DepartmentSwitcher, { pickable } from '../components/departments/work/DepartmentSwitcher';
 import RoadToOpening from '../components/road/RoadToOpening';
+import { useTaskCodes } from '../components/departments/codes';
+import DepartmentKanban from '../components/departments/DepartmentKanban';
+import DependencyTimeline from '../components/departments/DependencyTimeline';
 import { useProgrammeId } from '../components/road/useRoad';
 import WorkView, { WorkHeader } from '../components/departments/work/WorkView';
 import CategoryPanel from '../components/departments/work/CategoryPanel';
@@ -166,6 +169,12 @@ export default function DepartmentsScreen() {
   }, [businesses, structure, want, picked, savedPick]);
   // The road to opening (migration 115): a business with a programme opens on it; the switcher's first entry.
   const progId = useProgrammeId(current?.business?.id);
+  const [isEditor, setIsEditor] = useState(false); // a department editor or leadership: may change status columns, order and links
+  useEffect(() => {
+    if (!current?.business?.id) return;
+    api.get('/department-tools/me', { params: { business_id: current.business.id }, __skipOops: true }).then((r) => setIsEditor(!!r.data.editor)).catch(() => setIsEditor(false));
+  }, [current?.business?.id]);
+  useTaskCodes(current?.business?.id); // task codes (C12.07) shown on every row, card and task window
   const [roadFor, setRoadFor] = useState(null); // the business whose road is showing
   useEffect(() => {
     if (!current || progId === undefined) return;
@@ -274,7 +283,7 @@ export default function DepartmentsScreen() {
       )}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm }}>
         <SlideGroup style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }} pillStyle={{ borderRadius: radius.full }}>
-          {[['work', 'Work', 'albums-outline'], ['list', 'List', 'list-outline'], ['flow', 'Workflow', 'git-network-outline'], ['timeline', 'Timeline', 'analytics-outline'], ['overview', 'Manager view', 'speedometer-outline'], ['vendors', 'Vendors', 'call-outline']].map(([key, label, icon]) => (
+          {[['work', 'Work', 'albums-outline'], ['list', 'List', 'list-outline'], ['flow', 'Workflow', 'git-network-outline'], ['timeline', 'Timeline', 'analytics-outline'], ...(progId ? [['deps', 'Dependency timeline', 'git-compare-outline']] : []), ['board', 'Board', 'grid-outline'], ['overview', 'Manager view', 'speedometer-outline'], ['vendors', 'Vendors', 'call-outline']].map(([key, label, icon]) => (
             <SlideItem key={key} active={layout === key}>
               <AnimatedPressable
                 onPress={() => { setLayout(key); setQuick(null); if (key !== 'work') setChip(null); }} accessibilityRole="tab" accessibilityState={{ selected: layout === key }} accessibilityLabel={label}
@@ -327,6 +336,12 @@ export default function DepartmentsScreen() {
             columns={columns} onDates={stepDates.edit} empty="Nothing here right now." onChanged={reloadAll} candidates={everything}
           />
         </View>
+      )}
+      {layout === 'board' && !!current?.row.id && (
+        <DepartmentKanban departmentId={current.row.id} mayEdit={isEditor} onOpen={(id) => setOpenId(id)} version={data?.tasks?.length} />
+      )}
+      {layout === 'deps' && !!progId && (
+        <DependencyTimeline programmeId={progId} departmentId={current?.row.id} onOpenTask={(id) => setOpenId(id)} />
       )}
       {layout === 'timeline' && (
         <DepartmentTimeline

@@ -6,9 +6,37 @@ import { spacing } from '../../theme/theme';
 import { showToast } from '../../utils/events';
 import { Button, Card, Check, Input, Select } from '../departments/parts';
 import { fmtDate } from './model';
+import useDirectory from '../../hooks/useDirectory';
 
 const DAYS = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat'], [0, 'Sun']];
 const REASON_LABEL = { rain: 'Rain', labour: 'Labour', material_late: 'Material late', drawing_late: 'Drawing late', payment_late: 'Payment late', approval_late: 'Approval late', design_change: 'Design change', other: 'Other' };
+
+/** Department editors (full control of every department task in the business) and the department letters of the task codes. */
+function EditorsCard({ businessId, may }) {
+  const colors = useColors();
+  const dir = useDirectory();
+  const people = dir.users || dir.directory || dir || [];
+  const [eds, setEds] = useState([]); const [q, setQ] = useState(''); const [letters, setLetters] = useState([]);
+  const load = () => {
+    api.get('/department-tools/editors', { params: { business_id: businessId }, __skipOops: true }).then((r) => setEds(r.data)).catch(() => {});
+    api.get('/departments/structure', { __skipOops: true }).then((r) => { const b = (r.data.businesses || []).find((x) => x.id === businessId); setLetters((b?.departments || []).map((d) => ({ id: d.id, name: d.name, letter: d.code_letter }))); }).catch(() => {});
+  };
+  useEffect(load, [businessId]);
+  const hits = q.trim().length < 2 ? [] : (Array.isArray(people) ? people : []).filter((u) => `${u.name} ${u.username}`.toLowerCase().includes(q.toLowerCase()) && !eds.some((e) => e.id === u.id)).slice(0, 6);
+  const run = async (fn, ok) => { try { await fn(); showToast({ message: ok }); load(); } catch (e) { showToast({ message: e?.response?.data?.error || 'That did not work', tone: 'error' }); } };
+  return (
+    <Card>
+      <Text style={{ fontSize: 15, fontWeight: '800', color: colors.gray[900] }}>Department editors</Text>
+      <Text style={{ fontSize: 12, color: colors.gray[500] }}>They see every department task in this business and can change everything on it. Gates only warn them.</Text>
+      {eds.map((e) => (<View key={e.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Text style={{ flex: 1, fontSize: 14, color: colors.gray[900] }}>{e.name}</Text>{may && <Button small label="Remove" onPress={() => run(() => api.delete('/department-tools/editors', { params: { business_id: businessId, user_id: e.id }, __skipOops: true }), `${e.name} removed`)} />}</View>))}
+      {may && <Input value={q} onChangeText={setQ} placeholder="Add a person: type a name" />}
+      {hits.map((u) => (<View key={u.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Text style={{ flex: 1, fontSize: 14, color: colors.gray[900] }}>{u.name}</Text><Button small label="Add" onPress={() => run(async () => { await api.post('/department-tools/editors', { business_id: businessId, user_id: u.id }, { __skipOops: true }); setQ(''); }, `${u.name} added`)} /></View>))}
+      <Text style={{ fontSize: 14, fontWeight: '800', color: colors.gray[900], marginTop: 8 }}>Code letters</Text>
+      <Text style={{ fontSize: 12, color: colors.gray[500] }}>The first part of every task code (C12.07). One or two letters, different for each department.</Text>
+      {letters.map((d) => (<View key={d.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Text style={{ flex: 1, fontSize: 13, color: colors.gray[800] }}>{d.name}</Text><Input defaultValue={d.letter || ''} editable={may} maxLength={2} autoCapitalize="characters" style={{ width: 56 }} placeholder="?" onEndEditing={(e) => e.nativeEvent.text && run(() => api.put(`/department-tools/departments/${d.id}/letter`, { letter: e.nativeEvent.text }, { __skipOops: true }), 'Letter saved')} /></View>))}
+    </Card>
+  );
+}
 
 /** Settings for leadership and department editors: dates, gate mode, cost per day, working days, holidays, rain, conditions, baselines, delays. */
 export default function SettingsTab({ programmeId, road, may, onChanged }) {
@@ -73,6 +101,7 @@ export default function SettingsTab({ programmeId, road, may, onChanged }) {
           {delays.entries.slice(0, 10).map((d) => <Text key={d.id} style={{ fontSize: 12, color: colors.gray[700] }}>{fmtDate(String(d.logged_at).slice(0, 10), { weekday: false })} · {d.key} {d.activity.slice(0, 48)} · +{d.days} wd · {REASON_LABEL[d.reason] || d.reason}{d.note ? ` (${d.note})` : ''}</Text>)}
         </>}
       </Card>
+      <EditorsCard businessId={p.business_id} may={may} />
       {!!events.length && (
         <Card>
           <Text style={{ fontSize: 15, fontWeight: '800', color: colors.gray[900] }}>Recent changes</Text>

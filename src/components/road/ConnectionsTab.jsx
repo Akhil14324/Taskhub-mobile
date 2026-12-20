@@ -58,7 +58,7 @@ export default function ConnectionsTab({ programmeId, road, acts, links, byId, t
 
   useEffect(() => {
     if (!lay || zoom != null) return;
-    setZoom(Math.min(1, Math.max(0.25, (box.w - 8) / lay.width)));
+    setZoom(Math.min(1, Math.max(0.5, (box.w - 8) / lay.width))); // never so small that the words cannot be read; scroll sideways instead
   }, [lay, box.w, zoom]);
 
   const onWheel = Platform.OS === 'web' ? (e) => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); setZoom((z) => Math.min(2, Math.max(0.2, (z || 1) * (e.deltaY < 0 ? 1.1 : 0.9)))); } } : undefined;
@@ -184,7 +184,7 @@ export default function ConnectionsTab({ programmeId, road, acts, links, byId, t
               const a = lay.boxes.get(l.from); const b = lay.boxes.get(l.to); const fb = blockById.get(l.from); const tb = blockById.get(l.to);
               const cross = fb.department_id !== tb.department_id;
               const dim = blockChain && !(blockChain.has(l.from) && blockChain.has(l.to));
-              return <Path key={i} d={curve(a, b)} fill="none" stroke={hex(deptColor.get(fb.department_id) || 'grey')} strokeWidth={Math.min(5, 1 + Math.sqrt(l.count))} opacity={dim ? 0.06 : cross ? 0.75 : 0.28} />;
+              return <Path key={i} d={curve(a, b)} fill="none" stroke={hex(deptColor.get(fb.department_id) || 'grey')} strokeWidth={Math.min(3.5, 0.8 + Math.sqrt(l.count) * 0.6)} opacity={dim ? 0.05 : cross ? 0.5 : 0.14} />;
             })}
             {shown.map((b) => {
               const p = lay.boxes.get(b.id); if (!p) return null;

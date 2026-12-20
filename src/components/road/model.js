@@ -65,7 +65,7 @@ export const DEPT_COLOR = { A: 'purple', C: 'dark_orange', F: 'green', P: 'blue'
  * Level 1 of the Connections chart: one lane per department, a box per block placed left to right by the month most of
  * its steps start. Returns { width, height, lanes: [{ dept, y, h }], boxes: Map(blockId -> {x,y,w,h}) }.
  */
-export function layoutBlocks({ blocks, departments, from, to, box = { w: 150, h: 64 }, gap = 14, lanePad = 18, monthW = 150 }) {
+export function layoutBlocks({ blocks, departments, from, to, box = { w: 168, h: 62 }, gap = 14, lanePad = 18, monthW = 190 }) {
   const m0 = toNum(from);
   const months = Math.max(1, Math.round((toNum(to) - m0) / 30.4) + 1);
   const width = months * monthW + 120;

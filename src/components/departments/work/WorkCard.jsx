@@ -1,3 +1,4 @@
+import { CodeTag, codeOf } from '../codes';
 import { View, Text, Pressable } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useColors } from '../../../context/ThemeContext';
@@ -42,7 +43,7 @@ export default function WorkCard({ card, today, quick, onOpen }) {
       <Pressable onPress={() => onOpen(card, 'steps')} accessibilityRole="button" accessibilityLabel={`Open ${card.title}`} style={{ gap: spacing.sm }}>
         <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm }}>
           {attention && <View accessibilityLabel="Needs attention" style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: colors.red[500], marginTop: 7 }} />}
-          <Text style={{ flex: 1, fontSize: 17, lineHeight: 23, fontWeight: '700', color: colors.gray[900] }}>{card.title}</Text>
+          <Text style={{ flex: 1, fontSize: 17, lineHeight: 23, fontWeight: '700', color: colors.gray[900] }}>{codeOf(card.id) ? <CodeTag id={card.id} style={{ fontSize: 13 }} /> : null}{codeOf(card.id) ? '  ' : ''}{card.title}</Text>
           <Ionicons name="chevron-forward" size={18} color={colors.gray[400]} style={{ marginTop: 3 }} />
         </View>
         {attention && card.reasons.some((r) => r !== 'nonext') && (
