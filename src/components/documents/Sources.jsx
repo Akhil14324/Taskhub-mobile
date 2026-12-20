@@ -1,10 +1,11 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { View, Text, StyleSheet, Linking, Platform } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useColors } from '../../context/ThemeContext';
 import { spacing, fontSize } from '../../theme/theme';
 import AnimatedPressable from '../AnimatedPressable';
 import { cleanSources, linkify, safeLink } from '../../utils/documents';
+import DocumentViewer from './DocumentViewer';
 
 export function openLink(url) {
   const link = safeLink(url);
@@ -31,17 +32,19 @@ export default function Sources({ sources, style }) {
   const colors = useColors();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const list = useMemo(() => cleanSources(sources), [sources]);
+  const [viewing, setViewing] = useState(null);
   if (!list.length) return null;
   return (
     <View style={[styles.wrap, style]} accessibilityLabel="Sources">
       <Text style={styles.title}>Sources</Text>
       {list.map((s) => (
-        <AnimatedPressable key={s.file_id || s.name} style={styles.row} disabled={!s.link} onPress={() => openLink(s.link)} accessibilityRole="link" accessibilityLabel={`Open ${s.name} in Drive`}>
+        <AnimatedPressable key={s.file_id || s.name} style={styles.row} disabled={!s.file_id && !s.link} onPress={() => (s.file_id ? setViewing(s) : openLink(s.link))} accessibilityRole="link" accessibilityLabel={`Open ${s.name}`}>
           <Ionicons name="document-text-outline" size={15} color={s.link ? colors.brand[600] : colors.gray[400]} />
           <Text style={[styles.name, s.link && styles.link]} numberOfLines={2}>{s.name}</Text>
-          {!!s.link && <Ionicons name="open-outline" size={13} color={colors.gray[400]} />}
+          {!!s.file_id && <Ionicons name="eye-outline" size={13} color={colors.gray[400]} />}
         </AnimatedPressable>
       ))}
+      <DocumentViewer file={viewing} onClose={() => setViewing(null)} />
     </View>
   );
 }
