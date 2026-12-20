@@ -16,6 +16,7 @@ import FloorsTab from './FloorsTab';
 import { ApprovalsTab, OrdersTab, DrawingsTab } from './ListTabs';
 import SettingsTab from './SettingsTab';
 import ActivitySheet from './ActivitySheet';
+import AddStepSheet from './AddStepSheet';
 
 const TABS = [['today', 'Today'], ['connections', 'Connections'], ['plan', 'Plan'], ['floors', 'Floors'], ['approvals', 'Approvals'], ['orders', 'Orders'], ['drawings', 'Drawings'], ['settings', 'Settings']];
 
@@ -28,6 +29,7 @@ export default function RoadToOpening({ programmeId, onOpenTask }) {
   const [tab, setTab] = useState('today');
   const [openId, setOpenId] = useState(null);
   const [sheet, setSheet] = useState(null); // the weekly sheet text
+  const [adding, setAdding] = useState(null); // false/null closed; { start? } open (start = the step the new one follows)
   const r = useRoad(programmeId);
 
   const share = async () => {
@@ -63,6 +65,7 @@ export default function RoadToOpening({ programmeId, onOpenTask }) {
             ))}
           </SlideGroup>
         </ScrollView>
+        {may && <Button small tone="solid" icon="add" label="Add a step" onPress={() => setAdding({})} />}
         {Platform.OS === 'web' && <Button small icon="download-outline" label="Excel" onPress={() => download(`/programmes/${programmeId}/export.xlsx`, 'road-to-opening.xlsx')} />}
       </View>
 
@@ -75,7 +78,8 @@ export default function RoadToOpening({ programmeId, onOpenTask }) {
       {tab === 'drawings' && <DrawingsTab programmeId={programmeId} may={may} />}
       {tab === 'settings' && <SettingsTab programmeId={programmeId} road={r.road} may={may} onChanged={r.reload} />}
 
-      <ActivitySheet programmeId={programmeId} activityId={openId} byId={r.byId} road={r.road} mayEdit={may} onClose={() => setOpenId(null)} onOpen={open} onOpenTask={(id) => { setOpenId(null); onOpenTask?.(id); }} onChanged={r.reload} />
+      <ActivitySheet programmeId={programmeId} activityId={openId} byId={r.byId} road={r.road} onAddAfter={(a) => { setOpenId(null); setAdding({ start: a }); }} mayEdit={may} onClose={() => setOpenId(null)} onOpen={open} onOpenTask={(id) => { setOpenId(null); onOpenTask?.(id); }} onChanged={r.reload} />
+      <AddStepSheet visible={!!adding} start={adding?.start} programmeId={programmeId} road={r.road} departments={r.departments} floors={r.floors} onClose={() => setAdding(null)} onAdded={(a) => { r.reload(); setOpenId(a.id); }} />
       <BottomSheet visible={sheet != null} onClose={() => setSheet(null)}>
         <ScrollView style={{ maxHeight: 620 }} contentContainerStyle={{ padding: spacing.md, gap: spacing.sm }}>
           <Text style={{ fontSize: 17, fontWeight: '800', color: colors.gray[900] }}>Next 2 weeks</Text>
