@@ -29,11 +29,14 @@ export default function ConnectionsTab({ programmeId, road, acts, links, byId, t
   const [dept, setDept] = useState('all');
   const [floor, setFloor] = useState('all');
   const [critical, setCritical] = useState(false);
+  const [cat, setCat] = useState('all');   // a category by its code prefix (C12)
+  const [lfloor, setLfloor] = useState('all'); // a floor, on the boxes
   const [onlyOpen, setOnlyOpen] = useState(false);
   const [colorBy, setColorBy] = useState('department');
   const [zoom, setZoom] = useState(null);
   const [box, setBox] = useState({ w: 360 });
   const holder = useRef(null);
+  const zoomRef = useRef(1);
 
   useEffect(() => {
     let live = true;
@@ -65,22 +68,36 @@ export default function ConnectionsTab({ programmeId, road, acts, links, byId, t
   useEffect(() => {
     const node = holder.current;
     if (Platform.OS !== 'web' || !node?.addEventListener) return undefined;
+    // Pinch with two fingers: the zoom follows how far apart they are.
+    let start = null;
+    const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+    const ts = (e) => { if (e.touches.length === 2) start = { d: dist(e.touches), z: zoomRef.current || 1 }; };
+    const tm = (e) => { if (start && e.touches.length === 2) { e.preventDefault(); setZoom(Math.min(2, Math.max(0.2, start.z * (dist(e.touches) / start.d)))); } };
+    const te = () => { start = null; };
     node.addEventListener('wheel', onWheel, { passive: false });
-    return () => node.removeEventListener('wheel', onWheel);
+    node.addEventListener('touchstart', ts, { passive: true });
+    node.addEventListener('touchmove', tm, { passive: false });
+    node.addEventListener('touchend', te);
+    return () => { node.removeEventListener('wheel', onWheel); node.removeEventListener('touchstart', ts); node.removeEventListener('touchmove', tm); node.removeEventListener('touchend', te); };
   });
 
   if (error) return <Text style={{ color: colors.red[600] }}>{error}</Text>;
   if (!data || !lay) return <ActivityIndicator color={BRAND} style={{ marginTop: spacing.xl }} />;
 
   const z = zoom || 1;
+  zoomRef.current = z;
   const stateColor = (b) => (b.late > 0 ? colors.red[500] : b.done === b.steps && b.steps ? colors.green[500] : b.critical > 0 ? BRAND : colors.gray[400]);
   const colorOf = (b) => (colorBy === 'status' ? stateColor(b) : hex(deptColor.get(b.department_id) || 'grey'));
-  const visibleBlock = (b) => (!critical || b.critical > 0) && (!onlyOpen || b.done < b.steps) && (dept === 'all' || String(b.department_id) === dept);
+  const stepsOf = (b) => acts.filter((a) => a.block === b.key);
+  const visibleBlock = (b) => (!critical || b.critical > 0) && (!onlyOpen || b.done < b.steps) && (dept === 'all' || String(b.department_id) === dept)
+    && (cat === 'all' || stepsOf(b).some((a) => (a.code || '').split('.')[0] === cat)) && (lfloor === 'all' || stepsOf(b).some((a) => a.floor === lfloor));
 
   const header = (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
       <Select label="Department" value={dept} onChange={setDept} options={[['all', 'All departments'], ...data.departments.map((d) => [String(d.id), d.name])]} />
       {!!open && <Select label="Floor" value={floor} onChange={setFloor} options={[['all', 'All floors'], ...(floors || []).map((f) => [f.code, f.name])]} />}
+      {!open && <Select label="Floor" value={lfloor} onChange={setLfloor} options={[['all', 'All floors'], ...(floors || []).map((f) => [f.code, f.name])]} />}
+      <Select label="Category" value={cat} onChange={setCat} options={[['all', 'All categories'], ...[...new Set(acts.map((a) => (a.code || '').split('.')[0]).filter(Boolean))].sort((x, y) => x.localeCompare(y, undefined, { numeric: true })).map((c) => [c, c])]} />
       <Select label="Colour" value={colorBy} onChange={setColorBy} options={[['department', 'By department'], ['status', 'By status']]} />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}><Check on={critical} onPress={() => setCritical(!critical)} label="Critical only" /><Text style={{ fontSize: 13, color: colors.gray[800] }}>Critical only</Text></View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}><Check on={onlyOpen} onPress={() => setOnlyOpen(!onlyOpen)} label="Open only" /><Text style={{ fontSize: 13, color: colors.gray[800] }}>Open only</Text></View>

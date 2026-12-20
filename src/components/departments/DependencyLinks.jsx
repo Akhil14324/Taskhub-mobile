@@ -61,19 +61,23 @@ export default function DependencyLinks({ todo, onOpen, mayEdit }) {
   );
 }
 
+/** Move a department task (a step or a category) and say what it is now called, with an Undo for 10 seconds. */
+export async function moveTask(id, body, onMoved) {
+  try {
+    const r = await api.post(`/department-tools/tasks/${id}/move`, body, { __skipOops: true }); const out = r.data;
+    showToast({ message: `${out.from} is now ${out.to}${out.note ? `. ${out.note}` : ''}`, duration: 10000, action: { label: 'Undo', onPress: async () => { try { await api.post(`/department-tools/tasks/${id}/move`, out.undo, { __skipOops: true }); onMoved?.(); } catch { /* the toast is only a convenience */ } } } });
+    onMoved?.();
+    return out;
+  } catch (e) { showToast({ message: e?.response?.data?.error || 'Could not move it', tone: 'error' }); return null; }
+}
+
 /** Up, down and Move... for a step, with an Undo for 10 seconds. Codes renumber; links stay with their tasks. */
 export function OrderControls({ todo, onMoved, mayEdit }) {
   const colors = useColors();
   const [sheet, setSheet] = useState(false);
   const [cats, setCats] = useState([]); const [cat, setCat] = useState(''); const [pos, setPos] = useState('');
   if (!mayEdit || !todo.business_id) return null;
-  const run = async (body) => {
-    try {
-      const r = await api.post(`/department-tools/tasks/${todo.id}/move`, body, { __skipOops: true }); const out = r.data;
-      showToast({ message: `${out.from} is now ${out.to}${out.note ? `. ${out.note}` : ''}`, duration: 10000, action: { label: 'Undo', onPress: async () => { try { await api.post(`/department-tools/tasks/${todo.id}/move`, out.undo, { __skipOops: true }); onMoved?.(); } catch { /* the toast is only a convenience */ } } } });
-      onMoved?.();
-    } catch (e) { showToast({ message: e?.response?.data?.error || 'Could not move it', tone: 'error' }); }
-  };
+  const run = (body) => moveTask(todo.id, body, onMoved);
   const openSheet = async () => {
     setSheet(true);
     try { const r = await api.get('/department-tools/search', { params: { business_id: todo.business_id, q: (codeOf(todo.id) || 'C').split('.')[0].replace(/\d+$/, '') + '' }, __skipOops: true }); setCats(r.data.filter((x) => /^[A-Za-z]+\d+$/.test(x.code))); } catch { setCats([]); }

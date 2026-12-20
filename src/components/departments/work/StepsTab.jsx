@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { View, Text, ActivityIndicator } from 'react-native';
 import { useColors } from '../../../context/ThemeContext';
 import { spacing, BRAND } from '../../../theme/theme';
@@ -6,6 +6,7 @@ import useIsDesktop from '../../../hooks/useBreakpoint';
 import api from '../../../api/client';
 import { showToast } from '../../../utils/events';
 import DepartmentTasks from '../DepartmentTasks';
+import { moveTask } from '../DependencyLinks';
 import useDepartmentSteps from '../useDepartmentSteps';
 import useStepDates from '../StepDates';
 import { allWithSteps } from '../steps';
@@ -31,13 +32,23 @@ export default function StepsTab({ root, structure, today, onOpen, onChanged }) 
     try { await api.post('/todos', { title, parent_id: parent.id }, { __skipOops: true }); setOpen((cur) => new Set(cur).add(parent.id)); reload(); return true; }
     catch (e) { showToast({ message: e?.response?.data?.error || 'Could not add the step', tone: 'error' }); return false; }
   };
+  const [isEditor, setIsEditor] = useState(false);
+  useEffect(() => { if (root.business_id) api.get('/department-tools/me', { params: { business_id: root.business_id }, __skipOops: true }).then((r) => setIsEditor(!!r.data.editor)).catch(() => {}); }, [root.business_id]);
+  const mayReorder = isEditor || !!(root.permissions?.can_edit);
+  const reorder = mayReorder ? {
+    onMove: (item, index) => moveTask(item.id, { index }, reload),
+    onInsert: async (parentId, index, title) => {
+      try { const r = await api.post('/todos', { title, parent_id: parentId }, { __skipOops: true }); await moveTask(r.data.id || r.data.todo?.id, { index }, reload); }
+      catch (e) { showToast({ message: e?.response?.data?.error || 'Could not add the step', tone: 'error' }); }
+    },
+  } : undefined;
   if (!steps.ready) return <ActivityIndicator color={BRAND} style={{ marginVertical: spacing.xl }} />;
   const none = !(steps.kids.get(root.id) || []).length;
   return (
     <View style={{ gap: spacing.sm }}>
       {none && <Text style={{ fontSize: 14, color: colors.gray[500] }}>This category has no steps yet. Add the first one below.</Text>}
       <DepartmentTasks
-        tasks={rootList} structure={structure} today={today} wide={desktop} onOpen={onOpen} kids={steps.kids} open={open} onToggle={toggle}
+        reorder={reorder} tasks={rootList} structure={structure} today={today} wide={desktop} onOpen={onOpen} kids={steps.kids} open={open} onToggle={toggle}
         onAddStep={addStep} onDates={dates.edit} columns={desktop ? ['owners', 'status', 'priority', 'dates', 'waiting', 'next'] : ['owners', 'status', 'priority', 'dates', 'waiting', 'next']}
         onChanged={reload} candidates={everything}
       />

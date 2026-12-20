@@ -7,6 +7,7 @@ import { spacing, radius, BRAND } from '../../theme/theme';
 import { Button, Input } from '../departments/parts';
 import { showToast } from '../../utils/events';
 import { FLOOR_STAGES, floorStage, fmtDate } from './model';
+import PhotoStrip from './PhotoStrip';
 
 const ORDER = ['CEL', 'GF', 'F1', 'F2', 'F3', 'F4', 'ROOF'];
 
@@ -108,6 +109,7 @@ function CheckRow({ c, may, onSign, programmeId, onChanged }) {
           <Input value={names[role] || ''} onChangeText={(t) => setNames((n) => ({ ...n, [role]: t }))} onBlur={() => onSign(c, role, names[role])} placeholder="Name" style={{ flex: 1 }} editable={!!may} />
         </View>
       ))}
+      {!!c.gate_todo && (isPour || c.impact === 'cannot_fix' || (c.photos || []).length > 0) && <PhotoStrip todoId={c.gate_todo} photos={c.photos || []} onChanged={onChanged} canAdd={!!may} />}
       {may && c.status === 'open' && (
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <Button small label="Done" onPress={() => set('done')} />

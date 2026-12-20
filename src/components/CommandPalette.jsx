@@ -108,7 +108,7 @@ export default function CommandPalette({ visible, onClose }) {
     })) : [];
     const shown = new Set(tasks.map((x) => x.id));
     const more = fresh ? found.items.filter((t) => !shown.has(`todo-${t.id}`)).slice(0, 8).map((t) => ({
-      id: `todo-${t.id}`, group: 'Found in notes and comments', icon: t.is_done ? 'checkmark-circle' : 'search-outline', label: t.title,
+      id: `todo-${t.id}`, group: t.code ? 'Task code' : 'Found in notes and comments', icon: t.is_done ? 'checkmark-circle' : 'search-outline', label: t.code ? `${t.code}  ${t.title}` : t.title,
       detail: [t.business_name, t.assignee_name, t.due_date ? `due ${formatDue(t.due_date)}` : null].filter(Boolean).join(' · '),
       run: () => (t.board_id ? go('BoardsTab', { id: t.board_id }) : openNotificationTarget({ todoId: t.id })),
     })) : [];

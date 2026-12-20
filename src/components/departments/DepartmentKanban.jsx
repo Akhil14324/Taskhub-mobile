@@ -7,6 +7,8 @@ import { spacing, radius, PALETTE } from '../../theme/theme';
 import { showToast, confirmDialog } from '../../utils/events';
 import { Button, Card, Input, Select } from './parts';
 import { codeOf } from './codes';
+import { ColumnsManager, showValue } from './CustomColumns';
+import useDirectory from '../../hooks/useDirectory';
 
 const COLORS = ['grey', 'orange', 'red', 'purple', 'blue', 'green', 'aquamarine', 'pink', 'brown', 'black'];
 const MAPS = [['todo', 'Not started'], ['in_progress', 'Working on it'], ['blocked', 'Waiting'], ['in_review', 'For approval'], ['on_hold', 'On hold'], ['done', 'Done']];
@@ -60,6 +62,14 @@ export default function DepartmentKanban({ departmentId, mayEdit, onOpen, versio
   const colors = useColors();
   const [data, setData] = useState(null);
   const [editor, setEditor] = useState(false);
+  const [fields, setFields] = useState(false);
+  const [custom, setCustom] = useState({ cols: [], vals: {} });
+  const dir = useDirectory(); const people = Array.isArray(dir.users) ? dir.users : Array.isArray(dir) ? dir : [];
+  const loadCustom = useCallback(() => Promise.all([
+    api.get(`/department-tools/departments/${departmentId}/columns`, { __skipOops: true }),
+    api.get(`/department-tools/departments/${departmentId}/column-values`, { __skipOops: true }),
+  ]).then(([c, v]) => setCustom({ cols: c.data, vals: v.data })).catch(() => {}), [departmentId]);
+  useEffect(() => { loadCustom(); }, [loadCustom, version]);
   const load = useCallback(() => api.get(`/department-tools/departments/${departmentId}/kanban`, { __skipOops: true }).then((r) => setData(r.data)).catch(() => setData({ columns: [], total: 0 })), [departmentId]);
   useEffect(() => { setData(null); load(); }, [load, version]);
   const move = async (card, labelId) => {
@@ -71,7 +81,8 @@ export default function DepartmentKanban({ departmentId, mayEdit, onOpen, versio
     <View style={{ gap: spacing.sm }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <Text style={{ flex: 1, fontSize: 13, color: colors.gray[600] }}>{data.total} tasks and steps by status. Move a card with its menu.</Text>
-        {mayEdit && <Button small icon="settings-outline" label="Columns" onPress={() => setEditor(true)} />}
+        {mayEdit && <Button small icon="settings-outline" label="Status columns" onPress={() => setEditor(true)} />}
+        {mayEdit && <Button small icon="add-circle-outline" label="Your own columns" onPress={() => setFields(true)} />}
       </View>
       <ScrollView horizontal>
         <View style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start' }}>
@@ -90,6 +101,7 @@ export default function DepartmentKanban({ departmentId, mayEdit, onOpen, versio
                         <Text style={{ fontSize: 12, fontWeight: '800', color: colors.brand[700] || colors.gray[600] }}>{c.code || codeOf(c.id) || ''}</Text>
                         <Text numberOfLines={3} style={{ fontSize: 13, color: colors.gray[900], fontWeight: '600' }}>{c.title}</Text>
                       </Pressable>
+                      {custom.cols.map((cc) => { const t = showValue(cc, custom.vals[c.id]?.[cc.id], people); return t ? <Text key={cc.id} style={{ fontSize: 12, color: colors.gray[600] }}>{cc.title}: {t}</Text> : null; })}
                       {mayEdit && <Select label={`Move ${c.title}`} value={String(col.id)} onChange={(v) => v !== String(col.id) && move(c, v)} options={data.columns.map((x) => [String(x.id), x.label])} />}
                     </View>
                   ))}
@@ -100,6 +112,7 @@ export default function DepartmentKanban({ departmentId, mayEdit, onOpen, versio
           ))}
         </View>
       </ScrollView>
+      <ColumnsManager departmentId={departmentId} open={fields} onClose={() => setFields(false)} onChanged={loadCustom} />
       <ColumnsEditor departmentId={departmentId} open={editor} onClose={() => setEditor(false)} onChanged={load} />
     </View>
   );

@@ -1,5 +1,6 @@
 import { codeOf } from '../departments/codes';
 import DependencyLinks, { OrderControls } from '../departments/DependencyLinks';
+import { CustomFields } from '../departments/CustomColumns';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import autoGrow from '../../utils/autoGrow';
 import DescriptionInput from './DescriptionInput';
@@ -357,6 +358,7 @@ export function TodoDetailBody({ todoId, onClose, wide = true }) {
       {!!todo.department_id && !!todo.business_id && (
         <View style={{ gap: spacing.sm, paddingHorizontal: 4 }}>
           <OrderControls todo={todo} mayEdit={!!todo.permissions?.can_edit} onMoved={() => fetchTodos()} />
+          <CustomFields todo={todo} mayEdit={!!todo.permissions?.can_edit} />
           <DependencyLinks todo={todo} mayEdit={!!todo.permissions?.can_edit} onOpen={(id) => setActiveId(id)} />
         </View>
       )}
