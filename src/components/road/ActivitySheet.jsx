@@ -8,6 +8,7 @@ import { spacing, radius, BRAND } from '../../theme/theme';
 import { showToast, confirmDialog } from '../../utils/events';
 import { Button, Card, Pill, Input, Select } from '../departments/parts';
 import { fmtDate, KIND_LABEL, STATUS_LABEL, rupees } from './model';
+import PhotoStrip from './PhotoStrip';
 
 const REASONS = [['rain', 'Rain'], ['labour', 'Labour'], ['material_late', 'Material late'], ['drawing_late', 'Drawing late'], ['payment_late', 'Payment late'], ['approval_late', 'Approval late'], ['design_change', 'Design change'], ['other', 'Other']];
 
@@ -142,7 +143,7 @@ export default function ActivitySheet({ programmeId, activityId, byId, onClose, 
                 onCancel={() => setAsk(null)} onSend={({ text }) => act(ask.verb, { ...ask.body, override_reason: text })} />
             )}
             {!!ask && ask.kind === 'photo' && (
-              <ReasonBox title="Add a site photo" message="Add at least one photo to the task (open the task, Files), or say why there is none." confirm="Go without a photo"
+              <ReasonBox title="Add a site photo" message="Add at least one photo with the button below, then press Done again, or say why there is none." confirm="Go without a photo"
                 onCancel={() => setAsk(null)} onSend={({ text }) => act(ask.verb, { ...ask.body, skip_photo_reason: text })} />
             )}
             {!!ask && ask.kind === 'delay' && (
@@ -154,6 +155,12 @@ export default function ActivitySheet({ programmeId, activityId, byId, onClose, 
                 onCancel={() => setAsk(null)} onSend={({ reason, note }) => patch({ ...ask.payload, delay: { reason, note, days: ask.days } })} />
             )}
 
+            {!!d.todo_id && (
+              <View style={{ gap: 4 }}>
+                <Text style={{ fontSize: 13, fontWeight: '800', color: colors.gray[700] }}>Site photos</Text>
+                <PhotoStrip todoId={d.todo_id} photos={d.photos || []} onChanged={load} />
+              </View>
+            )}
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
               {a.status === 'open' && a.kind !== 'milestone' && <Button icon="play" label="Start" disabled={busy} onPress={() => act('start')} />}
               {a.status !== 'done' && a.kind !== 'milestone' && <Button tone="solid" icon="checkmark" label="Done" disabled={busy} onPress={() => act('done')} />}

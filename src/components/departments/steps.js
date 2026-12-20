@@ -1,3 +1,4 @@
+import { codeOf } from './codes';
 // The department tree: a department's tasks with their steps (sub-tasks at any depth, from GET /departments/steps).
 // Pure, so the list and the timeline read the same rows.
 
@@ -22,7 +23,8 @@ export function flattenTree(tasks, kids, open, { withAdd = false } = {}) {
   const rows = [];
   const walk = (item, depth, num) => {
     const isOpen = open.has(item.id);
-    const own = kids.get(item.id) || [];
+    const raw = kids.get(item.id) || [];
+    const own = raw.some((c) => codeOf(c.id)) ? [...raw].sort((a, b) => (codeOf(a.id) || '~').localeCompare(codeOf(b.id) || '~', undefined, { numeric: true })) : raw;
     rows.push({ item, depth, num, open: isOpen, hasKids: hasSteps(item, kids) });
     if (!isOpen) return;
     own.forEach((child, i) => walk(child, depth + 1, `${num}.${i + 1}`));

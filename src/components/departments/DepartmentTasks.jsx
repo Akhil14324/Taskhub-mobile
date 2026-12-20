@@ -1,6 +1,8 @@
 import { codeOf } from './codes';
-import { useState } from 'react';
-import { View, Text, Pressable, TextInput, ActivityIndicator, ScrollView } from 'react-native';
+import { useRef, useState } from 'react';
+import { View, Text, Pressable, TextInput, ActivityIndicator, ScrollView, Platform } from 'react-native';
+import useWebReorder, { makeDraggable } from '../../hooks/useWebReorder';
+import BottomSheet from '../BottomSheet';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useColors } from '../../context/ThemeContext';
 import { spacing, radius, BRAND } from '../../theme/theme';
@@ -125,11 +127,27 @@ function AddStep({ parent, depth, wide, onAddStep }) {
 export default function DepartmentTasks({
   tasks, structure, today, wide, onOpen, onAdd, addLabel, empty = 'No tasks here.',
   kids = EMPTY_KIDS, open = EMPTY_OPEN, onToggle, onAddStep, onDates, columns = DEFAULT_TASK_COLUMNS, flat = false,
-  onChanged, candidates,
+  onChanged, candidates, reorder,
 }) {
+  // Steps can be dragged to a new place (a handle, on a computer) or given a step above them (+); `reorder` = { onMove(item, index), onInsert(parentId, index, title) }.
+  const rootRef = useRef(null);
+  const [inserting, setInserting] = useState(null); // { parentId, index }
+  const [newTitle, setNewTitle] = useState('');
   const colors = useColors();
   // Tick, status, priority, owner and "waits for" change in place (TaskControls); the row itself opens the task.
   const ctl = useTaskControls({ onChanged, candidates: candidates || tasks });
+  useWebReorder(rootRef, {
+    enabled: !!reorder && Platform.OS === 'web',
+    onReorder: (ids) => {
+      const rowsNow = rowsRef.current.filter((x) => x.item && x.depth > 0);
+      if (!ids.length) return;
+      const parent = rowsNow.find((x) => x.item.id === ids[0])?.item.parent_id;
+      const current = rowsNow.filter((x) => x.item.parent_id === parent).map((x) => x.item.id);
+      const moved = ids.find((id) => { const a = current.filter((x) => x !== id); const b = ids.filter((x) => x !== id); return a.length === b.length && a.every((v, i) => v === b[i]) && current.indexOf(id) !== ids.indexOf(id); });
+      if (moved) reorder.onMove(rowsNow.find((x) => x.item.id === moved).item, ids.indexOf(moved));
+    },
+  });
+  const rowsRef = useRef([]);
   const [moving, setMoving] = useState(null); // { task, anchor }
   const [draft, setDraft] = useState('');
   const [adding, setAdding] = useState(false);
@@ -206,6 +224,14 @@ export default function DepartmentTasks({
             <Ionicons name={r.open ? 'chevron-down' : 'chevron-forward'} size={15} color={colors.gray[600]} />
           </Pressable>
         ) : <View style={{ width: 22 }} />}
+        {!!reorder && depth > 0 && (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+            {Platform.OS === 'web' && <View ref={makeDraggable} dataSet={{ dragHandle: '1' }} accessibilityLabel="Drag to move this step" style={{ cursor: 'grab', padding: 2 }}><Ionicons name="reorder-three" size={16} color={colors.gray[400]} /></View>}
+            <Pressable hitSlop={8} accessibilityRole="button" accessibilityLabel="Insert a step above" onPress={() => { const sibs = rowsRef.current.filter((x) => x.item && x.item.parent_id === task.parent_id && x.depth > 0); setInserting({ parentId: task.parent_id, index: Math.max(0, sibs.findIndex((x) => x.item.id === task.id)) }); setNewTitle(''); }}>
+              <Ionicons name="add-circle-outline" size={16} color={colors.gray[400]} />
+            </Pressable>
+          </View>
+        )}
         {ctl.tick(task)}
         <Text style={{ fontSize: 12, fontWeight: '700', color: codeOf(task.id) ? colors.brand[700] || colors.gray[600] : colors.gray[500], minWidth: codeOf(task.id) ? 54 : 18, paddingTop: wide ? 0 : 2 }}>{codeOf(task.id) || num}</Text>
         <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
@@ -221,8 +247,9 @@ export default function DepartmentTasks({
   const minWidth = 260 + shown.reduce((n, [, , w]) => n + w + spacing.sm, 0) + spacing.md * 2;
   const Frame = wide ? ScrollView : View;
   const frameProps = wide ? { horizontal: true, contentContainerStyle: { flexGrow: 1 } } : {};
+  rowsRef.current = rows;
   return (
-    <View style={{ borderWidth: 1, borderColor: colors.gray[200], borderRadius: radius.md, backgroundColor: colors.white, overflow: 'hidden' }}>
+    <View ref={rootRef} style={{ borderWidth: 1, borderColor: colors.gray[200], borderRadius: radius.md, backgroundColor: colors.white, overflow: 'hidden' }}>
       <Frame {...frameProps}>
       <View style={wide ? { flexGrow: 1, minWidth } : null}>
       {wide && !!tasks.length && (
@@ -236,6 +263,7 @@ export default function DepartmentTasks({
       ) : (
         <Pressable
           key={r.item.id} onPress={() => onOpen(r.item)} accessibilityLabel={`${r.num} ${r.item.title}`}
+          dataSet={reorder && r.depth > 0 ? { todoRow: String(r.item.id), group: String(r.item.parent_id) } : undefined}
           style={({ hovered }) => ({ borderBottomWidth: 1, borderColor: colors.gray[200], paddingHorizontal: spacing.md, paddingVertical: r.depth ? 7 : 10, gap: wide ? spacing.sm : 6, flexDirection: wide ? 'row' : 'column', alignItems: wide ? 'center' : 'stretch', backgroundColor: hovered ? colors.gray[50] : r.depth ? colors.gray[50] : 'transparent' })}
         >
           {wide ? (
@@ -277,6 +305,18 @@ export default function DepartmentTasks({
         </View>
       )}
       {ctl.sheets}
+      <BottomSheet visible={!!inserting} onClose={() => setInserting(null)} avoidKeyboard>
+        <View style={{ padding: spacing.md, gap: spacing.sm }}>
+          <Text style={{ fontSize: 16, fontWeight: '800', color: colors.gray[900] }}>New step here</Text>
+          <Text style={{ fontSize: 13, color: colors.gray[600] }}>It goes above this step, and the codes below it renumber.</Text>
+          <TextInput value={newTitle} onChangeText={setNewTitle} placeholder="What is the step?" placeholderTextColor={colors.gray[400]} autoFocus
+            style={{ borderWidth: 1, borderColor: colors.gray[300], borderRadius: radius.md, padding: 10, fontSize: 15, color: colors.gray[900], outlineStyle: 'none' }} />
+          <Pressable disabled={!newTitle.trim()} onPress={async () => { const at = inserting; setInserting(null); await reorder.onInsert(at.parentId, at.index, newTitle.trim()); }}
+            accessibilityRole="button" style={{ backgroundColor: BRAND, padding: 12, borderRadius: radius.md, opacity: newTitle.trim() ? 1 : 0.5, alignItems: 'center' }}>
+            <Text style={{ color: '#fff', fontWeight: '700' }}>Insert step</Text>
+          </Pressable>
+        </View>
+      </BottomSheet>
       {moving && (
         <Popover visible anchor={moving.anchor} onClose={() => setMoving(null)} width={280}>
           <DepartmentList
