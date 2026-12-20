@@ -8,6 +8,7 @@ import { showToast } from '../../utils/events';
 import { Button, Card, Input, Pill } from '../departments/parts';
 import { fmtDate, rupees } from './model';
 import AbbrText from '../glossary/AbbrText';
+import { AddOrderSheet, AddDrawingSheet } from './AddPlanItemSheets';
 
 const useList = (url, deps = []) => {
   const [rows, setRows] = useState(null);
@@ -63,8 +64,9 @@ export function ApprovalsTab({ programmeId, acts, today, onOpen, may, onChanged 
 }
 
 /** Orders: long-lead items with the date to order by and a countdown, their quotes, and the payments that are due. */
-export function OrdersTab({ programmeId, today, onOpenTask, may }) {
+export function OrdersTab({ programmeId, businessId, today, onOpenTask, may }) {
   const colors = useColors();
+  const [adding, setAdding] = useState(false);
   const [items, load] = useList(`/programmes/${programmeId}/long-lead`);
   const [pay, loadPay] = useList(`/programmes/${programmeId}/payments`);
   const set = async (l, status) => {
@@ -75,6 +77,8 @@ export function OrdersTab({ programmeId, today, onOpenTask, may }) {
   const list = [...(items || [])].sort((a, b) => (a.status === 'not_ordered' ? 0 : 1) - (b.status === 'not_ordered' ? 0 : 1) || (a.days_to_order_by ?? 9999) - (b.days_to_order_by ?? 9999));
   return (
     <View style={{ gap: spacing.sm }}>
+      {may && <View style={{ flexDirection: 'row' }}><Button small tone="solid" icon="add" label="Add an order" onPress={() => setAdding(true)} /></View>}
+      <AddOrderSheet visible={adding} programmeId={programmeId} businessId={businessId} onClose={() => setAdding(false)} onAdded={load} />
       {!items && <Empty text="Loading..." />}
       {list.map((l) => {
         const d = l.days_to_order_by;
@@ -117,6 +121,7 @@ const ISSUE_NEXT = { open: 'raised', raised: 'answered', answered: 'closed' };
 /** Drawings: the questions to settle with the architect and consultants, open ones first, nearest deadline first. */
 export function DrawingsTab({ programmeId, may }) {
   const colors = useColors();
+  const [adding, setAdding] = useState(null); // 'point' | 'conflict'
   const [rows, load] = useList(`/programmes/${programmeId}/issues`);
   const advance = async (i) => {
     const answer = i.status === 'raised' ? (typeof window !== 'undefined' && window.prompt ? window.prompt('What was the answer?') : '') : undefined;
@@ -126,6 +131,13 @@ export function DrawingsTab({ programmeId, may }) {
   };
   return (
     <View style={{ gap: spacing.sm }}>
+      {may && (
+        <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+          <Button small tone="solid" icon="add" label="Add a drawing point" onPress={() => setAdding('point')} />
+          <Button small icon="git-compare-outline" label="Raise a conflict" onPress={() => setAdding('conflict')} />
+        </View>
+      )}
+      <AddDrawingSheet visible={!!adding} kind={adding} programmeId={programmeId} onClose={() => setAdding(null)} onAdded={load} />
       {!rows && <Empty text="Loading..." />}
       {(rows || []).map((i) => (
         <Card key={i.id}>
