@@ -96,7 +96,7 @@ export default function CategoryPanel({ card, kids, structure, today, initialTab
             {tab !== 'steps' && !todo && <ActivityIndicator color={BRAND} style={{ marginTop: spacing.xl }} />}
             {tab === 'quotes' && !!todo && <QuotesTab todo={todo} data={data} canEdit={canEdit} onChanged={refresh} />}
             {tab === 'decisions' && !!todo && <DecisionsTab todo={todo} data={data} canEdit={canEdit} onChanged={refresh} />}
-            {tab === 'vendor' && !!todo && <VendorTab todo={todo} onOpenTask={(taskId) => onOpenTask?.({ id: taskId })} />}
+            {tab === 'vendor' && !!todo && <VendorTab todo={todo} onOpenTask={(taskId) => onOpenTask?.({ id: taskId })} onChanged={refresh} />}
             {tab === 'files' && !!todo && <FilesTab todo={todo} stepIds={stepIds} quotes={data.quotes || []} canEdit={canEdit} />}
             {tab === 'notes' && !!todo && <NotesTab todo={todo} />}
           </ScrollView>

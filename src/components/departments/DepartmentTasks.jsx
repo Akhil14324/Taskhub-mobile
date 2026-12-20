@@ -1,3 +1,4 @@
+import { codeOf } from './codes';
 import { useState } from 'react';
 import { View, Text, Pressable, TextInput, ActivityIndicator, ScrollView } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -206,7 +207,7 @@ export default function DepartmentTasks({
           </Pressable>
         ) : <View style={{ width: 22 }} />}
         {ctl.tick(task)}
-        <Text style={{ fontSize: 12, fontWeight: '600', color: colors.gray[500], minWidth: 18, paddingTop: wide ? 0 : 2 }}>{num}</Text>
+        <Text style={{ fontSize: 12, fontWeight: '700', color: codeOf(task.id) ? colors.brand[700] || colors.gray[600] : colors.gray[500], minWidth: codeOf(task.id) ? 54 : 18, paddingTop: wide ? 0 : 2 }}>{codeOf(task.id) || num}</Text>
         <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
           <Text numberOfLines={wide ? 2 : 3} style={{ fontSize: depth ? 13 : 14, fontWeight: depth ? '400' : '500', color: task.is_done ? colors.gray[500] : colors.gray[900], textDecorationLine: task.is_done ? 'line-through' : 'none' }}>{task.title}</Text>
           {progress(task)}

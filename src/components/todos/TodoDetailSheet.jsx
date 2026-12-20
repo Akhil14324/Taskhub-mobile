@@ -1,3 +1,5 @@
+import { codeOf } from '../departments/codes';
+import DependencyLinks, { OrderControls } from '../departments/DependencyLinks';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import autoGrow from '../../utils/autoGrow';
 import DescriptionInput from './DescriptionInput';
@@ -294,6 +296,7 @@ export function TodoDetailBody({ todoId, onClose, wide = true }) {
         </AnimatedPressable>
       )}
 
+      {!!codeOf(todo.id) && <Text accessibilityLabel={`Code ${codeOf(todo.id)}`} style={{ fontSize: 13, fontWeight: '800', color: colors.brand[700] || colors.gray[600], paddingHorizontal: 4 }}>{codeOf(todo.id)}</Text>}
       {/* The task and its description are one block: the title, and the description right under it. */}
       <View style={styles.titleRow}>
         <View style={{ paddingTop: 7 }}>
@@ -351,6 +354,12 @@ export function TodoDetailBody({ todoId, onClose, wide = true }) {
       )}
 
       <GovernancePanel todo={todo} />
+      {!!todo.department_id && !!todo.business_id && (
+        <View style={{ gap: spacing.sm, paddingHorizontal: 4 }}>
+          <OrderControls todo={todo} mayEdit={!!todo.permissions?.can_edit} onMoved={() => fetchTodos()} />
+          <DependencyLinks todo={todo} mayEdit={!!todo.permissions?.can_edit} onOpen={(id) => setActiveId(id)} />
+        </View>
+      )}
       <MeetingSection key={`meet-${todo.id}`} taskId={todo.id} about={todo.title} canSchedule={!!(todo.permissions?.can_edit || todo.permissions?.can_change_status) && !todo.is_done} />
       <SubtaskTree parent={todo} onOpen={setActiveId} />
       <ClaudePanel todo={todo} />

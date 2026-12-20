@@ -21,7 +21,7 @@ export function pickable(structure) {
  * The business and department are picked here: a business chip and the departments in a row on a wide screen, one
  * drop-down sheet on a phone. `value` is { business, department }; `onPick(business, department)`.
  */
-export default function DepartmentSwitcher({ structure, value, onPick }) {
+export default function DepartmentSwitcher({ structure, value, onPick, road }) {
   const colors = useColors();
   const desktop = useIsDesktop();
   const [sheet, setSheet] = useState(false);
@@ -30,7 +30,7 @@ export default function DepartmentSwitcher({ structure, value, onPick }) {
   const biz = list.find((b) => b.id === value?.business) || list[0];
   if (!biz) return null;
   const dept = biz.departments.find((d) => d.id === value?.department);
-  const label = (dept ? dept.name : 'Choose a department');
+  const label = road?.active ? 'Road to opening' : (dept ? dept.name : 'Choose a department');
 
   const chip = (children, onPress, a11y) => (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={a11y}
@@ -53,6 +53,14 @@ export default function DepartmentSwitcher({ structure, value, onPick }) {
           </>, () => setSheet(true), `Department: ${label}. Change it`)}
         <BottomSheet visible={sheet} onClose={() => setSheet(false)}>
           <ScrollView style={{ maxHeight: 520 }} contentContainerStyle={{ padding: spacing.md, gap: spacing.md }}>
+            {!!road && (
+              <Pressable onPress={() => { setSheet(false); road.onPick(); }} accessibilityRole="button" accessibilityState={{ selected: road.active }}
+                style={{ flexDirection: 'row', alignItems: 'center', minHeight: 46, paddingHorizontal: 12, borderRadius: radius.md, backgroundColor: road.active ? colors.brand[50] : 'transparent' }}>
+                <Ionicons name="flag-outline" size={18} color={BRAND} style={{ marginRight: 10 }} />
+                <Text style={{ flex: 1, fontSize: 16, fontWeight: road.active ? '700' : '600', color: colors.gray[900] }}>Road to opening</Text>
+                {road.active && <Ionicons name="checkmark" size={18} color={BRAND} />}
+              </Pressable>
+            )}
             {list.map((b) => (
               <View key={b.id} style={{ gap: 4 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4 }}>
@@ -87,9 +95,18 @@ export default function DepartmentSwitcher({ structure, value, onPick }) {
         </>, list.length > 1 ? (e) => setMenu(anchorOf(e)) : undefined, `Business: ${biz.name}`)}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 1 }}>
         <SlideGroup style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }} pillStyle={{ borderRadius: radius.full }}>
+          {!!road && (
+            <SlideItem key="road" active={road.active}>
+              <AnimatedPressable onPress={road.onPick} accessibilityRole="tab" accessibilityState={{ selected: road.active }} accessibilityLabel="Road to opening"
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: radius.full }}>
+                <Ionicons name="flag-outline" size={15} color={BRAND} />
+                <Text numberOfLines={1} style={{ fontSize: 14, fontWeight: road.active ? '700' : '600', color: colors.gray[900] }}>Road to opening</Text>
+              </AnimatedPressable>
+            </SlideItem>
+          )}
           {biz.departments.map((d) => (
-            <SlideItem key={d.id} active={d.id === dept?.id}>
-              <AnimatedPressable onPress={() => onPick(biz, d)} accessibilityRole="tab" accessibilityState={{ selected: d.id === dept?.id }} accessibilityLabel={d.name}
+            <SlideItem key={d.id} active={!road?.active && d.id === dept?.id}>
+              <AnimatedPressable onPress={() => onPick(biz, d)} accessibilityRole="tab" accessibilityState={{ selected: !road?.active && d.id === dept?.id }} accessibilityLabel={d.name}
                 style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: radius.full }}>
                 <Text numberOfLines={1} style={{ fontSize: 14, fontWeight: d.id === dept?.id ? '700' : '500', color: d.id === dept?.id ? colors.gray[900] : colors.gray[600] }}>{d.name}</Text>
               </AnimatedPressable>
