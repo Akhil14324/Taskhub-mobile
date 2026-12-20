@@ -64,7 +64,7 @@ function StepRow({ a, onOpen, extra }) {
  * the task behind it, and Start / Done / Reopen with the warn gate (what is still open, then "Go ahead anyway" with a reason).
  * People who lead the work can change its length and links, and see what a slip costs (an estimate).
  */
-export default function ActivitySheet({ programmeId, activityId, byId, road, onClose, onOpen, onOpenTask, onChanged, mayEdit }) {
+export default function ActivitySheet({ programmeId, activityId, byId, road, onAddAfter, onClose, onOpen, onOpenTask, onChanged, mayEdit }) {
   const colors = useColors();
   const [d, setD] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -189,6 +189,7 @@ export default function ActivitySheet({ programmeId, activityId, byId, road, onC
               {a.status !== 'done' && a.kind !== 'milestone' && <Button tone="solid" icon="checkmark" label="Done" disabled={busy} onPress={() => act('done')} />}
               {a.status === 'done' && <Button icon="refresh" label="Reopen" disabled={busy} onPress={() => act('reopen')} />}
               {!!d.todo_id && <Button icon="open-outline" label="Open task" onPress={() => onOpenTask?.(d.todo_id)} />}
+              {mayEdit && !!onAddAfter && <Button icon="git-branch-outline" label="Add a step after this" onPress={() => onAddAfter({ id: a.id, code: a.code, name: a.name, department_id: a.department_id })} />}
             </View>
 
             <View>
