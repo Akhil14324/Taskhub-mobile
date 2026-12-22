@@ -17,6 +17,7 @@ import { showToast, confirmDialog } from '../../utils/events';
 import { getItemAsync, setItemAsync } from '../../utils/secureStorage';
 import { paletteHex, paletteInk } from '../board/model';
 import DayReportSheet from './DayReportSheet';
+import { reportText } from '../../utils/dayReport';
 import {
   STEP, MAX_PRIORITIES, PRIORITY_COLORS, toMin, toHM, rangeOf, addBlock, firstFree, resize, summarize, hours, nowMin,
   moveBlock, maxEnd, setEnd, slotMinutes,
@@ -680,6 +681,11 @@ function EndOfDay({ data, box, update, readOnly, onSend, onMove, mine }) {
             <Ionicons name="document-text-outline" size={16} color={BRAND} />
             <Text style={{ color: BRAND, fontWeight: '600' }}>{data?.report ? 'Open my day report' : 'Make my day report'}</Text>
           </Pressable>
+        )}
+        {!mine && !!data?.report && (
+          <View style={{ backgroundColor: colors.gray[50], borderRadius: radius.md, borderWidth: 1, borderColor: colors.gray[200], padding: spacing.md }}>
+            <Text selectable style={{ fontSize: 14, lineHeight: 21, color: colors.gray[900] }}>{reportText(data.report, { name: data.person?.name, date: data.date })}</Text>
+          </View>
         )}
         {mine && <DayReportSheet open={reportOpen} onClose={() => setReportOpen(false)} date={data?.date} box={box} initial={data?.report || null} />}
         {sent ? (

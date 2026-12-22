@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import api from '../api/client';
 import { useChat } from '../context/ChatContext';
-import { showToast } from '../utils/events';
+import { on, showToast } from '../utils/events';
 import { emptyBox } from '../components/timebox/model';
 
 /**
@@ -65,6 +65,15 @@ export default function useTimebox(date, userId = null) {
     if (dirty.current || Date.now() - lastSave.current < 5000) return;
     load();
   }), [subscribe, date, userId, load]);
+
+  // A day report saved from any screen: take what it changes (the report, whether the box can be sent) without
+  // reloading, so what is being typed into the box stays.
+  useEffect(() => {
+    if (userId) return undefined;
+    return on('timebox:report', ({ date: day, ...saved }) => {
+      setData((d) => (d && d.date === day ? { ...d, ...saved } : d));
+    });
+  }, [userId]);
 
   const update = useCallback((fn) => {
     setBox((b) => {
