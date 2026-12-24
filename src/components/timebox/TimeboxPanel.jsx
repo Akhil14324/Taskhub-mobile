@@ -105,7 +105,7 @@ export default function TimeboxPanel({ date: askedDate, stamp }) {
           <View style={{ flex: 1 }} />
           {tb.saving && <Text style={{ fontSize: 12, color: colors.gray[500] }}>Saving…</Text>}
         </View>
-        {!person && user?.can_monitor && (
+        {!person && (user?.can_monitor || ['admin', 'super_admin'].includes(user?.role)) && (
           <View style={{ flexDirection: 'row', gap: spacing.md, borderBottomWidth: 1, borderColor: colors.gray[200] }}>
             <Tab label="My timebox" active={tab === 'mine'} onPress={() => setTab('mine')} />
             <Tab label="My team" active={tab === 'team'} onPress={() => setTab('team')} />

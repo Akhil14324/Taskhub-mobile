@@ -698,7 +698,9 @@ function EndOfDay({ data, box, update, readOnly, onSend, onMove, mine }) {
               </View>
             )}
           </View>
-        ) : mine && (
+        ) : !mine ? (
+          <Text style={{ fontSize: 13, color: colors.gray[500] }}>Saved but not sent yet. You are reading it as saved.</Text>
+        ) : (
           <View style={{ gap: 6 }}>
             <Pressable
               {...glass('accent')}
