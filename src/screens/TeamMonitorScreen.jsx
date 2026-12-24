@@ -249,7 +249,7 @@ export default function TeamMonitorScreen() {
       >
         <View style={[styles.header, desktop && { paddingHorizontal: 0, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' }]}>
           <View>
-            <BackTitle title="Team monitor" style={styles.title} />
+            <BackTitle title="Team" style={styles.title} />
             <Text style={styles.subtitle}>The people below you: what is open, late, stuck, entered and done</Text>
           </View>
           {desktop ? (

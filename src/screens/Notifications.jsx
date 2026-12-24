@@ -260,7 +260,7 @@ export default function Notifications() {
       <View style={styles.headerRow}>
         <IconButton icon="chevron-back" onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Main'))} />
         <View style={{ flex: 1 }}>
-          <Text style={styles.header}>{t('notifications')}</Text>
+          <Text style={styles.header}>{t('inbox')}</Text>
           <Text style={styles.subheader}>{unreadCount > 0 ? `${unreadCount} ${t('new')}` : 'You’re all caught up'}</Text>
         </View>
         {unreadCount > 0 && <IconButton icon="checkmark-done" color={colors.brand[600]} onPress={handleMarkAllRead} accessibilityLabel={t('markAllRead')} />}

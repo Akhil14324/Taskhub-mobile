@@ -35,7 +35,7 @@ export default function MeetingsScreen() {
     <View style={{ flex: 1, backgroundColor: colors.page, paddingTop: desktop ? 0 : insets.top }}>
       <View style={{ paddingHorizontal: pad, paddingVertical: spacing.md }}>
         {desktop
-          ? <Text style={{ fontSize: 26, fontWeight: '700', color: colors.gray[900] }}>Meetings</Text>
+          ? <Text style={{ fontSize: 20, fontWeight: '700', color: colors.gray[900] }}>Meetings</Text>
           : <BackTitle title="Meetings" style={{ fontSize: 22, fontWeight: '700', color: colors.gray[900] }} />}
         <Text style={{ fontSize: 14, color: colors.gray[600] }}>Google Meet meetings of your tasks and projects. Schedule one from a task or a board.</Text>
       </View>

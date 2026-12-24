@@ -212,7 +212,7 @@ export default function ReviewScreen() {
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.md, paddingHorizontal: pad, paddingVertical: spacing.md }}>
         <View style={{ flexGrow: 1, flexShrink: 1 }}>
           {desktop
-            ? <Text style={{ fontSize: 26, fontWeight: '700', color: colors.gray[900] }}>Review</Text>
+            ? <Text style={{ fontSize: 20, fontWeight: '700', color: colors.gray[900] }}>Review</Text>
             : <BackTitle title="Review" style={{ fontSize: 22, fontWeight: '700', color: colors.gray[900] }} />}
           {!!data && <Text style={{ fontSize: 14, color: colors.gray[600] }}>{toDecide ? `${toDecide} task${toDecide === 1 ? '' : 's'} waiting for your decision` : 'Nothing is waiting for your decision'}</Text>}
         </View>
