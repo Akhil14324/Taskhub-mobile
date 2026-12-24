@@ -406,10 +406,10 @@ export default function DepartmentsScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.page, paddingTop: desktop ? 0 : insets.top }}>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm, paddingHorizontal: pad, paddingVertical: spacing.md }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm, paddingHorizontal: pad, paddingVertical: spacing.md, backgroundColor: colors.white, borderBottomWidth: 1, borderColor: colors.gray[200], marginBottom: spacing.md }}>
         <View style={{ flex: 1, minWidth: 160 }}>
           {desktop
-            ? <Text style={{ fontSize: 24, fontWeight: '700', color: colors.gray[900] }}>Departments</Text>
+            ? <Text style={{ fontSize: 20, fontWeight: '700', color: colors.gray[900] }}>Departments</Text>
             : <BackTitle title="Departments" style={{ fontSize: 22, fontWeight: '700', color: colors.gray[900] }} />}
         </View>
         {/* Together, so on a phone they move under the title as one row. */}

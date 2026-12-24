@@ -209,7 +209,7 @@ export default function ReviewScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.page, paddingTop: desktop ? 0 : insets.top }}>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.md, paddingHorizontal: pad, paddingVertical: spacing.md }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.md, paddingHorizontal: pad, paddingVertical: spacing.md, backgroundColor: colors.white, borderBottomWidth: 1, borderColor: colors.gray[200], marginBottom: spacing.md }}>
         <View style={{ flexGrow: 1, flexShrink: 1 }}>
           {desktop
             ? <Text style={{ fontSize: 20, fontWeight: '700', color: colors.gray[900] }}>Review</Text>

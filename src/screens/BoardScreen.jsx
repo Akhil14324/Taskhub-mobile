@@ -493,7 +493,7 @@ export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, 
             accessibilityLabel={data.access.manage ? 'Rename this board' : undefined}
             style={{ flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 6 }}
           >
-            <Text numberOfLines={1} style={{ fontSize: desktop ? 24 : 20, fontWeight: '700', color: colors.gray[900] }}>{b.name}</Text>
+            <Text numberOfLines={1} style={{ fontSize: 20, fontWeight: '700', color: colors.gray[900] }}>{b.name}</Text>
             {data.access.manage && <Ionicons name="chevron-down" size={16} color={colors.gray[500]} />}
           </Pressable>
           <View style={{ flex: 1 }} />

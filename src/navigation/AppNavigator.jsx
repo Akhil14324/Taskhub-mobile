@@ -411,7 +411,7 @@ function MainTabs() {
         />
         <Tab.Screen name="More" component={MorePlaceholder} />
       </Tab.Navigator>
-      <MoreMenu visible={moreVisible} onClose={closeMore} title={t('more')} items={moreItems} onItemPress={handleMoreItem} />
+      <MoreMenu visible={moreVisible} onClose={closeMore} title={t('more')} items={moreItems} onItemPress={handleMoreItem} tiles />
     </>
   );
 }

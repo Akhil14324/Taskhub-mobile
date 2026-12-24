@@ -108,7 +108,7 @@ function groupItems(items) {
   return out;
 }
 
-export function MoreMenu({ visible, onClose, title, items, onItemPress }) {
+export function MoreMenu({ visible, onClose, title, items, onItemPress, tiles }) {
   const { height: windowHeight } = useViewport();
   const desktop = useIsDesktop();
   const { colors, styles } = useThemedStyles();
@@ -160,6 +160,21 @@ export function MoreMenu({ visible, onClose, title, items, onItemPress }) {
             {groupItems(items).map((g, gi) => (
               <View key={gi} style={{ marginBottom: spacing.md }}>
                 {!!g.title && <Text style={styles.groupTitle}>{g.title}</Text>}
+                {tiles && !desktop ? (
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+                    {g.items.map((item, index) => (
+                      <View key={index} style={{ width: '33.333%', padding: 4 }}>
+                        <AnimatedPressable
+                          onPress={() => { onClose(); onItemPress(item); }} haptic="light" accessibilityLabel={item.label}
+                          style={{ minHeight: 76, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.gray[200], alignItems: 'center', justifyContent: 'center', gap: 6, padding: 6 }}
+                        >
+                          <Ionicons name={item.icon} size={22} color={item.color || colors.brand[600]} />
+                          <Text numberOfLines={2} style={{ fontSize: 12, fontWeight: '600', textAlign: 'center', color: item.color || colors.gray[800] }}>{item.label}</Text>
+                        </AnimatedPressable>
+                      </View>
+                    ))}
+                  </View>
+                ) : (
                 <View {...glass('inset')} style={styles.group}>
                   {g.items.map((item, index) => (
                     <AnimatedPressable
@@ -179,6 +194,7 @@ export function MoreMenu({ visible, onClose, title, items, onItemPress }) {
                     </AnimatedPressable>
                   ))}
                 </View>
+                )}
               </View>
             ))}
           </ScrollView>

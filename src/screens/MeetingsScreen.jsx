@@ -33,7 +33,7 @@ export default function MeetingsScreen() {
   const pad = desktop ? spacing.xl : spacing.md;
   return (
     <View style={{ flex: 1, backgroundColor: colors.page, paddingTop: desktop ? 0 : insets.top }}>
-      <View style={{ paddingHorizontal: pad, paddingVertical: spacing.md }}>
+      <View style={{ paddingHorizontal: pad, paddingVertical: spacing.md, backgroundColor: colors.white, borderBottomWidth: 1, borderColor: colors.gray[200], marginBottom: spacing.md }}>
         {desktop
           ? <Text style={{ fontSize: 20, fontWeight: '700', color: colors.gray[900] }}>Meetings</Text>
           : <BackTitle title="Meetings" style={{ fontSize: 22, fontWeight: '700', color: colors.gray[900] }} />}
