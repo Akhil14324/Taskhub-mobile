@@ -1,7 +1,6 @@
-// Colours: true white and true black surfaces, one warm orange for actions (#D4621A, with the amber #F4AE52,
-// the cream #FEF3E2 and the deep brown #2A1A0E as its scale), and named colours that mean something (green done,
-// amber working, red stuck or late, purple waiting on someone). The token
-// names are the ones every screen already uses (brand, gray, green, ...), so screens restyle without edits.
+// Colours: an indigo action colour (#4F46E5) on cool greys, and named colours that mean something (green done,
+// amber working, red stuck or late, purple waiting on someone). The token names are the ones every screen already
+// uses (brand, gray, green, ...), so screens restyle without edits.
 //
 // Scales: 50 and 100 are tints for backgrounds, 500 is the colour itself, 600 is text and icons in that
 // colour, 700 is the strong form. In dark mode the scales flip like the grey one: 50/100 are dark tints and
@@ -10,83 +9,37 @@
 const scale = (t50, t100, c500, c600, c700) => ({ 50: t50, 100: t100, 500: c500, 600: c600, 700: c700 });
 
 export const lightColors = {
-  brand: {
-    50: '#FEF3E2',
-    100: '#FCE4C2',
-    200: '#F9CD90',
-    300: '#F4AE52',
-    400: '#E88A32',
-    500: '#DC7022',
-    600: '#D4621A',
-    700: '#B04E12',
-    800: '#86390D',
-    900: '#2A1A0E',
-  },
-  gray: {
-    // Neutral greys with no blue tint: a pure white app with light grey lines.
-    50: '#f7f7f7',
-    100: '#f0f0f0',
-    200: '#e4e4e4',
-    300: '#cdcdcd',
-    400: '#9a9a9a',
-    500: '#6b6b6b',
-    600: '#4f4f4f',
-    700: '#383838',
-    800: '#262626',
-    900: '#111111',
-  },
-  green: scale('#e6f9f1', '#bff0da', '#00c875', '#00854d', '#037f4c'),
-  yellow: scale('#fff8db', '#ffeda3', '#ffcb00', '#8a6d00', '#6b5400'),
-  red: scale('#fdecef', '#f9c9d1', '#e2445c', '#c9304a', '#a3263b'),
-  purple: scale('#f4ecfb', '#e2cdf5', '#a25ddc', '#7e3fbf', '#6a32a3'),
-  blue: scale('#eaf3fe', '#cce5ff', '#579bfc', '#0060b9', '#004b91'),
-  indigo: scale('#eeeefc', '#d3d4f7', '#5559df', '#3d41c4', '#3235a3'),
-  amber: scale('#fff3e3', '#fedeb2', '#fdab3d', '#a8650a', '#8a520a'),
-  white: '#ffffff',
+  brand: { 50: '#EEF0FF', 100: '#E0E2FF', 200: '#C7C4FF', 300: '#A5A0FA', 400: '#7C74F2', 500: '#635AEB', 600: '#4F46E5', 700: '#4338CA', 800: '#3730A3', 900: '#1E1B4B' },
+  gray: { 50: '#F6F7F9', 100: '#F1F3F6', 200: '#E5E7EE', 300: '#D3D6E0', 400: '#9DA2B6', 500: '#5F6578', 600: '#444A5E', 700: '#31364A', 800: '#1E2233', 900: '#101323' },
+  green: scale('#DDF7E8', '#B7EBCD', '#12B76A', '#056238', '#04502D'),
+  yellow: scale('#FDF6CF', '#FBEA9A', '#EAB308', '#7A5B06', '#5F4604'),
+  red: scale('#FEE7E5', '#FCCFCB', '#F04438', '#B42318', '#912018'),
+  purple: scale('#F0EAFF', '#DED2FF', '#7A5AF8', '#5321C4', '#411A99'),
+  blue: scale('#E6F0FF', '#CFE0FF', '#2E90FA', '#1550B0', '#10408C'),
+  indigo: scale('#EEF0FF', '#D9DCFF', '#4F46E5', '#3730A3', '#2C2783'),
+  amber: scale('#FDF0CD', '#FBE29D', '#F79009', '#8A4B08', '#6E3B06'),
+  white: '#FFFFFF',
   black: '#000000',
-  overlay: 'rgba(0, 0, 0, 0.32)',
-  page: '#ffffff',
-  rim: 'rgba(0, 0, 0, 0.06)',
+  overlay: 'rgba(16, 19, 35, 0.45)',
+  page: '#F6F7F9',
+  rim: 'rgba(16, 19, 35, 0.08)',
 };
 
 export const darkColors = {
-  brand: {
-    50: '#2A1A0E',
-    100: '#3B2310',
-    200: '#5A3212',
-    300: '#864313',
-    400: '#B04E12',
-    500: '#D4621A',
-    600: '#EC8438',
-    700: '#F4AE52',
-    800: '#F9CD90',
-    900: '#FEF3E2',
-  },
-  gray: {
-    // True black. 50 is the page, `white` below is a panel on it (also black, set apart by its hairline).
-    50: '#000000',
-    100: '#121212',
-    200: '#262626',
-    300: '#3d3d3d',
-    400: '#7a7a7a',
-    500: '#a0a0a0',
-    600: '#c2c2c2',
-    700: '#d6d6d6',
-    800: '#e8e8e8',
-    900: '#f7f7f7',
-  },
-  green: scale('#0f3326', '#13513a', '#00c875', '#3ddc97', '#6ee7b4'),
-  yellow: scale('#3a3110', '#5c4c12', '#ffcb00', '#ffd84d', '#ffe58a'),
-  red: scale('#3d1820', '#5e2230', '#e2445c', '#f0697f', '#f598a8'),
-  purple: scale('#2c1d42', '#432b66', '#a25ddc', '#c08ae8', '#d6b1f0'),
-  blue: scale('#0e2349', '#133774', '#579bfc', '#8dbbfd', '#bbd6fe'),
-  indigo: scale('#1e1f4d', '#2c2e75', '#5559df', '#8a8df0', '#b3b5f6'),
-  amber: scale('#3d2a10', '#5e3f12', '#fdab3d', '#fec26f', '#fed79f'),
-  white: '#000000',
-  black: '#ffffff',
+  brand: { 50: '#1B1A38', 100: '#25244A', 200: '#322F6B', 300: '#3F3A96', 400: '#5650C8', 500: '#6D66F0', 600: '#8B85F5', 700: '#ADA8FA', 800: '#C7C4FF', 900: '#EEF0FF' },
+  gray: { 50: '#0B0C12', 100: '#1D1F2C', 200: '#2A2D3D', 300: '#3A3E52', 400: '#767C92', 500: '#9DA2B6', 600: '#C5C9D8', 700: '#D9DCE8', 800: '#E9EBF3', 900: '#F2F3F8' },
+  green: scale('#0D3324', '#14503A', '#12B76A', '#75E0A7', '#A6F4C5'),
+  yellow: scale('#362C0C', '#574710', '#EAB308', '#FDE272', '#FEF0A0'),
+  red: scale('#4A1A17', '#6E2621', '#F04438', '#FDA29B', '#FECDC9'),
+  purple: scale('#2D2154', '#44337D', '#7A5AF8', '#C3B5FD', '#DDD6FE'),
+  blue: scale('#10284D', '#173B73', '#2E90FA', '#9CC4FF', '#C9DEFF'),
+  indigo: scale('#25244A', '#322F6B', '#6D66F0', '#C7C4FF', '#E0E2FF'),
+  amber: scale('#3D2C0B', '#5E4310', '#F79009', '#FEC84B', '#FEDF89'),
+  white: '#14151F',
+  black: '#FFFFFF',
   overlay: 'rgba(0, 0, 0, 0.6)',
-  page: '#000000',
-  rim: 'rgba(255, 255, 255, 0.12)',
+  page: '#0B0C12',
+  rim: 'rgba(255, 255, 255, 0.10)',
 };
 
 /**
@@ -118,7 +71,10 @@ export const PALETTE = {
 export const PALETTE_NAMES = Object.keys(PALETTE);
 
 /** The one action colour (buttons, links, selection, focus) in both themes. */
-export const BRAND = '#D4621A';
+export const BRAND = '#4F46E5';
+
+/** The dark desktop sidebar (the same in light and dark mode). */
+export const sidebar = { bg: '#111322', text: '#C3C7D9', active: '#272B47', heading: '#8F94AE' };
 
 export const colors = lightColors;
 
@@ -137,10 +93,11 @@ export const spacing = {
 };
 
 export const radius = {
-  sm: 4,
-  md: 6,
-  lg: 8,
+  sm: 6,
+  md: 8,
+  lg: 10,
   xl: 12,
+  sheet: 22,
   full: 9999,
 };
 
@@ -162,13 +119,13 @@ export const fontWeight = {
   bold: '700',
 };
 
-// Type ramp (F-DSN-01: 12 / 13 / 14 / 16 / 20 / 24 / 32). Spread into a Text style: { ...type.title, color }.
+// Type ramp: 11 / 12 / 13 / 14 / 20 / 24. Spread into a Text style: { ...type.title, color }.
 export const type = {
-  largeTitle: { fontSize: 32, lineHeight: 38, fontWeight: '700', letterSpacing: -0.6 },
-  title: { fontSize: 24, lineHeight: 30, fontWeight: '700', letterSpacing: -0.4 },
-  headline: { fontSize: 16, lineHeight: 22, fontWeight: '600', letterSpacing: -0.2 },
-  body: { fontSize: 14, lineHeight: 20, fontWeight: '400', letterSpacing: -0.1 },
-  callout: { fontSize: 14, lineHeight: 19, fontWeight: '500', letterSpacing: -0.1 },
-  caption: { fontSize: 12, lineHeight: 16, fontWeight: '500', letterSpacing: 0 },
-  label: { fontSize: 12, lineHeight: 15, fontWeight: '600', letterSpacing: 0.1 },
+  largeTitle: { fontSize: 24, lineHeight: 30, fontWeight: '700', letterSpacing: -0.4 },
+  title: { fontSize: 20, lineHeight: 26, fontWeight: '700', letterSpacing: -0.3 },
+  headline: { fontSize: 14, lineHeight: 20, fontWeight: '700', letterSpacing: -0.1 },
+  body: { fontSize: 14, lineHeight: 21, fontWeight: '400' },
+  callout: { fontSize: 13, lineHeight: 18, fontWeight: '500' },
+  caption: { fontSize: 12, lineHeight: 16, fontWeight: '500' },
+  label: { fontSize: 11, lineHeight: 15, fontWeight: '600' },
 };

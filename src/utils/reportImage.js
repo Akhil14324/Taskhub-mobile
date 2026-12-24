@@ -166,7 +166,7 @@ function paint(ctx, report, { name, date, stats }, H) {
   rr(ctx, PAD, y, W - PAD * 2, sh, 30);
   ctx.fillStyle = report.status === 'pottelu'
     ? gradient(ctx, PAD, y, W - PAD, y + sh, [[0, '#059669'], [1, '#84cc16']])
-    : gradient(ctx, PAD, y, W - PAD, y + sh, [[0, '#dc2626'], [1, '#f97316']]);
+    : gradient(ctx, PAD, y, W - PAD, y + sh, [[0, '#4F46E5'], [1, '#7C74F2']]);
   ctx.fill();
   ctx.fillStyle = '#fff';
   sLines.forEach((l, i) => ctx.fillText(l, PAD + 40, y + 52 + i * 44));

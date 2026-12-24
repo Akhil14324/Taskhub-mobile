@@ -1,8 +1,8 @@
 import { useEffect } from 'react';
 import { Platform } from 'react-native';
 
-const DROP_MARK = 'inset 0 2px 0 #D4621A';
-const DROP_MARK_AFTER = 'inset 0 -2px 0 #D4621A';
+const DROP_MARK = 'inset 0 2px 0 #4F46E5';
+const DROP_MARK_AFTER = 'inset 0 -2px 0 #4F46E5';
 
 /**
  * Drag-and-drop reordering for web (desktop browsers; touch screens keep the swipe gestures).

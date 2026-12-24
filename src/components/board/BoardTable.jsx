@@ -393,7 +393,7 @@ export default function BoardTable({
       const g = e.target.closest?.('[data-drop-group]');
       if (!g || g.dataset.dropGroup === from || g.dataset.dropGroup === 'none') { clear(); return; }
       e.preventDefault();
-      if (over !== g) { clear(); over = g; g.style.outline = '2px solid #D4621A'; g.style.outlineOffset = '4px'; }
+      if (over !== g) { clear(); over = g; g.style.outline = '2px solid #4F46E5'; g.style.outlineOffset = '4px'; }
     };
     const drop = (e) => {
       const g = over;

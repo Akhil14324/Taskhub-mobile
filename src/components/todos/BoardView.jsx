@@ -12,7 +12,7 @@ import { glass } from '../../theme/glass';
 import { reworkTag } from '../../utils/reviewGate';
 
 const COLUMN_WIDTH = 288;
-const MARK_TOP = 'inset 0 3px 0 #D4621A';
+const MARK_TOP = 'inset 0 3px 0 #4F46E5';
 
 /**
  * Kanban board. A column is { key, title, icon?, items, accepts?, canAdd?, section? }; cards are
@@ -60,7 +60,7 @@ export default function BoardView({
       const after = e.clientX > rect.left + rect.width / 2;
       place = { target: col, after };
       mark = col;
-      col.style.boxShadow = after ? 'inset -3px 0 0 #D4621A' : 'inset 3px 0 0 #D4621A';
+      col.style.boxShadow = after ? 'inset -3px 0 0 #4F46E5' : 'inset 3px 0 0 #4F46E5';
     };
     const onDropCol = (e) => {
       if (!dragged || !place) return;
@@ -129,7 +129,7 @@ export default function BoardView({
       e.preventDefault();
       clear();
       hoverCol = col;
-      col.style.outline = '2px dashed #D4621A';
+      col.style.outline = '2px dashed #4F46E5';
       col.style.outlineOffset = '-2px';
       const before = beforeCard(col, e.clientY);
       if (before) {

@@ -472,7 +472,7 @@ const createStyles = (colors, insets) => StyleSheet.create({
     alignSelf: 'center',
     width: '100%',
     maxWidth: 620,
-    borderRadius: 28,
+    borderRadius: 16,
     marginBottom: 0,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.gray[200],

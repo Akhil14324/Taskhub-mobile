@@ -15,7 +15,7 @@ import { showToast, confirmDialog } from '../../utils/events';
 import api from '../../api/client';
 import { Avatar, Tr } from '../kit';
 
-const DROP_OUTLINE = '2px dashed #D4621A';
+const DROP_OUTLINE = '2px dashed #4F46E5';
 
 // Only the filters that mean something for the column: a Done column has no late or open tasks, and the others have
 // no finished ones, so "Not done" in Not started (or "Late" in Done) would only ever show everything or nothing.

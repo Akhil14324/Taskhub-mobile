@@ -39,20 +39,20 @@ export function tint(hex, alpha = 0.14) {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
-// Priorities: red urgent, orange high, blue normal, grey low. The urgent red lifts a little in dark mode
+// Priorities: red critical, orange high, amber medium, grey low. The urgent red lifts a little in dark mode
 // so it stays readable as text (set by ThemeProvider). darkestRed() is that red, kept by name for callers.
 let darkMode = false;
 export function setDarkMode(value) { darkMode = !!value; }
 export const isDarkMode = () => darkMode;
-export const darkestRed = () => (darkMode ? '#f0697f' : '#d83a52');
+export const darkestRed = () => (darkMode ? '#FDA29B' : '#B42318');
 export const PRIORITY = {
   1: { label: 'Critical', short: 'Critical', get color() { return darkestRed(); } },
-  2: { label: 'High', short: 'High', get color() { return darkMode ? '#fec26f' : '#e8932a'; } },
-  3: { label: 'Medium', short: 'Medium', get color() { return darkMode ? '#8dbbfd' : '#D4621A'; } },
-  4: { label: 'Low', short: 'Low', color: '#9699a6' },
+  2: { label: 'High', short: 'High', get color() { return darkMode ? '#FF9C66' : '#C4320A'; } },
+  3: { label: 'Medium', short: 'Medium', get color() { return darkMode ? '#FEC84B' : '#8A4B08'; } },
+  4: { label: 'Low', short: 'Low', color: '#8F94A8' },
 };
 
-const AVATAR_COLORS = ['#D4621A', '#00c875', '#fdab3d', '#a25ddc', '#e2445c', '#579bfc', '#037f4c', '#ff158a', '#5559df', '#7f5347'];
+const AVATAR_COLORS = ['#4F46E5', '#00c875', '#fdab3d', '#a25ddc', '#e2445c', '#579bfc', '#037f4c', '#ff158a', '#5559df', '#7f5347'];
 
 function initials(name) {
   const parts = String(name || '?').trim().split(/\s+/).filter(Boolean);
@@ -142,6 +142,7 @@ export const Chip = memo(function Chip({ label, icon, color, active, onPress, on
         backgroundColor: active ? tone : tint(tone.startsWith('#') ? tone : BRAND, 0.12),
         borderColor: active ? tone : 'transparent',
       },
+      !onPress && { borderRadius: radius.sm },
       style,
     ]}
     >
@@ -164,7 +165,7 @@ const chipStyles = StyleSheet.create({
     alignItems: 'center',
     gap: 5,
     paddingHorizontal: 12,
-    paddingVertical: 7,
+    paddingVertical: 6,
     borderRadius: radius.full,
     borderWidth: 1,
     alignSelf: 'flex-start',
@@ -255,8 +256,10 @@ export const TodoCheckbox = memo(function TodoCheckbox({ checked, priority = 4, 
   useEffect(() => () => clearTimeout(settle.current), []);
 
   const open = tint(tone, priority === 4 ? 0 : 0.1);
+  const done = colors.green[500];
   const boxStyle = useAnimatedStyle(() => ({
-    backgroundColor: interpolateColor(fill.value, [0, 1], [open, tone]),
+    backgroundColor: interpolateColor(fill.value, [0, 1], [open, done]),
+    borderColor: interpolateColor(fill.value, [0, 1], [tone, done]),
     transform: [{ scale: pop.value }],
   }));
   const checkStyle = useAnimatedStyle(() => ({
@@ -275,7 +278,6 @@ export const TodoCheckbox = memo(function TodoCheckbox({ checked, priority = 4, 
         height: size,
         borderRadius: size / 2,
         borderWidth: 2,
-        borderColor: tone,
         alignItems: 'center',
         justifyContent: 'center',
       }, boxStyle]}

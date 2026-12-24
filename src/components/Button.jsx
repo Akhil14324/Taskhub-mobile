@@ -54,7 +54,6 @@ export const DangerButton = memo(function DangerButton({ children, onPress, disa
       disabled={disabled || loading}
       style={[styles.danger, disabled && styles.disabled, style]}
       haptic="medium"
-      {...glass('accent')}
     >
       {loading ? (
         <ActivityIndicator color="#fff" size="small" />
@@ -83,8 +82,9 @@ export const GhostButton = memo(function GhostButton({ children, onPress, disabl
 const createStyles = (colors) => StyleSheet.create({
   primary: {
     backgroundColor: colors.brand[600],
-    borderRadius: radius.full,
-    paddingVertical: 13,
+    borderRadius: radius.lg,
+    minHeight: 40,
+    paddingVertical: 10,
     paddingHorizontal: spacing.xl,
     alignItems: 'center',
     justifyContent: 'center',
@@ -100,8 +100,9 @@ const createStyles = (colors) => StyleSheet.create({
   },
   secondary: {
     backgroundColor: colors.gray[100],
-    borderRadius: radius.full,
-    paddingVertical: 13,
+    borderRadius: radius.lg,
+    minHeight: 40,
+    paddingVertical: 10,
     paddingHorizontal: spacing.xl,
     alignItems: 'center',
     justifyContent: 'center',
@@ -117,8 +118,9 @@ const createStyles = (colors) => StyleSheet.create({
   },
   danger: {
     backgroundColor: colors.red[600],
-    borderRadius: radius.full,
-    paddingVertical: 13,
+    borderRadius: radius.lg,
+    minHeight: 40,
+    paddingVertical: 10,
     paddingHorizontal: spacing.xl,
     alignItems: 'center',
     justifyContent: 'center',
@@ -140,8 +142,8 @@ const createStyles = (colors) => StyleSheet.create({
   },
   ghostText: {
     color: colors.brand[600],
-    fontSize: fontSize.sm,
-    fontWeight: '500',
+    fontSize: 13,
+    fontWeight: '600',
   },
   disabled: {
     opacity: 0.5,

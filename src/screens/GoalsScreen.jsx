@@ -199,7 +199,7 @@ export default function GoalsScreen({ embedded = false }) {
 }
 
 const styles = StyleSheet.create({
-  action: { fontSize: fontSize.sm, fontWeight: '800', color: '#D4621A' },
+  action: { fontSize: fontSize.sm, fontWeight: '800', color: '#4F46E5' },
 });
 
 const createStyles = (colors) => StyleSheet.create({

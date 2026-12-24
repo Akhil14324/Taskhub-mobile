@@ -185,14 +185,14 @@ const createStyles = (colors) => StyleSheet.create({
     ...type.caption,
     color: colors.gray[600],
     marginBottom: spacing.xs,
-    marginLeft: 4,
   },
   input: {
     borderWidth: 1,
     borderColor: colors.gray[300],
-    borderRadius: 16,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: 13,
+    borderRadius: radius.lg,
+    minHeight: 40,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 9,
     fontSize: fontSize.base,
     color: colors.gray[900],
     backgroundColor: colors.white,
@@ -212,7 +212,7 @@ const createStyles = (colors) => StyleSheet.create({
   calendarOverlay: {
     flex: 1,
     justifyContent: 'center',
-    backgroundColor: 'rgba(30,8,8,0.3)',
+    backgroundColor: colors.overlay,
     padding: spacing.lg,
   },
   calendarSheet: {
@@ -220,7 +220,7 @@ const createStyles = (colors) => StyleSheet.create({
     maxWidth: 380,
     alignSelf: 'center',
     backgroundColor: colors.white,
-    borderRadius: 28,
+    borderRadius: radius.sheet,
     padding: spacing.lg,
   },
   calendarHeader: {

@@ -149,7 +149,7 @@ export function MoreMenu({ visible, onClose, title, items, onItemPress }) {
     <Modal visible={mounted} transparent animationType="none" onRequestClose={onClose}>
       <Animated.View {...glass('scrim')} style={[styles.overlay, desktop && { justifyContent: 'center', alignItems: 'center', padding: spacing.xl }, overlayStyle]}>
         <Pressable style={StyleSheet.absoluteFillObject} onPress={visible ? onClose : undefined} />
-        <Animated.View pointerEvents={visible ? 'auto' : 'none'} {...glass('sheet')} style={[styles.sheet, desktop ? { width: '100%', maxWidth: 420, borderRadius: 28, paddingBottom: spacing.md } : { paddingBottom: spacing.xxl + insets.bottom }, sheetStyle]}>
+        <Animated.View pointerEvents={visible ? 'auto' : 'none'} {...glass('sheet')} style={[styles.sheet, desktop ? { width: '100%', maxWidth: 420, borderRadius: 16, paddingBottom: spacing.md } : { paddingBottom: spacing.xxl + insets.bottom }, sheetStyle]}>
           <View style={styles.sheetHeader}>
             <Text style={styles.sheetTitle}>{title || t('more')}</Text>
             <AnimatedPressable onPress={onClose} style={styles.sheetCloseBtn} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} accessibilityLabel="Close" haptic="light">

@@ -114,7 +114,7 @@ const createStyles = (colors) => StyleSheet.create({
   },
   overlayDesktop: { justifyContent: 'center', alignItems: 'center', padding: spacing.xl },
   dialog: {
-    height: 'auto', width: '100%', maxHeight: '88%', borderRadius: 28, overflow: 'hidden',
+    height: 'auto', width: '100%', maxHeight: '88%', borderRadius: 16, overflow: 'hidden',
     borderWidth: StyleSheet.hairlineWidth, borderColor: colors.gray[200],
   },
   bodyDesktop: { flexGrow: 0 },

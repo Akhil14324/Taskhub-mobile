@@ -294,7 +294,7 @@ const createStyles = (colors) => StyleSheet.create({
   },
   inner: { width: FULL, flex: 1, paddingHorizontal: spacing.md, paddingTop: spacing.lg, paddingBottom: spacing.md },
   brand: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingLeft: 11, paddingBottom: spacing.xl },
-  logo: { width: 30, height: 30, borderRadius: 10, backgroundColor: colors.brand[600], alignItems: 'center', justifyContent: 'center', boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.5), 0 6px 14px -4px rgba(220,38,38,0.55)' },
+  logo: { width: 30, height: 30, borderRadius: 10, backgroundColor: colors.brand[600], alignItems: 'center', justifyContent: 'center' },
   brandText: { ...type.headline, fontWeight: '800', color: colors.gray[900], letterSpacing: -0.5 },
   group: { gap: 2 },
   me: {
