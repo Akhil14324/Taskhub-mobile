@@ -33,6 +33,7 @@ import { todayYmd } from '../utils/dates';
 import { SPRING } from '../theme/motion';
 import { withScreenTransition as T } from '../components/Reveal';
 
+import withAuthFrame from '../components/AuthFrame';
 import HomeScreen from '../screens/HomeScreen';
 import ProgressScreen from '../screens/ProgressScreen';
 import LoginScreen from '../screens/Login';
@@ -91,10 +92,10 @@ function framed(Component, maxWidth = 920) {
   return Framed;
 }
 
-const FramedLogin = framed(LoginScreen, 480);
-const FramedSignup = framed(SignupScreen, 480);
-const FramedForgotPassword = framed(ForgotPasswordScreen, 480);
-const FramedChangePassword = framed(ChangePasswordScreen, 480);
+const FramedLogin = withAuthFrame(LoginScreen);
+const FramedSignup = withAuthFrame(SignupScreen);
+const FramedForgotPassword = withAuthFrame(ForgotPasswordScreen);
+const FramedChangePassword = withAuthFrame(ChangePasswordScreen);
 // Pages that have to fill a desktop window (like Home and To-do do) get a wide frame; only forms stay narrow.
 const WIDE = 2200;
 // Desktop shows list and conversation side by side; phones keep two screens.

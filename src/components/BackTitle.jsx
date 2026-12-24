@@ -23,7 +23,7 @@ export default function BackTitle({ title, style }) {
           <Ionicons name="chevron-back" size={26} color={colors.gray[700]} />
         </AnimatedPressable>
       )}
-      <Text style={[style, { marginBottom: 0 }]} numberOfLines={1}>{title}</Text>
+      <Text accessibilityRole="header" style={[style, { marginBottom: 0, fontSize: 20, lineHeight: 26, fontWeight: '700', letterSpacing: -0.3 }]} numberOfLines={1}>{title}</Text>
     </View>
   );
 }

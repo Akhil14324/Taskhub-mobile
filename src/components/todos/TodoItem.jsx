@@ -15,13 +15,14 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useColors } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
+import useIsDesktop from '../../hooks/useBreakpoint';
 import { useEngage } from '../../context/EngageContext';
 import { spacing, fontSize, radius } from '../../theme/theme';
 import { glass } from '../../theme/glass';
 import { SPRING, project, rubberband } from '../../theme/motion';
 import { haptic as webHaptic } from '../../utils/feedback';
 import ProgressDot from '../ProgressDot';
-import { TodoCheckbox, DueChip, AvatarStack, Avatar, ListGlyph, MentionText } from '../kit';
+import { TodoCheckbox, DueChip, AvatarStack, Avatar, ListGlyph, MentionText, PRIORITY } from '../kit';
 import DepartmentLabel from '../departments/DepartmentLabel';
 import { daysFromToday, formatDue, timeAgo } from '../../utils/dates';
 import { deadlineState } from '../../utils/todoMeta';
@@ -58,6 +59,7 @@ function TodoItem({
 }) {
   const colors = useColors();
   const styles = useMemo(() => createStyles(colors), [colors]);
+  const desktop = useIsDesktop(); // one line per task on a computer, two on a phone
   const { user: me } = useAuth();
   const { waitingIds } = useEngage();
   const showDeadline = featureOn(me?.preferences, 'deadlines');
@@ -188,7 +190,7 @@ function TodoItem({
 
       {/* touchAction keeps vertical page scrolling working on touch screens (web). */}
       <GestureDetector gesture={pan} touchAction="pan-y">
-        <Animated.View {...glass('card')} style={[styles.row, rowStyle]}>
+        <Animated.View style={[styles.row, desktop && styles.rowWide, rowStyle]}>
           {(selected || active) && <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: colors.brand[500], opacity: selected ? 0.2 : 0.13 }]} />}
           <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: colors.brand[500] }, flashStyle]} />
           {dragHandle}
@@ -206,12 +208,12 @@ function TodoItem({
                 checked={todo.is_done}
                 priority={todo.priority}
                 onPress={() => (canTick ? onToggle(todo) : onOpen(todo))}
-                size={depth > 0 ? 19 : 22}
+                size={depth > 0 ? 18 : 20}
               />
             )}
           </View>
           <Pressable
-            style={styles.body}
+            style={[styles.body, desktop && styles.bodyWide]}
             onPress={() => {
               if (Math.abs(translateX.get()) > 6) closeRow();
               else if (selectMode) onSelect?.(todo);
@@ -222,16 +224,22 @@ function TodoItem({
               <Text style={styles.parentHint} numberOfLines={1}>in {parentTitle}</Text>
             )}
             <Text
-              style={[styles.title, depth > 0 && styles.titleSub, todo.is_done && styles.titleDone]}
-              numberOfLines={3}
+              style={[styles.title, depth > 0 && styles.titleSub, todo.is_done && styles.titleDone, desktop && styles.titleWide]}
+              numberOfLines={desktop ? 1 : 2}
             >
               <MentionText text={todo.title} />
             </Text>
-            {!simple && !!todo.notes && !todo.is_done && (
+            {!desktop && !simple && !!todo.notes && !todo.is_done && (
               <Text style={styles.notes} numberOfLines={1}>{todo.notes}</Text>
             )}
             {!!doneLine && <Text style={styles.doneLine}>{doneLine}</Text>}
-            <View style={styles.metaRow}>
+            <View style={[styles.metaRow, desktop && styles.metaRowWide]}>
+              {!todo.is_done && todo.priority < 4 && !!PRIORITY[todo.priority] && (
+                <View style={styles.metaItem}>
+                  <Ionicons name="flag-outline" size={12} color={PRIORITY[todo.priority].color} />
+                  <Text style={[styles.metaText, { color: PRIORITY[todo.priority].color, fontWeight: '600' }]}>{PRIORITY[todo.priority].short}</Text>
+                </View>
+              )}
               <DueChip date={todo.due_date} time={todo.due_time} recurrence={todo.recurrence} done={todo.is_done} compact />
               {showDeadline && !!todo.deadline_date && (
                 <View style={styles.metaItem}>
@@ -302,10 +310,10 @@ function TodoItem({
                   <Text style={styles.metaText} numberOfLines={1}>{firstName(assignee.assignee_name)}</Text>
                 </View>
               )}
-              <View style={{ flex: 1 }} />
+              {!desktop && <View style={{ flex: 1 }} />}
               {showBusiness && !!todo.business_name && (
                 <View style={styles.bizBadge} accessibilityLabel={`Business task, ${todo.business_name}`}>
-                  <Ionicons name="briefcase" size={10} color="#fff" />
+                  <View style={styles.bizDot} />
                   <Text style={styles.bizBadgeText} numberOfLines={1}>{todo.business_name}</Text>
                 </View>
               )}
@@ -346,7 +354,7 @@ function TodoItem({
 const createStyles = (colors) => StyleSheet.create({
   waiting: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: colors.brand[600], paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999 },
   waitingText: { color: '#fff', fontSize: 10, fontWeight: '800' },
-  container: { position: 'relative', marginVertical: 3 },
+  container: { position: 'relative' },
   progressTrack: { height: 4, borderRadius: 2, backgroundColor: colors.gray[200], marginTop: 6, overflow: 'hidden' },
   progressFill: { height: 4, borderRadius: 2, backgroundColor: colors.brand[500] },
   swipeLayer: { ...StyleSheet.absoluteFillObject, justifyContent: 'center' },
@@ -361,21 +369,27 @@ const createStyles = (colors) => StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    paddingVertical: spacing.md,
+    paddingVertical: 10,
     paddingHorizontal: spacing.sm,
-    borderRadius: radius.xl + 2,
+    minHeight: 58,
     backgroundColor: colors.white,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.gray[200],
     overflow: 'hidden',
   },
-  check: { paddingTop: 1, paddingRight: spacing.md, paddingLeft: spacing.xs },
-  body: { flex: 1 },
+  rowWide: { alignItems: 'center', minHeight: 40, paddingVertical: 6 },
+  check: { paddingRight: spacing.md, paddingLeft: spacing.xs },
+  body: { flex: 1, minWidth: 0 },
+  bodyWide: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   parentHint: { fontSize: 11, color: colors.gray[400], marginBottom: 1 },
-  title: { fontSize: fontSize.md, color: colors.gray[900], lineHeight: 21, fontWeight: '600', letterSpacing: -0.25 },
+  title: { fontSize: 15, color: colors.gray[900], lineHeight: 20, fontWeight: '500' },
+  titleWide: { flex: 1, minWidth: 140, fontSize: 14 },
   titleSub: { fontSize: fontSize.base, fontWeight: '500' },
   titleDone: { textDecorationLine: 'line-through', color: colors.gray[400], fontWeight: '400' },
   notes: { fontSize: fontSize.sm, color: colors.gray[500], marginTop: 2 },
   doneLine: { fontSize: 11, color: colors.gray[400], marginTop: 2 },
-  metaRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm, marginTop: 4, minHeight: 4 },
+  metaRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm, marginTop: 3, minHeight: 4 },
+  metaRowWide: { flexWrap: 'nowrap', flexShrink: 1, overflow: 'hidden', marginTop: 0, gap: spacing.md },
   metaItem: { flexDirection: 'row', alignItems: 'center', gap: 3, maxWidth: 160 },
   metaText: { fontSize: 11, color: colors.gray[500] },
   tag: {
@@ -383,15 +397,13 @@ const createStyles = (colors) => StyleSheet.create({
     borderRadius: 6, backgroundColor: colors.brand[100],
   },
   tagText: { fontSize: 11, fontWeight: '600', color: colors.brand[700] },
-  // Business work is marked with a solid red badge so it never reads as a personal to-do.
-  bizBadge: {
-    flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 7, paddingVertical: 2,
-    borderRadius: 999, backgroundColor: colors.brand[600], maxWidth: 170,
-  },
-  bizBadgeText: { fontSize: 11, fontWeight: '700', color: '#fff' },
+  // Business work carries the business name after a square dot, so it never reads as a personal to-do.
+  bizBadge: { flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: 170 },
+  bizDot: { width: 8, height: 8, borderRadius: 3, backgroundColor: colors.brand[600] },
+  bizBadgeText: { fontSize: 12, fontWeight: '500', color: colors.gray[600], flexShrink: 1 },
   labelRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: 3 },
   label: { fontSize: 11, fontWeight: '600', color: colors.brand[600] },
-  chevron: { paddingLeft: spacing.sm, paddingTop: 2 },
+  chevron: { paddingLeft: spacing.sm },
 });
 
 export default memo(TodoItem);

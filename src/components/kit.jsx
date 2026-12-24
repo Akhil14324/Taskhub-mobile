@@ -415,7 +415,7 @@ export function SectionHeader({ title, count, right, color, style, icon }) {
     <View style={[{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: spacing.lg, paddingBottom: spacing.sm }, style]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
         {!!icon && <Ionicons name={icon} size={16} color={color || colors.brand[600]} />}
-        <Text style={{ ...type.headline, fontSize: fontSize.md, color: color || colors.gray[800] }}>{title}</Text>
+        <Text style={{ ...type.headline, color: color || colors.gray[800] }}>{title}</Text>
         {count !== undefined && <Text style={{ ...type.caption, color: colors.gray[500] }}>{count}</Text>}
       </View>
       {right}
@@ -453,13 +453,13 @@ export function EmptyHero({ icon = 'sparkles', title, message, color, action, on
   return (
     <View style={{ alignItems: 'center', paddingVertical: spacing.xxxl, paddingHorizontal: spacing.xl }}>
       <Animated.View {...glass('card')} style={[{
-        width: 88, height: 88, borderRadius: 44, backgroundColor: tint(tone.startsWith('#') ? tone : BRAND, 0.14),
+        width: 56, height: 56, borderRadius: 16, backgroundColor: tint(tone.startsWith('#') ? tone : BRAND, 0.12),
         alignItems: 'center', justifyContent: 'center', marginBottom: spacing.lg,
       }, iconStyle]}
       >
-        <Ionicons name={icon} size={40} color={tone} />
+        <Ionicons name={icon} size={26} color={tone} />
       </Animated.View>
-      {!!title && <Text style={{ ...type.title, fontSize: fontSize.xl, color: colors.gray[900], textAlign: 'center' }}>{title}</Text>}
+      {!!title && <Text style={{ ...type.headline, fontSize: 16, color: colors.gray[900], textAlign: 'center' }}>{title}</Text>}
       {!!message && <Text style={{ fontSize: fontSize.base, color: colors.gray[500], textAlign: 'center', marginTop: spacing.xs, lineHeight: 20 }}>{message}</Text>}
       {action && <View style={{ marginTop: spacing.lg }}>{action}</View>}
       {!!onRetry && (
