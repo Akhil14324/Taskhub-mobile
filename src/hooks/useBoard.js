@@ -5,6 +5,7 @@ import { showToast, on } from '../utils/events';
 import { applyDepartment, DEPARTMENT_EVENT } from '../components/departments/assign';
 import { refreshBoards } from './useBoards';
 import { useAuth } from '../context/AuthContext';
+import { readCache, writeCache, dropCache } from '../utils/screenCache';
 import { gateFinish } from '../utils/reviewGate';
 import { ownersOf, ownersPatch } from '../utils/owners';
 
@@ -18,10 +19,13 @@ import { ownersOf, ownersPatch } from '../utils/owners';
 export default function useBoard(boardId, { monitorPersonId = null } = {}) {
   const { subscribe } = useChat();
   const { user } = useAuth();
-  const [data, setData] = useState(null);
+  const cacheKey = `board:${boardId}:${monitorPersonId || ''}`;
+  // Opened before: the last answer is on screen at once, and the fresh one replaces it when it arrives.
+  const [data, setData] = useState(() => readCache(cacheKey));
   const [error, setError] = useState(null);
   const dataRef = useRef(null);
   dataRef.current = data;
+  const fetched = useRef(false); // the server has answered for this board since it was opened
   const reloadTimer = useRef(null);
   // A reload that was already on its way when the person changed something carries the OLD state; showing
   // it made a finished task pop back under "Hide done" until the next reload fixed it. `inflight` counts
@@ -44,6 +48,7 @@ export default function useBoard(boardId, { monitorPersonId = null } = {}) {
         reloadTimer.current = setTimeout(() => loadRef.current?.(), 300);
         return;
       }
+      fetched.current = true;
       setData(res.data);
       setError(null);
     } catch (err) {
@@ -51,14 +56,16 @@ export default function useBoard(boardId, { monitorPersonId = null } = {}) {
       // The first load of a board is asked again (twice, a moment apart) when the server or the connection
       // stumbles, so a click on a board does not end on an error the person has to work around.
       const tries = opts?.tries || 0;
-      if (!dataRef.current && status !== 404 && status !== 403 && status !== 401 && tries < 2) {
+      if (!fetched.current && status !== 404 && status !== 403 && status !== 401 && tries < 2) {
         clearTimeout(reloadTimer.current);
         reloadTimer.current = setTimeout(() => loadRef.current?.({ tries: tries + 1 }), 900 * (tries + 1));
         return;
       }
+      if (status === 404 || status === 403) { dropCache(cacheKey); setData(null); }
+      else if (!fetched.current && dataRef.current) showToast({ message: 'Could not refresh. This may be out of date.', tone: 'error', icon: 'alert-circle' });
       setError(status === 404 || status === 403 ? 'This board is not there, or it is not shared with you.' : 'Could not load this board.');
     }
-  }, [boardId, monitorPersonId]);
+  }, [boardId, monitorPersonId, cacheKey]);
   loadRef.current = load;
 
   const reloadSoon = useCallback((ms = 250) => {
@@ -67,11 +74,19 @@ export default function useBoard(boardId, { monitorPersonId = null } = {}) {
   }, [load]);
 
   useEffect(() => {
-    setData(null);
+    const seen = readCache(cacheKey);
+    fetched.current = false;
+    dataRef.current = seen;
+    setData(seen);
     setError(null);
     load();
     return () => clearTimeout(reloadTimer.current);
-  }, [load]);
+  }, [load, cacheKey]);
+
+  useEffect(() => {
+    // Rows still waiting for the server are not kept. The id check skips the render where the board has just changed.
+    if (data && data.board?.id === Number(boardId)) writeCache(cacheKey, { ...data, items: data.items.filter((t) => !t.pending) });
+  }, [data, boardId, cacheKey]);
 
   useEffect(() => {
     const offBoard = subscribe('board:changed', (p) => { if (Number(p?.boardId) === Number(boardId)) reloadSoon(150); });

@@ -88,6 +88,7 @@ function TaskList({ tasks }) {
 
 function PostCard({ post }) {
   const colors = useColors();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const [open, setOpen] = useState(false);
   const tasks = post.tasks || [];
   return (

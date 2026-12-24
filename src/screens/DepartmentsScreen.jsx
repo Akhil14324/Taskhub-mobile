@@ -4,6 +4,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useRoute } from '@react-navigation/native';
 import api from '../api/client';
+import { readCache, writeCache } from '../utils/screenCache';
 import { useColors } from '../context/ThemeContext';
 import { useChat } from '../context/ChatContext';
 import { useTodos } from '../context/TodoContext';
@@ -72,8 +73,8 @@ export default function DepartmentsScreen() {
   const { subscribe } = useChat();
   const { createTodo } = useTodos();
   const { structure, reload: reloadStructure } = useStructure();
-  const [data, setData] = useState(null);
-  const [goalData, setGoalData] = useState(null); // GET /goal-boards: the goals, their numbers and who may plan them
+  const [data, setData] = useState(() => readCache('departments:tasks'));
+  const [goalData, setGoalData] = useState(() => readCache('departments:goals')); // GET /goal-boards: the goals, their numbers and who may plan them
   const [flipped, setFlipped] = useState(() => new Set()); // goals opened or closed against their default
   const [error, setError] = useState('');
   const [picked, setPicked] = useState(null); // { business, department } (department null = Unclassified)
@@ -98,13 +99,14 @@ export default function DepartmentsScreen() {
   const saving = useRef(0);
 
   const loadGoals = useCallback(async () => {
-    try { setGoalData((await api.get('/goal-boards', { __skipOops: true })).data); } catch { /* goals are optional here */ }
+    try { const res = await api.get('/goal-boards', { __skipOops: true }); writeCache('departments:goals', res.data); setGoalData(res.data); } catch { /* goals are optional here */ }
   }, []);
   const load = useCallback(async () => {
     loadGoals();
     try {
       const res = await api.get('/departments/tasks', { __skipOops: true });
       if (saving.current > 0) return; // older than what is on screen; the save's own change event asks again
+      writeCache('departments:tasks', res.data);
       setData(res.data); setError('');
     } catch (e) {
       setError(e?.response?.status === 404 ? 'Departments are not available on this server yet.' : e?.response?.data?.error || 'Could not load the tasks.');

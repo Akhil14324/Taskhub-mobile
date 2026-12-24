@@ -23,13 +23,14 @@ import { firstName } from '../../utils/names';
  * Quick profile of anyone in the org chart with shortcuts:
  * message, assign a task, add a to-do for them; portal admins can also manage.
  */
-export default function PersonSheet({ person, onClose, canManage, onEdit, onChanged, onAddTodo }) {
+export default function PersonSheet({ person, onClose, canManage, onEdit, onChanged, onAddTodo, businesses = [] }) {
   const colors = useColors();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const navigation = useNavigation();
   const { user } = useAuth();
   const { createConversation, onlineUsers } = useChat();
   const [busy, setBusy] = useState(false);
+  const [picker, setPicker] = useState(null); // { mode: 'add' | 'move', from? }
   const isMe = person?.id === user?.id;
 
   const message = async () => {
@@ -90,6 +91,45 @@ export default function PersonSheet({ person, onClose, canManage, onEdit, onChan
   };
 
   const memberships = person?.memberships || [];
+  // The businesses this person is not in yet: where they can be added or moved to.
+  const pickable = businesses.filter((b) => !memberships.some((m) => m.business_id === b.id));
+
+  // Membership changes close the sheet, so it never shows the old list, and reload the screen behind it.
+  const change = async (run, done) => {
+    setBusy(true);
+    try {
+      await run();
+      invalidateDirectory();
+      showToast({ message: done, tone: 'success' });
+      onClose();
+      onChanged?.();
+    } catch (err) {
+      showToast({ message: err.response?.data?.error || 'Could not change it', tone: 'error' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const takeOut = async (m) => {
+    const ok = await confirmDialog({
+      title: `Take ${firstName(person.name)} out of ${m.business_name}?`,
+      message: 'Their account stays. They can be added back any time.',
+      confirmLabel: 'Take out',
+      destructive: true,
+    });
+    if (!ok) return;
+    await change(() => api.delete(`/org/businesses/${m.business_id}/members/${person.id}`), `Taken out of ${m.business_name}`);
+  };
+
+  const placeIn = (businessId) => {
+    const target = businesses.find((b) => b.id === businessId);
+    const from = picker?.mode === 'move' ? memberships.find((m) => m.business_id === picker.from) : null;
+    change(async () => {
+      // The new place first: if that is refused, the person stays where they were.
+      await api.put(`/org/businesses/${businessId}/members/${person.id}`, { designation: from?.designation || 'member', title: from?.title || null });
+      if (from) await api.delete(`/org/businesses/${from.business_id}/members/${person.id}`);
+    }, `${from ? 'Moved' : 'Added'} to ${target?.name || 'the business'}`);
+  };
 
   return (
     <BottomSheet visible={!!person} onClose={onClose} maxHeight={640}>
@@ -153,6 +193,13 @@ export default function PersonSheet({ person, onClose, canManage, onEdit, onChan
           )}
         </View>
       )}
+      <PickerSheet
+        visible={!!picker}
+        onClose={() => setPicker(null)}
+        title={picker?.mode === 'move' ? 'Move to' : 'Add to'}
+        options={pickable.map((b) => ({ key: b.id, label: b.name, icon: 'briefcase-outline' }))}
+        onPick={placeIn}
+      />
     </BottomSheet>
   );
 }

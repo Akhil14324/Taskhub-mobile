@@ -4,6 +4,7 @@ import { View, Text, Pressable, ScrollView, ActivityIndicator, TextInput } from 
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import api from '../api/client';
+import { readCache, writeCache } from '../utils/screenCache';
 import { useColors } from '../context/ThemeContext';
 import { useChat } from '../context/ChatContext';
 import { useTodos } from '../context/TodoContext';
@@ -102,8 +103,8 @@ export default function MyWorkScreen() {
   const insets = useSafeAreaInsets();
   const { subscribe } = useChat();
   const { toggleTodo } = useTodos();
-  const [plan, setPlan] = useState(null);
-  const [work, setWork] = useState(null);
+  const [plan, setPlan] = useState(() => readCache('mywork:plan'));
+  const [work, setWork] = useState(() => readCache('mywork:work'));
   const [person, setPerson] = useState(null); // null = me
   const [people, setPeople] = useState([]);
   const [filters, setFilters] = useState(NO_FILTER);
@@ -122,14 +123,18 @@ export default function MyWorkScreen() {
       const q = person ? `?person=${person}` : '';
       await guard.fresh(
         () => Promise.all([api.get(`/me/plan${q}`, { __skipOops: true }), person ? Promise.resolve(null) : api.get('/me/work', { __skipOops: true })]),
-        ([p, w]) => { setPlan(p.data); setWork(w ? w.data : null); setError(null); }
+        ([p, w]) => {
+          if (w) { writeCache('mywork:plan', p.data); writeCache('mywork:work', w.data); }
+          setPlan(p.data); setWork(w ? w.data : null); setError(null);
+        }
       );
     } catch (e) {
       setError(e?.response?.data?.error || 'Could not work out the plan');
     }
   }, [guard, person]);
 
-  useEffect(() => { setPlan(null); load(); }, [load]);
+  // My own plan shows the last answer while it is worked out again; someone else's starts blank.
+  useEffect(() => { setPlan(person ? null : readCache('mywork:plan')); load(); }, [load, person]);
   // Worked out again whenever work changes anywhere: a tick, a new date, an approval, a finished prerequisite.
   useEffect(() => {
     const again = () => { clearTimeout(timer.current); timer.current = setTimeout(load, 400); };

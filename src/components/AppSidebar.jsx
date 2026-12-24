@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { cloneElement, useEffect, useMemo, useState } from 'react';
 import useAi from '../hooks/useAi';
 import { View, Text, StyleSheet, ScrollView } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -58,6 +58,9 @@ const SECTION_OF = {
 };
 
 const TABS = new Set(['Todos', 'ChatList', 'BoardsTab']);
+
+// The entries used less often sit under "More", so the daily ones are not lost in a long column.
+const UNDER_MORE = new Set(['googlemeet', 'notes', 'leaderboard', 'automations', 'taskpool', 'whocandowhat', 'everything', 'dump', 'recycle', 'organisation']);
 
 function go(name) {
   if (!navigationRef.isReady()) return;
@@ -145,6 +148,9 @@ export default function AppSidebar({ routeName }) {
   const orderKey = `sidebar.order.${user?.id || 0}`;
   const [order, setOrder] = useState(null);
   const [arrange, setArrange] = useState(false);
+  const [more, setMore] = useState(false);
+  useEffect(() => { getItemAsync('sidebar.more').then((v) => setMore(v === '1')).catch(() => {}); }, []);
+  const flipMore = () => setMore((open) => { setItemAsync('sidebar.more', open ? '0' : '1'); return !open; });
   useEffect(() => { getItemAsync(orderKey).then((v) => { try { setOrder(v ? JSON.parse(v) : null); } catch (e) { setOrder(null); } }); }, [orderKey]);
   const all = [
     { id: 'search', node: (
@@ -246,7 +252,10 @@ export default function AppSidebar({ routeName }) {
         </View>
       ) : (
         <SlideGroup style={styles.group} pillStyle={{ borderRadius: radius.lg }}>
-          {ordered.map((e) => e.node)}
+          {ordered.filter((e) => !UNDER_MORE.has(e.id)).map((e) => cloneElement(e.node, { key: e.id }))}
+          <Entry key="more" p={p} icon={more ? 'chevron-up-outline' : 'ellipsis-horizontal'} label={more ? 'Less' : 'More'} onPress={flipMore} />
+          {/* The screen you are on always shows, also when "More" is closed. */}
+          {ordered.filter((e) => UNDER_MORE.has(e.id) && (more || e.node.props.active)).map((e) => cloneElement(e.node, { key: e.id }))}
         </SlideGroup>
       )}
       </ScrollView>
@@ -254,9 +263,9 @@ export default function AppSidebar({ routeName }) {
 
       <View style={styles.group}>
         <Entry p={p} icon={panel.open ? 'chevron-back-outline' : 'chevron-forward-outline'} label={panel.open ? 'Collapse sidebar' : 'Expand sidebar'} hint={hint('app.sidebar')} onPress={panel.toggle} />
-        <Entry p={p} icon={arrange ? 'checkmark-outline' : 'reorder-three-outline'} label={arrange ? 'Done arranging' : 'Arrange sidebar'} onPress={() => setArrange((a) => !a)} />
+        {(more || arrange) && <Entry p={p} icon={arrange ? 'checkmark-outline' : 'reorder-three-outline'} label={arrange ? 'Done arranging' : 'Arrange sidebar'} onPress={() => setArrange((a) => !a)} />}
         {arrange && !!order && <Entry p={p} icon="refresh-outline" label="Reset order" onPress={resetOrder} />}
-        <Entry p={p} icon="keypad-outline" label="Keyboard shortcuts" hint={hint('app.help')} onPress={() => setHelp(true)} />
+        {more && <Entry p={p} icon="keypad-outline" label="Keyboard shortcuts" hint={hint('app.help')} onPress={() => setHelp(true)} />}
         <Entry p={p} icon={theme === 'dark' ? 'sunny-outline' : 'moon-outline'} label={theme === 'dark' ? 'Light mode' : 'Dark mode'} onPress={toggleTheme} />
       </View>
       <AnimatedPressable style={styles.me} onPress={() => go('Profile')} {...glass('inset')}>

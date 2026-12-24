@@ -82,8 +82,8 @@ export function AddColumnMenu({ anchor, catalog, columns, onPick, onClose, group
       const spec = { kind: draft.kind, title };
       if (draft.kind === 'dropdown') spec.settings = { multiple: draft.multiple, options: draft.options.filter((o) => o.label.trim()) };
       if (draft.kind === 'numbers' && draft.format) spec.settings = draft.format;
-      const def = readyDefault(draft.kind, draft.def);
-      if (def !== undefined && DEFAULTABLE.has(draft.kind)) spec.settings = { ...(spec.settings || {}), default: def };
+      const start = readyDefault(draft.kind, draft.def);
+      if (start !== undefined && DEFAULTABLE.has(draft.kind)) spec.settings = { ...(spec.settings || {}), default: start };
       setBusy(true);
       try { await onPick(spec, { onlyGroup: !!groupName && onlyGroup }); } finally { setBusy(false); }
       onClose();

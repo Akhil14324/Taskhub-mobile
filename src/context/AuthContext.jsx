@@ -3,6 +3,7 @@ import * as SecureStore from '../utils/secureStorage';
 import api from '../api/client';
 import { on, showToast } from '../utils/events';
 import { setupPushNotifications, teardownPushNotifications } from '../services/notifications';
+import { setCacheOwner } from '../utils/screenCache';
 
 const AuthContext = createContext(null);
 
@@ -218,6 +219,9 @@ export function AuthProvider({ children }) {
     await SecureStore.deleteItemAsync('user');
     setUser(null);
   };
+
+  // Before any screen below renders: what one person saw is never shown to another.
+  setCacheOwner(user?.id);
 
   return (
     <AuthContext.Provider value={{ user, loading, login, logout, refreshUser: fetchMe, updatePreferences, loginAs, returnToMine, actingFrom }}>

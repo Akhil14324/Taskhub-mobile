@@ -3,6 +3,8 @@ import { View } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
 import { SPRING, springCss } from '../theme/motion';
 import useReducedMotion from '../hooks/useReducedMotion';
+import ErrorBoundary from './ErrorBoundary';
+import ScreenError from './ScreenError';
 
 /**
  * How a module arrives: a quick fade and a short spring slide, played by the browser itself (Web Animations
@@ -65,7 +67,14 @@ export function withScreenTransition(Component, kind = 'push', name) {
     }, [focused, reduced]);
     return (
       <View ref={ref} style={{ flex: 1 }}>
-        <Screen {...props} />
+        {/* One boundary per screen: a screen that crashes shows its own message, not a blank app. */}
+        <ErrorBoundary
+          fallback={(error, reset) => (
+            <ScreenError onRetry={reset} onBack={props.navigation?.canGoBack?.() ? () => props.navigation.goBack() : null} />
+          )}
+        >
+          <Screen {...props} />
+        </ErrorBoundary>
       </View>
     );
   }

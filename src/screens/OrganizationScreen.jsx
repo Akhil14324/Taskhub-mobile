@@ -303,6 +303,7 @@ export default function OrganizationScreen() {
         onEdit={(p) => setEditing(portalRecord(p.id) || p)}
         onChanged={afterChange}
         onAddTodo={(p) => setTodoFor(p)}
+        businesses={structure.businesses}
       />
       <PersonEditorSheet
         visible={editing !== undefined}
