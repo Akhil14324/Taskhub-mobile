@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { View, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRoute } from '@react-navigation/native';
@@ -10,16 +10,20 @@ import useIsDesktop from '../hooks/useBreakpoint';
 import MyDayScreen from './MyDayScreen';
 import StandupScreen from './StandupScreen';
 import GoalsScreen from './GoalsScreen';
+import RecapScreen from './RecapScreen';
+import WinsScreen from './WinsScreen';
 
 const TABS = [
   { key: 'today', label: 'Today', icon: 'sunny', Component: MyDayScreen },
   { key: 'standup', label: 'Stand-up', icon: 'megaphone', Component: StandupScreen },
   { key: 'goals', label: 'Goals', icon: 'flag', Component: GoalsScreen },
+  { key: 'recap', label: 'Week in review', icon: 'bar-chart', Component: RecapScreen },
+  { key: 'wins', label: 'Wins', icon: 'ribbon', Component: WinsScreen },
 ];
 
 /**
- * One place for everything about how the work is going: today, the daily stand-up, wins and badges, and goals.
- * It replaces four separate pages; each tab is the same screen as before, shown without its own header.
+ * One place for everything about how the work is going: today, the daily stand-up, goals, the week in review and
+ * wins and badges. It replaces five separate pages; each tab is the same screen as before, shown without its own header.
  * `route.params.tab` opens a given tab (used by notification links).
  */
 export default function ProgressScreen() {
@@ -29,6 +33,8 @@ export default function ProgressScreen() {
   const route = useRoute();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [tab, setTab] = useState(TABS.some((t) => t.key === route.params?.tab) ? route.params.tab : 'today');
+  // A link or a button elsewhere can ask for another tab while this page is already open.
+  useEffect(() => { if (TABS.some((t) => t.key === route.params?.tab)) setTab(route.params.tab); }, [route.params]);
   const active = TABS.find((t) => t.key === tab) || TABS[0];
   const Body = active.Component;
 

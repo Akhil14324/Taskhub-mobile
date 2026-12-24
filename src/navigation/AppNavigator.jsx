@@ -18,7 +18,6 @@ import * as Haptics from 'expo-haptics';
 import { useAuth } from '../context/AuthContext';
 import { useChat } from '../context/ChatContext';
 import { useTodos } from '../context/TodoContext';
-import { useNotifications } from '../context/NotificationContext';
 import { useLang } from '../context/LanguageContext';
 import { useColors } from '../context/ThemeContext';
 import AnimatedPressable from '../components/AnimatedPressable';
@@ -29,13 +28,13 @@ import useIsDesktop from '../hooks/useBreakpoint';
 import { MoreMenu } from '../components/UI';
 import { featureOn } from '../utils/features';
 import { addNotificationResponseListener } from '../services/notifications';
-import { openNotificationTarget, whenReady } from './navigationRef';
+import { openNotificationTarget, openTimebox, whenReady } from './navigationRef';
 import { todayYmd } from '../utils/dates';
-import { glass } from '../theme/glass';
 import { SPRING } from '../theme/motion';
 import { withScreenTransition as T } from '../components/Reveal';
-import { SlideGroup, SlideItem } from '../components/SlideGroup';
 
+import HomeScreen from '../screens/HomeScreen';
+import ProgressScreen from '../screens/ProgressScreen';
 import LoginScreen from '../screens/Login';
 import SignupScreen from '../screens/Signup';
 import ForgotPasswordScreen from '../screens/ForgotPassword';
@@ -121,6 +120,7 @@ const FramedNotifications = framed(NotificationsScreen, 1400);
 const FramedProfile = framed(ProfileScreen, 1300);
 
 // The native stack does no transition in a browser, so every screen animates itself when it gains focus.
+const TabHome = T(HomeScreen, 'tab', 'Home');
 const TabTodos = T(TodosScreen, 'tab', 'Todos');
 const TabBoards = T(BoardScreen, 'tab', 'BoardsTab');
 const TabChat = T(FramedChatList, 'tab', 'ChatList');
@@ -135,6 +135,8 @@ const PushAutomation = T(FramedAutomation);
 const PushBoard = T(BoardScreen);
 const PushPersonBoard = T(PersonBoardScreen);
 const PushMyWork = T(MyWorkScreen);
+const FramedProgress = framed(ProgressScreen, 1100);
+const PushProgress = T(FramedProgress);
 const PushMeetings = T(MeetingsScreen);
 const PushReview = T(ReviewScreen);
 const PushRecycleBin = T(FramedRecycleBin);
@@ -153,7 +155,7 @@ const Stack = createNativeStackNavigator();
 // Every screen has its own address, so reloading the browser (or opening a link) stays on that screen instead of
 // falling back to Home. Ids in the address are numbers.
 const num = { parse: { id: Number, conversationId: Number, personId: Number }, stringify: {} };
-// The address '/' opens the person's chosen start page (Boards unless they picked otherwise).
+// The address '/' opens the person's chosen start page (Home unless they picked otherwise).
 // On a phone the tabs are put under a screen opened straight from its address (a reload, a link or a tapped
 // notification), so it has a back button: an installed app has no browser back and these screens have no tab bar.
 // A wide window has the sidebar and stays as it was.
@@ -162,7 +164,7 @@ const linkingFor = (start, phone) => ({
   config: {
     ...(phone ? { initialRouteName: 'Main' } : null),
     screens: {
-      Main: { path: '', screens: { BoardsTab: start === 'boards' ? '' : 'boards-home', Todos: start === 'todos' ? '' : 'todos', ChatList: start === 'chat' ? '' : 'chat', More: 'more' } },
+      Main: { path: '', screens: { Home: start === 'home' ? '' : 'home', BoardsTab: start === 'boards' ? '' : 'boards-home', Todos: start === 'todos' ? '' : 'todos', ChatList: start === 'chat' ? '' : 'chat', More: 'more' } },
       ChatThread: { path: 'chat/:conversationId', ...num },
       GroupInfo: 'group-info',
       Organization: 'organization',
@@ -175,6 +177,7 @@ const linkingFor = (start, phone) => ({
       Automations: 'automations',
       Board: { path: 'boards/:id', ...num },
       MyWork: 'my-work',
+      Progress: 'progress',
       Review: 'review',
       Meetings: 'meetings',
       RecycleBin: 'recycle-bin',
@@ -197,20 +200,12 @@ const linkingFor = (start, phone) => ({
 });
 const Tab = createBottomTabNavigator();
 
-/**
- * Tab bar icon. A glass pill blooms behind the focused icon and the icon pops with a spring;
- * the badge springs in and bounces when its count changes.
- */
-function AnimatedTabIcon({ name, focused, color, size = 22, badge }) {
-  const pill = useSharedValue(focused ? 1 : 0);
+/** Tab bar icon with its count; the badge springs in and bounces when the number changes. */
+function AnimatedTabIcon({ name, color, size = 22, badge }) {
+  const colors = useColors();
   const badgeScale = useSharedValue(badge ? 1 : 0);
   const prevBadgeRef = useRef(badge);
 
-  useEffect(() => {
-    pill.value = withSpring(focused ? 1 : 0, SPRING.pop);
-  }, [focused, pill]);
-
-  // Badge pop animation when count changes
   useEffect(() => {
     if (badge && prevBadgeRef.current !== badge) {
       badgeScale.value = 0.6;
@@ -223,7 +218,6 @@ function AnimatedTabIcon({ name, focused, color, size = 22, badge }) {
     prevBadgeRef.current = badge;
   }, [badge, badgeScale]);
 
-  const iconStyle = useAnimatedStyle(() => ({ transform: [{ scale: 1 + pill.value * 0.08 }, { translateY: -pill.value * 0.5 }] }));
   const badgeStyle = useAnimatedStyle(() => ({
     transform: [{ scale: badgeScale.value }],
     opacity: Math.min(1, badgeScale.value * 1.5),
@@ -231,75 +225,53 @@ function AnimatedTabIcon({ name, focused, color, size = 22, badge }) {
 
   return (
     <View style={tabStyles.iconWrap}>
-      <Animated.View style={iconStyle}>
-        <Ionicons name={name} size={size} color={color} />
-        {badge > 0 && (
-          <Animated.View style={[tabStyles.badge, badgeStyle]} pointerEvents="none">
-            <Text style={tabStyles.badgeText}>{badge > 99 ? '99+' : badge}</Text>
-          </Animated.View>
-        )}
-      </Animated.View>
+      <Ionicons name={name} size={size} color={color} />
+      {badge > 0 && (
+        <Animated.View style={[tabStyles.badge, { borderColor: colors.white }, badgeStyle]} pointerEvents="none">
+          <Text style={tabStyles.badgeText}>{badge > 99 ? '99+' : badge}</Text>
+        </Animated.View>
+      )}
     </View>
   );
 }
 
-/**
- * The floating tab island. One light-red highlight sits behind the current tab and slides (stretching toward
- * the new one) when you change module; each tab squishes like water under the finger.
- */
-function GlassTabBar({ state, descriptors, navigation, onMore }) {
-  const { user } = useAuth();
+/** The phone tab bar: Home, Tasks, Boards, Chat and Menu, edge to edge with room for the home indicator. */
+function TabBar({ state, descriptors, navigation, onMore }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { t } = useLang();
   return (
     <View
-      {...glass('capsule')}
       dataSet={{ buddyFloor: '1' }}
-      style={{ height: 66, marginHorizontal: 14, marginBottom: Math.max(insets.bottom, 10), borderRadius: 33, backgroundColor: colors.white }}
+      style={{ flexDirection: 'row', paddingHorizontal: 6, paddingBottom: insets.bottom, backgroundColor: colors.white, borderTopWidth: 1, borderColor: colors.gray[200] }}
     >
-      <SlideGroup style={{ flex: 1, flexDirection: 'row', padding: 5, alignItems: 'stretch' }} pillStyle={{ borderRadius: 28 }}>
-        {state.routes.map((route, index) => {
-          if (route.name === 'Todos') return null; // To-do lives in Boards now
-          const { options } = descriptors[route.key];
-          const isMore = route.name === 'More';
-          const focused = !isMore && state.index === index;
-          const color = focused ? colors.brand[700] : colors.gray[500];
-          const label = isMore ? t('more') : (typeof options.tabBarLabel === 'string' ? options.tabBarLabel : route.name);
-          // A tab switches the moment the finger lands (not on release), like a native tab bar; the release
-          // then finds it already current and does nothing. Keyboard presses still arrive through onPress.
-          const go = () => {
-            if (navigation.getState().index === index) return;
-            const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
-            if (!event.defaultPrevented) navigation.navigate(route.name);
-          };
-          const onPress = isMore ? onMore : go;
-          return (
-            <SlideItem key={route.key} active={focused} style={{ flex: 1 }}>
-              <AnimatedPressable onPress={onPress} onPressIn={isMore ? undefined : go} haptic="light" water accessibilityLabel={label} style={{ flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 28, paddingVertical: 4 }}>
-                {isMore
-                  ? <Ionicons name="ellipsis-horizontal-outline" size={22} color={color} />
-                  : options.tabBarIcon?.({ focused, color, size: 22 })}
-                <Text style={{ fontSize: 10, fontWeight: focused ? '700' : '600', letterSpacing: 0.15, marginTop: 2, color }}>{label}</Text>
-              </AnimatedPressable>
-            </SlideItem>
-          );
-        })}
-      </SlideGroup>
+      {state.routes.map((route, index) => {
+        const { options } = descriptors[route.key];
+        const isMore = route.name === 'More';
+        const focused = !isMore && state.index === index;
+        const color = focused ? colors.brand[600] : colors.gray[500];
+        const label = isMore ? t('menu') : (typeof options.tabBarLabel === 'string' ? options.tabBarLabel : route.name);
+        // A tab switches the moment the finger lands (not on release), like a native tab bar; the release
+        // then finds it already current and does nothing. Keyboard presses still arrive through onPress.
+        const go = () => {
+          if (navigation.getState().index === index) return;
+          const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+          if (!event.defaultPrevented) navigation.navigate(route.name);
+        };
+        return (
+          <AnimatedPressable
+            key={route.key} onPress={isMore ? onMore : go} onPressIn={isMore ? undefined : go} haptic="light"
+            accessibilityRole="tab" accessibilityState={{ selected: focused }} accessibilityLabel={label}
+            style={{ flex: 1, height: 56, alignItems: 'center', justifyContent: 'center', gap: 3 }}
+          >
+            {isMore
+              ? <Ionicons name="menu-outline" size={22} color={color} />
+              : options.tabBarIcon?.({ focused, color, size: 22 })}
+            <Text numberOfLines={1} style={{ fontSize: 11, fontWeight: focused ? '700' : '500', color }}>{label}</Text>
+          </AnimatedPressable>
+        );
+      })}
     </View>
-  );
-}
-
-function MoreTabButton({ onPress, accessibilityState }) {
-  const colors = useColors();
-  const { t } = useLang();
-  const styles = useMemo(() => createStyles(colors), [colors]);
-  const focused = accessibilityState?.selected;
-  return (
-    <AnimatedPressable onPress={onPress} style={styles.tabBtn} haptic="light">
-      <Ionicons name="ellipsis-horizontal-outline" size={22} color={focused ? colors.brand[600] : colors.gray[400]} />
-      <Text style={[styles.tabLabel, { color: focused ? colors.brand[600] : colors.gray[400] }]}>{t('more')}</Text>
-    </AnimatedPressable>
   );
 }
 
@@ -309,8 +281,6 @@ function MainTabs() {
   const colors = useColors();
   const { totalUnread: chatUnread } = useChat();
   const { todos } = useTodos();
-  const { unreadCount } = useNotifications();
-  const insets = useSafeAreaInsets();
   const navigation = useNavigation();
   const desktop = useIsDesktop();
   const [moreVisible, setMoreVisible] = useState(false);
@@ -344,7 +314,7 @@ function MainTabs() {
   const [warm, setWarm] = useState(() => new Set());
   useEffect(() => {
     let cancelled = false;
-    const order = ['BoardsTab', 'ChatList'];
+    const order = ['Todos', 'BoardsTab', 'ChatList'];
     const idle = (fn) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(fn, { timeout: 3000 }) : setTimeout(fn, 600));
     const next = (i) => {
       if (cancelled || i >= order.length) return;
@@ -363,6 +333,9 @@ function MainTabs() {
 
   const ai = useAi();
   const moreItems = [
+    { group: 'Work', label: 'Inbox', icon: 'notifications-outline', route: 'Notifications' },
+    { group: 'Work', label: 'Progress', icon: 'trending-up-outline', route: 'Progress' },
+    { group: 'Work', label: 'Timebox', icon: 'time-outline', action: 'timebox' },
     ...(ai ? [{ group: 'Work', label: 'Voice assistant', icon: 'mic-outline', route: 'Voice' }] : []),
     ...(ai ? [{ group: 'Work', label: 'Assistant', icon: 'sparkles-outline', route: 'Assistant' }] : []),
     { group: 'Work', label: 'My work', icon: 'briefcase-outline', route: 'MyWork' },
@@ -379,7 +352,6 @@ function MainTabs() {
     ...(user?.permissions?.manage_access ? [{ group: 'Organisation', label: 'Who can do what', icon: 'key-outline', route: 'Access' }] : []),
     ...(user?.permissions?.view_all_todos || user?.permissions?.chat_audit ? [{ group: 'Organisation', label: user?.is_owner ? 'Super admin' : 'Everything', icon: 'eye-outline', route: 'Everything' }] : []),
     { group: 'Organisation', label: user?.is_portal ? 'Organisation & people' : 'Organisation', icon: 'git-network-outline', route: 'Organization' },
-    { group: 'You', label: `${t('notifications')}${unreadCount ? ` · ${unreadCount}` : ''}`, icon: 'notifications-outline', route: 'Notifications' },
     { group: 'You', label: t('profile'), icon: 'person-outline', route: 'Profile' },
     { group: 'You', label: t('logout'), icon: 'log-out-outline', color: colors.red[600], action: 'logout' },
   ];
@@ -387,6 +359,8 @@ function MainTabs() {
   const handleMoreItem = (item) => {
     if (item.action === 'logout') {
       logout();
+    } else if (item.action === 'timebox') {
+      openTimebox();
     } else {
       navigation.navigate(item.route);
     }
@@ -395,42 +369,16 @@ function MainTabs() {
   return (
     <>
       <Tab.Navigator
-        initialRouteName={{ todos: 'Todos', chat: 'ChatList' }[user?.preferences?.startPage] || 'BoardsTab'}
-        tabBar={desktop ? () => null : (props) => <GlassTabBar {...props} onMore={openMore} />}
-        screenOptions={{
-          headerShown: false,
-          tabBarActiveTintColor: colors.brand[600],
-          tabBarInactiveTintColor: colors.gray[400],
-          // A floating glass island instead of an edge-to-edge bar: translucent, blurred, specular rim.
-          tabBarStyle: {
-            height: 64,
-            marginHorizontal: 14,
-            marginBottom: Math.max(insets.bottom, 10),
-            paddingTop: 7,
-            paddingBottom: 7,
-            borderRadius: 32,
-            backgroundColor: 'transparent',
-            borderTopColor: 'transparent',
-            borderTopWidth: 0,
-            elevation: 0,
-          },
-          tabBarBackground: () => <View {...glass('capsule')} style={[StyleSheet.absoluteFill, { borderRadius: 32, backgroundColor: colors.white }]} />,
-          tabBarLabelStyle: {
-            fontSize: 10,
-            fontWeight: '600',
-            letterSpacing: 0.15,
-          },
-        }}
+        initialRouteName={{ todos: 'Todos', chat: 'ChatList', boards: 'BoardsTab' }[user?.preferences?.startPage] || 'Home'}
+        tabBar={desktop ? () => null : (props) => <TabBar {...props} onMore={openMore} />}
+        screenOptions={{ headerShown: false }}
       >
         <Tab.Screen
-          name="BoardsTab"
-          component={TabBoards}
+          name="Home"
+          component={TabHome}
           options={{
-            lazy: !warm.has('BoardsTab'),
-            tabBarLabel: 'Boards',
-            tabBarIcon: ({ focused, color }) => (
-              <AnimatedTabIcon name={focused ? 'grid' : 'grid-outline'} focused={focused} color={color} badge={todoBadge} />
-            ),
+            tabBarLabel: t('home'),
+            tabBarIcon: ({ focused, color }) => <AnimatedTabIcon name={focused ? 'home' : 'home-outline'} color={color} />,
           }}
         />
         <Tab.Screen
@@ -438,10 +386,17 @@ function MainTabs() {
           component={TabTodos}
           options={{
             lazy: !warm.has('Todos'),
-            tabBarLabel: 'To-do',
-            tabBarIcon: ({ focused, color }) => (
-              <AnimatedTabIcon name={focused ? 'checkbox' : 'checkbox-outline'} focused={focused} color={color} badge={todoBadge} />
-            ),
+            tabBarLabel: t('tasks'),
+            tabBarIcon: ({ focused, color }) => <AnimatedTabIcon name={focused ? 'checkmark-circle' : 'checkmark-circle-outline'} color={color} badge={todoBadge} />,
+          }}
+        />
+        <Tab.Screen
+          name="BoardsTab"
+          component={TabBoards}
+          options={{
+            lazy: !warm.has('BoardsTab'),
+            tabBarLabel: 'Boards',
+            tabBarIcon: ({ focused, color }) => <AnimatedTabIcon name={focused ? 'grid' : 'grid-outline'} color={color} />,
           }}
         />
         <Tab.Screen
@@ -450,30 +405,20 @@ function MainTabs() {
           options={{
             lazy: !warm.has('ChatList'),
             tabBarLabel: t('chat'),
-            tabBarIcon: ({ focused, color }) => (
-              <AnimatedTabIcon name={focused ? 'chatbubble' : 'chatbubble-outline'} focused={focused} color={color} badge={chatUnread} />
-            ),
+            tabBarIcon: ({ focused, color }) => <AnimatedTabIcon name={focused ? 'chatbubble' : 'chatbubble-outline'} color={color} badge={chatUnread} />,
           }}
         />
-        <Tab.Screen
-          name="More"
-          component={MorePlaceholder}
-          options={{
-            tabBarButton: (props) => (
-              <MoreTabButton {...props} onPress={openMore} />
-            ),
-          }}
-        />
+        <Tab.Screen name="More" component={MorePlaceholder} />
       </Tab.Navigator>
       <MoreMenu visible={moreVisible} onClose={closeMore} title={t('more')} items={moreItems} onItemPress={handleMoreItem} />
     </>
   );
 }
 
-// "More" is a menu over the other tabs, never a page. Reloading or opening its address goes to Boards.
+// "More" is a menu over the other tabs, never a page. Reloading or opening its address goes Home.
 function MorePlaceholder() {
   const navigation = useNavigation();
-  useFocusEffect(useCallback(() => { navigation.navigate('BoardsTab'); }, [navigation]));
+  useFocusEffect(useCallback(() => { navigation.navigate('Home'); }, [navigation]));
   return null;
 }
 
@@ -515,23 +460,8 @@ const screenTransition = Platform.select({
   },
 });
 
-const createStyles = (colors) => StyleSheet.create({
-  tabBtn: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingTop: 4,
-    paddingBottom: 4,
-  },
-  tabLabel: {
-    fontSize: 10,
-    marginTop: 2,
-  },
-});
-
 const tabStyles = StyleSheet.create({
-  iconWrap: { width: 52, height: 30, alignItems: 'center', justifyContent: 'center' },
-  pill: { position: 'absolute', width: 52, height: 30, borderRadius: 15 },
+  iconWrap: { width: 52, height: 24, alignItems: 'center', justifyContent: 'center' },
   badge: {
     position: 'absolute',
     top: -6,
@@ -539,12 +469,11 @@ const tabStyles = StyleSheet.create({
     minWidth: 18,
     height: 18,
     borderRadius: 9,
-    backgroundColor: '#e2445c',
+    backgroundColor: '#B42318',
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 4,
     borderWidth: 1.5,
-    borderColor: '#ffffff',
   },
   badgeText: {
     color: '#ffffff',
@@ -561,7 +490,7 @@ export default function AppNavigator() {
   const notificationListenerRef = useRef(null);
   const [routeName, setRouteName] = useState(null);
   const sp = user?.preferences?.startPage;
-  const startPage = sp === 'todos' || sp === 'chat' ? sp : 'boards'; // 'home' is gone
+  const startPage = sp === 'todos' || sp === 'chat' || sp === 'boards' ? sp : 'home';
   const linking = useMemo(() => linkingFor(startPage, !desktop), [startPage, desktop]);
 
   // The default navigation theme paints a pale grey behind screens that do not fill the window.
@@ -593,7 +522,7 @@ export default function AppNavigator() {
     if (!user.voice_home || user.must_change_password || voiceOpenedFor.current === user.id) return;
     voiceOpenedFor.current = user.id;
     const path = typeof window !== 'undefined' ? window.location?.pathname : '/';
-    if (['/', '/login', '/change-password', '/boards-home'].includes(path)) whenReady(() => navigationRef.navigate('Voice'));
+    if (['/', '/login', '/change-password', '/boards-home', '/home'].includes(path)) whenReady(() => navigationRef.navigate('Voice'));
   }, [user?.id, user?.voice_home, user?.must_change_password]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -659,6 +588,7 @@ export default function AppNavigator() {
             <Stack.Screen name="Automations" component={PushAutomation} />
             <Stack.Screen name="Board" component={PushBoard} />
             <Stack.Screen name="MyWork" component={PushMyWork} />
+            <Stack.Screen name="Progress" component={PushProgress} />
             <Stack.Screen name="Review" component={PushReview} />
             <Stack.Screen name="Meetings" component={PushMeetings} />
             <Stack.Screen name="RecycleBin" component={PushRecycleBin} />

@@ -24,7 +24,7 @@ export function getCurrentRoute() {
  */
 export function openTab(name, params) {
   if (!navigationRef.isReady()) return;
-  if (name === 'Dashboard') name = 'BoardsTab'; // Home is gone: old links and notifications land on Boards
+  if (name === 'Dashboard') name = 'Home'; // old links and notifications
   const go = () => navigationRef.navigate('Main', { initial: false, screen: name, params });
   if (navigationRef.getCurrentRoute() && navigationRef.getRootState()?.routes?.length > 1) {
     // Pop to the tab shell and pick the tab in the same tick: container actions apply synchronously, so there is no
@@ -96,7 +96,7 @@ export function openNotificationTarget(data = {}) {
   if (data.screen === 'TaskPool') return navigateWhenReady('TaskPool');
   if (data.screen === 'Meetings') return navigateWhenReady('Meetings');
   if (data.screen === 'Timebox' || data.type === 'timebox') return openTimebox(data.date);
-  if (data.type === 'weekly_recap') return navigateWhenReady('Recap');
+  if (data.type === 'weekly_recap') return navigateWhenReady('Progress', { tab: 'recap' });
   if (todoId) return whenReady(() => openTab('Todos', { highlightId: todoId }));
   if (data.type === 'user_joined') return navigateWhenReady('Organization');
   return navigateWhenReady('Notifications');

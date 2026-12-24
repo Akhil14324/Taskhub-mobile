@@ -15,7 +15,7 @@ import api from '../api/client';
 
 const go = (name, params) => {
   if (!navigationRef.isReady()) return;
-  if (['Dashboard', 'Todos', 'ChatList', 'BoardsTab'].includes(name)) openTab(name, params);
+  if (['Home', 'Dashboard', 'Todos', 'ChatList', 'BoardsTab'].includes(name)) openTab(name, params);
   else navigationRef.navigate(name, params);
 };
 
@@ -65,6 +65,9 @@ export default function CommandPalette({ visible, onClose }) {
     { id: 'new', group: 'Actions', icon: 'add-circle-outline', label: 'New to-do', hint: hint('todo.quickAdd'), run: () => openQuickAdd() },
     { id: 'template', group: 'Actions', icon: 'copy-outline', label: 'New from template', run: () => openTemplates() },
     { id: 'theme', group: 'Actions', icon: theme === 'dark' ? 'sunny-outline' : 'moon-outline', label: theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode', run: toggleTheme },
+    { id: 'home', group: 'Go to', icon: 'home-outline', label: 'Home', run: () => go('Home') },
+    { id: 'tasks', group: 'Go to', icon: 'checkmark-circle-outline', label: 'My tasks', run: () => go('Todos') },
+    { id: 'progress', group: 'Go to', icon: 'trending-up-outline', label: 'Progress: stand-up, goals and wins', run: () => go('Progress') },
     { id: 'mywork', group: 'Go to', icon: 'briefcase-outline', label: 'My work: overdue, today and waiting on you', run: () => go('MyWork') },
     { id: 'timebox', group: 'Go to', icon: 'hourglass-outline', label: 'Timebox: plan the day in half hours, send it at night', hint: hint('nav.timebox'), run: () => openTimebox() },
     { id: 'boards', group: 'Go to', icon: 'grid-outline', label: 'Boards: every board you can open', run: () => go('BoardsTab') },
@@ -74,7 +77,7 @@ export default function CommandPalette({ visible, onClose }) {
     { id: 'dump-all', group: 'Actions', icon: 'archive', label: 'Dump everything', run: () => dumpEverything() },
     { id: 'recycle', group: 'Go to', icon: 'trash-outline', label: 'Recycle bin: bring back a deleted to-do', run: () => go('RecycleBin') },
     { id: 'meetings', group: 'Go to', icon: 'document-text-outline', label: 'Notes: notepad and meetings', run: () => go('MeetingNotes') },
-    { id: 'recap', group: 'Go to', icon: 'stats-chart-outline', label: 'Week in review', run: () => go('Recap') },
+    { id: 'recap', group: 'Go to', icon: 'stats-chart-outline', label: 'Week in review', run: () => go('Progress', { tab: 'recap' }) },
     { id: 'chat', group: 'Go to', icon: 'chatbubble-outline', label: 'Chat', hint: hint('nav.chat'), run: () => go('ChatList') },
     ...(user?.can_monitor ? [{ id: 'monitor', group: 'Go to', icon: 'speedometer-outline', label: 'Team monitor', hint: hint('nav.monitor'), run: () => go('TeamMonitor') }] : []),
     { id: 'notifications', group: 'Go to', icon: 'notifications-outline', label: 'Notifications', hint: hint('nav.notifications'), run: () => go('Notifications') },

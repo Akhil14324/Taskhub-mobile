@@ -40,7 +40,7 @@ function Delta({ now, before, lowerIsBetter = false, unit = '', colors }) {
  * Your week in review: what you finished, how fast and how reliably, next to the week before.
  * It only ever compares you with yourself.
  */
-export default function RecapScreen() {
+export default function RecapScreen({ embedded = false }) {
   const colors = useColors();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
@@ -75,12 +75,12 @@ export default function RecapScreen() {
   ] : [];
 
   return (
-    <View style={[styles.container, { paddingTop: desktop ? spacing.lg : insets.top }]}>
+    <View style={[styles.container, { paddingTop: embedded ? 0 : desktop ? spacing.lg : insets.top }]}>
       <ScrollView
         contentContainerStyle={[styles.content, { paddingBottom: 80 + insets.bottom }]}
         refreshControl={<BrandedRefresh refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} />}
       >
-        <BackTitle title="Week in review" style={styles.title} />
+        {!embedded && <BackTitle title="Week in review" style={styles.title} />}
         <View style={styles.tabs}>
           <Chip label="Last week" active={week === 1} onPress={() => setWeek(1)} />
           <Chip label="This week so far" active={week === 0} onPress={() => setWeek(0)} />
