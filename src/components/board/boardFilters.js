@@ -38,11 +38,24 @@ function applyQuick(items, f, meId) {
 }
 
 /** The tasks that pass `filters` (quick filters first, then the column ticks), as the board shows them. */
-export function applyViewFilters(items, filters, { meId, columns, values, people }) {
+export function applyViewFilters(items, filters, { meId, columns, values, people, deep }) {
   let base = applyQuick(items, filters, meId);
   if (Object.values(filters?.cols || {}).some((a) => a?.length)) {
-    const ok = new Set(base.filter((t) => !t.parent_id && passesColumnFilters(t, columns, values, people, filters.cols)).map((t) => t.id));
-    base = base.filter((t) => ok.has(t.id) || (t.parent_id && ok.has(t.parent_id)));
+    if (deep) {
+      // Reviewing a past day: a step that was working, in review or done that day shows too (under its task), because
+      // people finish the steps and the task stays open.
+      const byId = new Map(base.map((t) => [t.id, t]));
+      const show = new Set();
+      for (const t of base) {
+        if (!passesColumnFilters(t, columns, values, people, filters.cols)) continue;
+        show.add(t.id);
+        for (let p = t.parent_id; p && byId.has(p) && !show.has(p); p = byId.get(p).parent_id) show.add(p);
+      }
+      base = base.filter((t) => show.has(t.id));
+    } else {
+      const ok = new Set(base.filter((t) => !t.parent_id && passesColumnFilters(t, columns, values, people, filters.cols)).map((t) => t.id));
+      base = base.filter((t) => ok.has(t.id) || (t.parent_id && ok.has(t.parent_id)));
+    }
   }
   return base;
 }
