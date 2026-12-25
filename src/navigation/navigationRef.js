@@ -78,6 +78,21 @@ export function openNotificationTarget(data = {}) {
     return navigateWhenReady('Review', id ? (data.inList ? { focusId: id } : { reviewId: id }) : undefined);
   }
   if (data.screen === 'MyWork') return navigateWhenReady('MyWork');
+  // A goal notification opens its department (goals live in Departments); a vendor alert opens the department's
+  // Vendors view with the task (`view: 'vendors'`; older alerts said screen 'VendorCentre').
+  if (data.screen === 'VendorCentre' || (data.screen === 'Departments' && data.view === 'vendors')) {
+    return navigateWhenReady('Departments', data.businessId ? { businessId: data.businessId, departmentId: data.departmentId || undefined, view: 'vendors', todoId: todoId || undefined } : undefined);
+  }
+  // "Number N in your top 3" opens My to-dos (where the three stand first) with that task's window.
+  if (data.screen === 'Board' && Number(data.boardId)) {
+    return navigateWhenReady('Board', { id: Number(data.boardId), ...(todoId ? { openItem: todoId, ts: Date.now() } : {}) });
+  }
+  // A carry-forward reminder (`quick: 'carried'`) opens the department's carried work, and the task when it is one.
+  if (data.screen === 'Departments') {
+    return navigateWhenReady('Departments', data.departmentId
+      ? { businessId: data.businessId, departmentId: data.departmentId, ...(data.quick ? { quick: data.quick } : {}), ...(data.quick && todoId ? { todoId } : {}) }
+      : undefined);
+  }
   if (data.screen === 'TaskPool') return navigateWhenReady('TaskPool');
   if (data.screen === 'Meetings') return navigateWhenReady('Meetings');
   if (data.screen === 'Timebox' || data.type === 'timebox') return openTimebox(data.date);

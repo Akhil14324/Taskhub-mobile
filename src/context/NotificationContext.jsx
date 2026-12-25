@@ -71,6 +71,14 @@ const TYPE_ICONS = {
   task_rejected: 'arrow-undo',
   task_deleted: 'trash',
   process_stalled: 'hourglass',
+  vendor_followup: 'call',
+  work_carried: 'arrow-redo',
+  carry_followup: 'arrow-redo',
+  carry_escalated: 'alert-circle',
+  task_escalated: 'alert-circle',
+  follow_up_due: 'call',
+  todo_ready: 'play-circle',
+  focus_next: 'flash',
   chat: 'chatbubble',
 };
 

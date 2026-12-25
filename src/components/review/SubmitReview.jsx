@@ -1,15 +1,14 @@
 import { useEffect, useState } from 'react';
-import { View, Text, Pressable, ScrollView, ActivityIndicator, Platform } from 'react-native';
-import Ionicons from '@expo/vector-icons/Ionicons';
+import { View, Text, Pressable, ScrollView, ActivityIndicator } from 'react-native';
 import api from '../../api/client';
 import { useColors } from '../../context/ThemeContext';
 import { spacing, radius, fontSize, BRAND } from '../../theme/theme';
 import Modal from '../Modal';
 import { Avatar, PriorityFlag } from '../kit';
-import { pickFile, uploadAttachment } from '../todos/collab';
 import { formatDue } from '../../utils/dates';
 import { showToast } from '../../utils/events';
 import { Button, Heading, Input, STATUS, errorText } from './parts';
+import ReworkEvidence, { useWorkEvidence, evidenceIds, UPLOAD_PROBLEM } from './ReworkEvidence';
 
 /** A searchable one-of-many list; once chosen it folds to the choice, with "Change". */
 function Picker({ label, items, value, onChange, search, render, empty }) {
@@ -56,14 +55,19 @@ export default function SubmitReview({ preset, open, onClose, onSent }) {
   const [todoId, setTodoId] = useState(null);
   const [reviewerId, setReviewerId] = useState(null);
   const [note, setNote] = useState('');
-  const [files, setFiles] = useState([]);
-  const [uploading, setUploading] = useState(false);
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
+  // Optional photos, screenshots and PDFs of the finished work. They upload to the task as review drafts as soon as
+  // they are added; closing the window without sending (or choosing another task) deletes them.
+  const evidence = useWorkEvidence(open && !!todoId);
+  const forget = evidence.clear;
+  const failing = evidence.items.some((it) => it.status === 'failed');
+  useEffect(() => { if (!failing) setProblem((p) => (p === UPLOAD_PROBLEM ? '' : p)); }, [failing]);
+  useEffect(() => (open ? () => forget({ discard: true }) : undefined), [open, forget]);
 
   useEffect(() => {
     if (!open) return;
-    setTasks(null); setPeople(null); setNote(''); setFiles([]); setProblem('');
+    setTasks(null); setPeople(null); setNote(''); setProblem('');
     setTodoId(preset?.todoId || null); setReviewerId(preset?.reviewerId || null);
     api.get('/reviews/tasks', { __skipOops: true }).then((r) => {
       setTasks(r.data.tasks);
@@ -74,28 +78,20 @@ export default function SubmitReview({ preset, open, onClose, onSent }) {
   }, [open, preset]);
 
   const chooseTask = (id) => {
-    setTodoId(id); setFiles([]); setProblem('');
+    if (id !== todoId) forget({ discard: true });
+    setTodoId(id); setProblem('');
     const task = tasks?.find((t) => t.id === id);
     if (task) setReviewerId(task.last_review?.reviewer_id || task.suggested_reviewer_id || reviewerId);
-  };
-  const addFile = async () => {
-    const file = await pickFile();
-    if (!file) return;
-    setUploading(true); setProblem('');
-    try {
-      const saved = await uploadAttachment(todoId, file, false);
-      setFiles((cur) => [...cur, saved]);
-    } catch (err) {
-      setProblem(errorText(err, 'Could not upload that file.'));
-    } finally {
-      setUploading(false);
-    }
   };
   const send = async () => {
     setBusy(true); setProblem('');
     try {
-      await api.post('/reviews', { todo_id: todoId, reviewer_id: reviewerId, note: note.trim(), attachment_ids: files.map((f) => f.id) }, { __skipOops: true });
-      showToast({ message: 'Submitted for review', tone: 'success', icon: 'send' });
+      // Files are optional, but the ones chosen all go: never a submission that silently drops one. The note stays.
+      const files = await evidenceIds(evidence, todoId);
+      if (files.error) { setProblem(files.error); return; }
+      await api.post('/reviews', { todo_id: todoId, reviewer_id: reviewerId, note: note.trim(), attachment_ids: files.ids }, { __skipOops: true });
+      forget();
+      showToast({ message: files.ids.length ? `Submitted for review with ${files.ids.length === 1 ? '1 file' : `${files.ids.length} files`}` : 'Submitted for review', tone: 'success', icon: 'send' });
       onSent?.();
     } catch (err) {
       setProblem(errorText(err, 'Could not send it.'));
@@ -140,24 +136,13 @@ export default function SubmitReview({ preset, open, onClose, onSent }) {
         />
         <Heading>What did you complete? (optional)</Heading>
         <Input value={note} onChangeText={setNote} multiline placeholder="What did you finish or correct?" accessibilityLabel="Completion description" />
-        <Heading>Attachments (optional)</Heading>
-        {files.map((f) => (
-          <View key={f.id} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 4 }}>
-            <Ionicons name="document-attach-outline" size={16} color={colors.gray[600]} />
-            <Text numberOfLines={1} style={{ flex: 1, fontSize: fontSize.sm, color: colors.gray[800] }}>{f.filename}</Text>
-            <Pressable onPress={() => setFiles((cur) => cur.filter((x) => x.id !== f.id))} hitSlop={8} accessibilityLabel={`Leave out ${f.filename}`}>
-              <Ionicons name="close" size={17} color={colors.gray[500]} />
-            </Pressable>
-          </View>
-        ))}
-        {Platform.OS === 'web' ? (
-          <View style={{ alignSelf: 'flex-start' }}>
-            <Button small label={uploading ? 'Uploading…' : 'Add a file'} icon="cloud-upload-outline" disabled={!todoId || uploading} onPress={addFile} />
-          </View>
-        ) : <Text style={sub}>Add files from the task window.</Text>}
+        <Heading>Photos or PDFs of the work (optional)</Heading>
+        {todoId
+          ? <ReworkEvidence att={evidence} targetId={todoId} active={open} disabled={busy} purpose="this submission" />
+          : <Text style={sub}>Choose the task first.</Text>}
         {!!problem && <Text style={{ color: colors.red[600], fontSize: fontSize.sm, marginTop: spacing.sm }}>{problem}</Text>}
         <View style={{ marginTop: spacing.lg, alignSelf: 'flex-start' }}>
-          <Button label={again ? 'Resubmit for review' : 'Submit for review'} icon="send" tone="solid" disabled={busy || uploading || !todoId || !reviewerId} onPress={send} accessibilityLabel="Send for review" />
+          <Button label={evidence.busy ? 'Uploading files…' : again ? 'Resubmit for review' : 'Submit for review'} icon={evidence.busy ? 'cloud-upload-outline' : 'send'} tone="solid" disabled={busy || evidence.busy || !todoId || !reviewerId} onPress={send} accessibilityLabel="Send for review" />
         </View>
       </ScrollView>
     </Modal>

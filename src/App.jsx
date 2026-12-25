@@ -13,6 +13,7 @@ import { ChatProvider } from './context/ChatContext';
 import { TodoProvider } from './context/TodoContext';
 import { EngageProvider } from './context/EngageContext';
 import { NotificationProvider } from './context/NotificationContext';
+import { GlossaryProvider } from './context/GlossaryContext';
 import ErrorBoundary from './components/ErrorBoundary';
 import DialogHost from './components/DialogHost';
 import ToastHost from './components/ToastHost';
@@ -123,6 +124,7 @@ function AppRoot() {
             <TodoProvider>
               <EngageProvider>
               <NotificationProvider>
+                <GlossaryProvider>
                 <LanguageProvider>
                   <ErrorBoundary>
                     <ThemeCrossfade>
@@ -133,6 +135,7 @@ function AppRoot() {
                   <BusyBar />
                   <DialogHost />
                 </LanguageProvider>
+                </GlossaryProvider>
               </NotificationProvider>
             </EngageProvider>
             </TodoProvider>

@@ -18,6 +18,8 @@ import { configureFeedback } from '../utils/feedback';
 import { on, openPalette, showToast } from '../utils/events';
 import { takeSharedText } from '../utils/shareTarget';
 import ReviewHost from './review/ReviewHost';
+import GateHost from './GateHost';
+import GlossaryCardHost from './glossary/GlossaryCardHost';
 import PlaceWatcher from './todos/PlaceWatcher';
 
 /**
@@ -57,9 +59,12 @@ export default function GlobalHost() {
       <QuickAddSheet visible={!!quick} onClose={() => setQuick(null)} defaults={quick?.defaults || {}} initialText={quick?.text || ''} />
       <TemplatesSheet visible={!!templates} onClose={() => setTemplates(null)} defaults={templates || {}} />
       <ReviewHost />
+      <GateHost />
+      <GlossaryCardHost />
       <CommandPalette visible={palette} onClose={() => setPalette(false)} />
       <BusyBar />
-      <ActingAsBar />
+      <ActingAsBar />
+
       <WaterReminder />
       <StretchBreak />
       <RoulettePicker />
@@ -67,7 +72,7 @@ export default function GlobalHost() {
       <AttentionAlert />
       <AutomationHost />
       <PlaceWatcher />
-      <TimeboxMorning userId={user?.id} />
+      <TimeboxMorning userId={user?.voice_home ? null : user?.id} />
       <CatBuddy />
     </>
   );

@@ -42,10 +42,11 @@ import BoardAutomate from '../components/board/BoardAutomate';
 import MeetingSection from '../components/googleMeet/MeetingSection';
 import BoardImport from '../components/board/BoardImport';
 import useStructure from '../components/departments/useStructure';
-import { cellText, itemWordOf, statusLabelOf, valueKeysOf, filterOptions, passesColumnFilters, cellValue, finishedRange, finishedDay, ownerIdsOf } from '../components/board/model';
+import { cellText, itemWordOf, statusLabelOf, valueKeysOf, filterOptions, cellValue, ownerIdsOf } from '../components/board/model';
 import { atEndOfDay } from '../components/board/reviewDay';
 import ReviewDayBar from '../components/board/ReviewDayBar';
 import { ruleMatches } from '../components/board/BoardToolbar';
+import { applyViewFilters } from '../components/board/boardFilters';
 import { formatDue } from '../utils/dates';
 import BoardTabs from '../components/board/BoardTabs';
 import BoardToolbar from '../components/board/BoardToolbar';
@@ -67,38 +68,6 @@ const VIEW_KINDS = [
 ];
 const DRAWN_VIEWS = new Set(VIEW_KINDS.map((v) => v[0]));
 const VIEW_ICONS = { ...Object.fromEntries(VIEW_KINDS.map(([k, , i]) => [k, i])), timebox: 'hourglass-outline' };
-
-// Quick filters, saved with the view (F-FLT-04).
-function applyQuick(items, f, meId) {
-  if (!f) return items;
-  const range = finishedRange(f.done);
-  const today = todayYmd();
-  const week = addDays(today, 7);
-  const due = (t) => t.due_date || t.deadline_date;
-  const others = (t) => (t.members || []).some((m) => m.id !== meId);
-  // Assigned to me: someone else gave it to me. Assigned by me: I gave it to someone else (or to several people).
-  const assignOk = (t) => !f.assign
-    || (f.assign === 'declined' ? !!t.declined_at && t.declined_giver === meId
-      : f.assign === 'to_me' ? isOwner(t, meId) && t.assigned_by_id !== meId
-      : t.assigned_by_id === meId && (ownerIds(t).some((id) => id !== meId) || (t.assignee_id ? t.assignee_id !== meId : others(t))));
-  const keep = (t) => (!f.mine || isOwner(t, meId) || (t.members || []).some((m) => m.id === meId))
-    && (!f.people?.length || f.people.includes(t.assignee_id) || ownerIds(t).some((id) => f.people.includes(id)) || (t.members || []).some((m) => f.people.includes(m.id)))
-    && (!f.overdue || (!t.is_done && due(t) && due(t) < today))
-    && (!f.week || (due(t) && due(t) >= today && due(t) <= week))
-    && (range || !f.hide_done || !t.is_done);
-  if (range || f.assign) {
-    // Finished between two days and / or assigned to or by me, at any depth: a sub-task that matches shows even when
-    // its task does not, under that task (and the tasks above it), without the steps that do not match.
-    const hit = new Set(items.filter((t) => keep(t) && assignOk(t) && (!range || (finishedDay(t) && finishedDay(t) >= range.from && finishedDay(t) <= range.to))).map((t) => t.id));
-    const byId = new Map(items.map((t) => [t.id, t]));
-    const show = new Set(hit);
-    for (const id of hit) for (let p = byId.get(id)?.parent_id; p && byId.has(p) && !show.has(p); p = byId.get(p).parent_id) show.add(p);
-    return items.filter((t) => show.has(t.id));
-  }
-  const ok = new Set(items.filter(keep).map((t) => t.id));
-  // Sub-items stay with a parent that is shown.
-  return items.filter((t) => ok.has(t.id) || (t.parent_id && ok.has(t.parent_id)));
-}
 
 /**
  * One board (MONDAY_FEATURE_SPEC.md F-BRD-02, F-VIW-01, F-VIW-02). Desktop draws the main table (or Kanban);
@@ -242,27 +211,9 @@ export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, 
   }, [view, vs, canSaveView, board]);
 
   const filters = vs.filters;
-  const items = useMemo(() => {
-    if (!data) return [];
-    // The work I handed to someone else (kept apart by the server) only joins in under "Assigned by me".
-    let base = applyQuick((filters.assign === 'by_me' || filters.assign === 'declined') && data.handed?.length ? [...data.items, ...data.handed] : data.items, filters, user?.id);
-    if (Object.values(filters.cols || {}).some((a) => a?.length)) {
-      if (reviewing) {
-        // Reviewing a day: a step that was working, in review or done that day shows too (under its task), not only the
-        // top-level tasks, because people finish the steps and the task stays open.
-        const byId = new Map(base.map((t) => [t.id, t]));
-        const show = new Set();
-        for (const t of base) {
-          if (!passesColumnFilters(t, data.columns, data.values, people, filters.cols)) continue;
-          show.add(t.id);
-          for (let p = t.parent_id; p && byId.has(p) && !show.has(p); p = byId.get(p).parent_id) show.add(p);
-        }
-        base = base.filter((t) => show.has(t.id));
-      } else {
-        const ok = new Set(base.filter((t) => !t.parent_id && passesColumnFilters(t, data.columns, data.values, people, filters.cols)).map((t) => t.id));
-        base = base.filter((t) => ok.has(t.id) || (t.parent_id && ok.has(t.parent_id)));
-      }
-    }
+  // The board's filters and search, for the tasks on screen and for the handed-on work a group's filter can ask for.
+  const narrow = useCallback((list) => {
+    let base = applyViewFilters(list, filters, { meId: user?.id, columns: data.columns, values: data.values, people, deep: reviewing });
     if (search.trim()) {
       const q = search.trim().toLowerCase();
       const cols = searchCols ? data.columns.filter((c) => searchCols.includes(c.id)) : data.columns;
@@ -272,6 +223,13 @@ export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, 
     }
     return base;
   }, [data, search, searchCols, people, filters, user, reviewing]);
+  const boardHanded = filters.assign === 'by_me' || filters.assign === 'declined';
+  const items = useMemo(() => {
+    if (!data) return [];
+    // The work I handed to someone else (kept apart by the server) only joins in under "Assigned by me".
+    return narrow(boardHanded && data.handed?.length ? [...data.items, ...data.handed] : data.items);
+  }, [data, narrow, boardHanded]);
+  const handed = useMemo(() => (data && !boardHanded && !filters.assign && data.handed?.length ? narrow(data.handed) : undefined), [data, narrow, boardHanded, filters.assign]);
 
   // What the sorting needs to read a cell the way the table shows it.
   const today = todayYmd();
@@ -344,10 +302,20 @@ export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, 
   }, [data, items, vs.hidden, vs.group_by, vs.group_dir, people]);
 
   // Each group in its own order (its own sort, else the board's). Only the order on screen: no task is changed.
-  const tableItems = useMemo(
-    () => (shown && data ? sortByGroup(shown.items, shown.data.groups, sorting, data.columns, sortCtx) : []),
-    [shown, sorting, data, sortCtx]
-  );
+  // On "My to-dos" the person's top three (`top_rank` from the server, the same three the voice assistant reads)
+  // stand first, in their order, at the top of the first group shown: ordinary rows, no heading of their own.
+  const tableItems = useMemo(() => {
+    if (!shown || !data) return [];
+    const rows = sortByGroup(shown.items, shown.data.groups, sorting, data.columns, sortCtx);
+    if (data.board.kind !== 'my_todos' || vs.group_by) return rows;
+    const tops = rows.filter((t) => t.top_rank && !t.parent_id).sort((a, b) => a.top_rank - b.top_rank);
+    if (!tops.length) return rows;
+    const rest = rows.filter((t) => !(t.top_rank && !t.parent_id));
+    const ids = new Set(shown.data.groups.map((g) => g.id));
+    const loose = rest.some((t) => !t.parent_id && !ids.has(t.business_section_id));
+    const first = loose || !shown.data.groups.length ? null : shown.data.groups[0].id;
+    return [...tops.map((t) => ({ ...t, business_section_id: first })), ...rest];
+  }, [shown, sorting, data, sortCtx, vs.group_by]);
   const sortUi = useMemo(() => {
     if (!data || !shown) return null;
     const hasLoose = shown.items.some((t) => !t.parent_id && !shown.data.groups.some((g) => g.id === t.business_section_id));
@@ -388,6 +356,15 @@ export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, 
   const [sheetId, setSheetId] = useState(null);
   const [sheetTab, setSheetTab] = useState('details');
   const openItem = useCallback((id, tab) => { setSheetTab(tab || 'details'); setSheetId(id); }, []);
+  // A notification ("Number 2 in your top 3: ...") opens the board with that task's window, once it has loaded.
+  const askedItem = Number(ask?.openItem) || null;
+  const openedAsk = useRef(null);
+  useEffect(() => {
+    const key = `${askedItem}:${ask?.ts || ''}`;
+    if (!askedItem || openedAsk.current === key || !data?.items?.some((t) => t.id === askedItem)) return;
+    openedAsk.current = key;
+    openItem(askedItem);
+  }, [askedItem, ask?.ts, data, openItem]);
   const openFull = useCallback((id) => {
     if (todos.some((t) => t.id === id)) { setSheetId(null); setOpenTodoId(id); }
     else showToast({ message: 'Open it from To-do: it is not in your lists yet', icon: 'information-circle' });
@@ -586,6 +563,7 @@ export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, 
           />
         </View>
       )}
+
       {view.kind !== 'activity' && view.kind !== 'dashboard' && view.kind !== 'chart' && view.kind !== 'timebox' && (
         <ReviewDayBar day={reviewDay} onChange={setReviewDay} loading={review.loading} error={review.error} desktop={desktop} />
       )}
@@ -643,7 +621,7 @@ export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, 
           // Every width gets the same table; phones and tablets scroll it sideways (compact).
           <BoardTable
             compact={!desktop} foldDone={!desktop && !search && !filters.done} expandKey={filters.done || filters.assign ? JSON.stringify([filters.done || null, filters.assign || null]) : ''}
-            board={shown.data} items={tableItems} people={people} collapsed={collapsed} onToggleGroup={toggleGroup}
+            board={shown.data} items={tableItems} handed={vs.group_by ? undefined : handed} people={people} collapsed={collapsed} onToggleGroup={toggleGroup}
             filterScope={monitor ? `monitor:${monitor.personId}` : `board:${data.board.id}`} filterColumns={data.columns} filterCtx={filterCtx} groupBy={vs.group_by}
             onOpenCell={openCell} onOpenName={openName} onOpenItem={openItem} onToggleValue={toggleValue}
             onColumnMenu={(anchor, column, visible, gid, sortFirst) => setMenu({ type: 'column', anchor, column, visible, gid, sortFirst })}
@@ -893,7 +871,7 @@ export default function BoardScreen({ route, navigation }) {
       {showDesktopPanel && panel}
       <View style={{ flex: 1, minWidth: 0 }}>
         {id
-          ? <BoardView key={`${id}:${fresh}`} boardId={id} ask={route?.params?.view ? route.params : null} isTab={isTab} onSelect={select} onTogglePanel={toggle} panelOpen={desktop ? panelDesktop : drawer} />
+          ? <BoardView key={`${id}:${fresh}`} boardId={id} ask={route?.params?.view || route?.params?.openItem ? route.params : null} isTab={isTab} onSelect={select} onTogglePanel={toggle} panelOpen={desktop ? panelDesktop : drawer} />
           : (
             <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl, paddingTop: insets.top + spacing.xl }}>
               <View style={{ position: 'absolute', top: desktop ? spacing.md : insets.top + spacing.sm, left: spacing.md }}><PanelToggle onPress={toggle} open={panelDesktop && desktop} /></View>

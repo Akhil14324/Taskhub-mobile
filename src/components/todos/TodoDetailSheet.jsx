@@ -1,3 +1,6 @@
+import { codeOf } from '../departments/codes';
+import DependencyLinks, { OrderControls } from '../departments/DependencyLinks';
+import { CustomFields } from '../departments/CustomColumns';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import autoGrow from '../../utils/autoGrow';
 import DescriptionInput from './DescriptionInput';
@@ -44,6 +47,10 @@ import { showToast, openFocus } from '../../utils/events';
 import useFeature from '../../hooks/useFeature';
 import { printTodo } from '../../utils/printTodo';
 import PlacementField from '../departments/PlacementField';
+import GoalField from '../goalboards/GoalField';
+import WorkflowPanel from './WorkflowPanel';
+import CarryPanel from './CarryPanel';
+import PriorityReasonSheet from './PriorityReasonSheet';
 import ReviewAction from '../review/ReviewAction';
 import TaskReview from '../review/TaskReview';
 import PlaceReminder from './PlaceReminder';
@@ -136,6 +143,7 @@ export function TodoDetailBody({ todoId, onClose, wide = true }) {
   const [deletePrompt, setDeletePrompt] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [workflowOpen, setWorkflowOpen] = useState(false);
+  const [priorityAsk, setPriorityAsk] = useState(null); // a business task's new priority, waiting for its reason
   const [infoOpen, setInfoOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
   const [placeOpen, setPlaceOpen] = useState(false);
@@ -289,6 +297,7 @@ export function TodoDetailBody({ todoId, onClose, wide = true }) {
         </AnimatedPressable>
       )}
 
+      {!!codeOf(todo.id) && <Text accessibilityLabel={`Code ${codeOf(todo.id)}`} style={{ fontSize: 13, fontWeight: '800', color: colors.brand[700] || colors.gray[600], paddingHorizontal: 4 }}>{codeOf(todo.id)}</Text>}
       {/* The task and its description are one block: the title, and the description right under it. */}
       <View style={styles.titleRow}>
         <View style={{ paddingTop: 7 }}>
@@ -346,6 +355,13 @@ export function TodoDetailBody({ todoId, onClose, wide = true }) {
       )}
 
       <GovernancePanel todo={todo} />
+      {!!todo.department_id && !!todo.business_id && (
+        <View style={{ gap: spacing.sm, paddingHorizontal: 4 }}>
+          <OrderControls todo={todo} mayEdit={!!todo.permissions?.can_edit} onMoved={() => fetchTodos()} />
+          <CustomFields todo={todo} mayEdit={!!todo.permissions?.can_edit} />
+          <DependencyLinks todo={todo} mayEdit={!!todo.permissions?.can_edit} onOpen={(id) => setActiveId(id)} />
+        </View>
+      )}
       <MeetingSection key={`meet-${todo.id}`} taskId={todo.id} about={todo.title} canSchedule={!!(todo.permissions?.can_edit || todo.permissions?.can_change_status) && !todo.is_done} />
       <SubtaskTree parent={todo} onOpen={setActiveId} />
       <ClaudePanel todo={todo} />
@@ -381,6 +397,18 @@ export function TodoDetailBody({ todoId, onClose, wide = true }) {
         <PlacementField todoId={todo.id} />
       </Prop>
 
+      <Prop icon="flag-outline" label="Goal">
+        <GoalField todoId={todo.id} />
+      </Prop>
+
+      <View style={{ paddingVertical: 9, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.gray[200] }}>
+        <WorkflowPanel todoId={todo.id} />
+      </View>
+
+      <View style={{ paddingVertical: 9, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.gray[200] }}>
+        <CarryPanel todo={todo} />
+      </View>
+
       {business && !todo.parent_id && (sections.some((s) => s.business_id === todo.business_id && !s.archived) || todo.business_section_id) && (
         <Prop icon="albums-outline" label="Section" onPress={editable || perms.can_assign ? () => setBizSectionOpen(true) : undefined}>
           <Text style={todo.business_section_id ? styles.propValue : styles.placeholder}>
@@ -402,6 +430,8 @@ export function TodoDetailBody({ todoId, onClose, wide = true }) {
             {todo.due_date
               ? <DueChip date={todo.due_date} time={todo.due_time} recurrence={todo.recurrence} done={todo.is_done} />
               : <Text style={styles.placeholder}>No date</Text>}
+            {/* A step of the road to opening: the work date is the due date; the latest allowed date is a separate line. */}
+            {!!(todo.can_slip_to || todo.late_finish) && !todo.is_done && <Text style={styles.metaSmall}>Can slip to {formatDue(todo.can_slip_to || todo.late_finish)}</Text>}
           </View>
           {editable && !!todo.due_date && (
             <AnimatedPressable onPress={() => save({ due_date: null, due_time: null, recurrence: null, reminder_offsets: [] })} hitSlop={8}>
@@ -437,7 +467,7 @@ export function TodoDetailBody({ todoId, onClose, wide = true }) {
       <Prop icon="flag-outline" label="Priority">
         <View style={styles.chipRow}>
           {[1, 2, 3, 4].map((p) => (
-            <Chip key={p} small icon="flag" color={PRIORITY[p].color} label={PRIORITY[p].short} active={todo.priority === p} onPress={editable ? () => save({ priority: p }) : undefined} />
+            <Chip key={p} small icon="flag" color={PRIORITY[p].color} label={PRIORITY[p].short} active={todo.priority === p} onPress={editable ? () => (p === todo.priority ? null : todo.business_id ? setPriorityAsk(p) : save({ priority: p })) : undefined} />
           ))}
         </View>
       </Prop>
@@ -527,13 +557,13 @@ export function TodoDetailBody({ todoId, onClose, wide = true }) {
 
       {business ? (
         <>
-          <Prop icon="person-outline" label="Assigned to" onPress={perms.can_assign ? () => setAssignOpen(true) : undefined}>
+          <Prop icon="person-outline" label={todo.department_id ? 'Lead (optional)' : 'Assigned to'} onPress={perms.can_assign ? () => setAssignOpen(true) : undefined}>
             <View style={styles.valueRow}>
               <Avatar name={todo.assignee_name || todo.business_name || '?'} uri={todo.assignee_picture} size={24} />
               <View style={{ flex: 1 }}>
                 <Text style={styles.propValue}>{(todo.owners || []).length > 1
                   ? todo.owners.map((o) => (o.id === user?.id ? 'You' : o.name)).join(', ')
-                  : todo.assignee_id === user?.id ? 'You' : todo.assignee_name || 'Open to everyone in the business'}</Text>
+                  : todo.assignee_id === user?.id ? 'You' : todo.assignee_name || (todo.department_id ? 'No lead. Not needed.' : 'Open to everyone in the business')}</Text>
                 <Text style={styles.metaSmall}>Set by {isCreator ? 'you' : todo.created_by_name}</Text>
               </View>
               {perms.can_assign && <Ionicons name="swap-horizontal" size={17} color={colors.gray[400]} />}
@@ -735,6 +765,10 @@ export function TodoDetailBody({ todoId, onClose, wide = true }) {
       <WorkflowSheet visible={workflowOpen} onClose={() => setWorkflowOpen(false)} todoId={todo.id} initial={{ name: todo.title, recurrence: 'monthly' }} />
       <SaveTemplateSheet visible={templateOpen} onClose={() => setTemplateOpen(false)} todo={todo} />
       <KudosSheet visible={kudosOpen} onClose={() => setKudosOpen(false)} toUser={kudosTarget} todo={todo} />
+      <PriorityReasonSheet
+        open={!!priorityAsk} from={todo?.priority} to={priorityAsk} title={todo?.title} onClose={() => setPriorityAsk(null)}
+        onSave={(reason) => updateTodo(todo.id, { priority: priorityAsk, priority_reason: reason }).catch((err) => { showToast({ message: err.response?.data?.error || 'Could not save', tone: 'error' }); })}
+      />
       <DeclineSheet visible={declineOpen} todo={todo} onClose={() => setDeclineOpen(false)} onDone={() => { onClose?.(); fetchTodos(); }} />
       <ShareToChatSheet
         visible={shareOpen}

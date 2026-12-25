@@ -281,6 +281,28 @@ export function matchesRule(item, rule, field, ctx) {
   }
 }
 
+/**
+ * A group's filter also holds `view`: the same object the board's own filters are ({ mine, overdue, week, hide_done,
+ * people, assign, done, cols }). These count what is on in it and drop what is off.
+ */
+export function viewCount(view) {
+  if (!view) return 0;
+  return ['mine', 'overdue', 'week', 'hide_done', 'assign', 'done'].filter((k) => view[k]).length
+    + (view.people?.length ? 1 : 0) + Object.values(view.cols || {}).filter((a) => a?.length).length;
+}
+
+export function cleanView(view) {
+  const out = {};
+  for (const k of ['mine', 'overdue', 'week', 'hide_done', 'assign', 'done']) if (view?.[k]) out[k] = view[k];
+  if (view?.people?.length) out.people = view.people;
+  const cols = Object.entries(view?.cols || {}).filter(([, a]) => a?.length);
+  if (cols.length) out.cols = Object.fromEntries(cols);
+  return viewCount(out) ? out : undefined;
+}
+
+/** Is there anything here worth keeping? */
+export const hasFilter = (filter) => !!(filter?.rules?.length || viewCount(filter?.view));
+
 /** The conditions that are really filtering: complete, on a field this group has. */
 export function activeRules(filter, fields) {
   const byId = new Map(fields.map((f) => [f.id, f]));
@@ -320,7 +342,13 @@ export function pruneFilter(filter, columns) {
     }
     rules.push(rule);
   }
-  return changed ? { ...filter, rules } : filter;
+  let view = filter?.view;
+  const gone = Object.keys(view?.cols || {}).filter((id) => /^\d+$/.test(id) && !byId.has(id));
+  if (gone.length) {
+    changed = true;
+    view = cleanView({ ...view, cols: Object.fromEntries(Object.entries(view.cols).filter(([id]) => !gone.includes(id))) });
+  }
+  return changed ? { ...filter, rules, view } : filter;
 }
 
 let made = 0;

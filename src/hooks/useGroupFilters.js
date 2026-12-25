@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import api from '../api/client';
+import { hasFilter } from '../components/board/groupFilter';
 import { useAuth } from '../context/AuthContext';
 
 // This person's filter for each group of one board: kept per user, board and group. This device's copy draws the
@@ -40,7 +41,7 @@ function send(userId, tableKey, groupKey) {
 
 const withGroup = (all, tableKey, groupKey, filter) => {
   const table = { ...(all[tableKey] || {}) };
-  if (filter?.rules?.length) table[groupKey] = filter; else delete table[groupKey];
+  if (hasFilter(filter)) table[groupKey] = filter; else delete table[groupKey];
   const out = { ...all, [tableKey]: table };
   if (!Object.keys(table).length) delete out[tableKey];
   return out;

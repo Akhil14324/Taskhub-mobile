@@ -132,6 +132,131 @@ export function FilterColumn({ title, options, picked, onToggle, onAll }) {
   );
 }
 
+/** The Person filter: a search box and the people who have a task, ticked on and off. */
+export function PeopleFilter({ people, selected, onChange }) {
+  const colors = useColors();
+  const [q, setQ] = useState('');
+  return (
+    <>
+      <TextInput value={q} onChangeText={setQ} placeholder="Search for a person" placeholderTextColor={colors.gray[400]} style={{ marginHorizontal: 8, marginBottom: 6, height: 32, borderWidth: 1, borderColor: colors.gray[300], borderRadius: radius.sm, paddingHorizontal: 8, fontSize: 13, color: colors.gray[900], outlineStyle: 'none' }} />
+      <ScrollView style={{ maxHeight: 300 }}>
+        {people.filter((p) => p.name.toLowerCase().includes(q.trim().toLowerCase())).map((p) => {
+          const on = selected.includes(p.id);
+          return (
+            <Pressable hitSlop={4} key={p.id} onPress={() => onChange(on ? selected.filter((x) => x !== p.id) : [...selected, p.id])}
+              style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 7, borderRadius: radius.md, backgroundColor: on ? colors.brand[50] : hovered ? colors.gray[100] : 'transparent' })}>
+              <Avatar name={p.name} uri={p.profile_picture} size={24} />
+              <Text numberOfLines={1} style={{ flex: 1, fontSize: 14, color: colors.gray[900] }}>{p.name}</Text>
+              {on && <Ionicons name="checkmark" size={16} color={BRAND} />}
+            </Pressable>
+          );
+        })}
+        {!people.length && <Text style={{ padding: 8, color: colors.gray[500] }}>Nobody has a task here yet.</Text>}
+      </ScrollView>
+    </>
+  );
+}
+
+/** Assigned to me / by me / Declined; picking the one that is on turns it off. */
+export function AssignedOptions({ value, onPick }) {
+  const colors = useColors();
+  return (
+    <View style={{ padding: 8, paddingTop: 2, gap: 2 }}>
+      {[['to_me', 'Assigned to me', 'arrow-down-circle-outline'], ['by_me', 'Assigned by me', 'arrow-up-circle-outline'], ['declined', 'Declined', 'arrow-undo-outline']].map(([k, l, icon]) => {
+        const on = value === k;
+        return (
+          <Pressable hitSlop={4} key={k} onPress={() => onPick(on ? undefined : k)} accessibilityLabel={l}
+            style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 42, paddingHorizontal: 10, borderRadius: radius.md, backgroundColor: on ? colors.brand[50] : hovered ? colors.gray[100] : 'transparent' })}>
+            <Ionicons name={icon} size={18} color={on ? BRAND : colors.gray[700]} />
+            <Text style={{ flex: 1, fontSize: 14, color: on ? BRAND : colors.gray[900], fontWeight: on ? '600' : '400' }}>{l}</Text>
+            {on && <Ionicons name="checkmark" size={16} color={BRAND} />}
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** When a task was finished: the one-click ranges, or a day / range of days (`onPickDay`). */
+export function FinishedOptions({ value, onPick, onPickDay }) {
+  const colors = useColors();
+  return (
+    <View style={{ padding: 8, paddingTop: 2, gap: 2 }}>
+      {FINISHED_RANGES.map(([k, l]) => {
+        const on = value === k;
+        return (
+          <Pressable hitSlop={4} key={k} onPress={() => onPick(on ? undefined : k)} accessibilityLabel={`Finished ${l}`}
+            style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 38, paddingHorizontal: 10, borderRadius: radius.md, backgroundColor: on ? colors.brand[50] : hovered ? colors.gray[100] : 'transparent' })}>
+            <Text style={{ flex: 1, fontSize: 14, color: on ? BRAND : colors.gray[900], fontWeight: on ? '600' : '400' }}>{l}</Text>
+            {on && <Ionicons name="checkmark" size={16} color={BRAND} />}
+          </Pressable>
+        );
+      })}
+      <View style={{ height: 1, backgroundColor: colors.gray[200], marginVertical: 4 }} />
+      {[['day', 'Pick a day'], ['from', 'Pick a range of days']].map(([step, l]) => (
+        <Pressable hitSlop={4} key={step} onPress={() => onPickDay(step)}
+          style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 38, paddingHorizontal: 10, borderRadius: radius.md, backgroundColor: hovered ? colors.gray[100] : 'transparent' })}>
+          <Ionicons name="calendar-outline" size={16} color={colors.gray[700]} />
+          <Text style={{ flex: 1, fontSize: 14, color: colors.gray[900] }}>{l}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+/** The calendar behind "Pick a day / range". `pick` is null, or { step: 'day' | 'from' | 'to', from? }. */
+export function FinishedDayPicker({ pick, setPick, value, onChange }) {
+  return (
+    <DueDatePicker
+      visible={!!pick} onClose={() => setPick(null)} allowTime={false}
+      date={pick?.step === 'to' ? pick.from : (typeof value === 'object' ? value.from : todayYmd())}
+      onChange={({ date }) => {
+        if (!date) { onChange(undefined); setPick(null); return; }
+        if (pick?.step === 'from') { setPick({ step: 'to', from: date }); return; }
+        if (pick?.step === 'to') { const a = pick.from; onChange(a <= date ? { from: a, to: date } : { from: date, to: a }); setPick(null); return; }
+        onChange({ from: date, to: date });
+        setPick(null);
+      }}
+    />
+  );
+}
+
+/** What each column's tick list offers, for these tasks: the task name first, then every column. */
+export function columnFilterOptions(tasks, columns, values, people, word) {
+  const base = [{ id: NAME_FILTER, title: word, col: NAME_FILTER }, ...columns.map((c) => ({ id: c.id, title: c.title, col: c }))];
+  return base.map((b) => ({ ...b, options: filterOptions(tasks, b.col, values, people) }));
+}
+
+/** The "Quick filters" body: the one-click filters and a tick list per column. `onChange` gets the whole next `filters`. */
+export function QuickFilters({ filters, options, onChange }) {
+  const colors = useColors();
+  const cols = filters.cols || {};
+  const setCols = (id, keys) => onChange({ ...filters, cols: { ...cols, [id]: keys } });
+  return (
+    <>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingHorizontal: 8, paddingBottom: 8 }}>
+        {QUICK_FILTERS.map(([k, l]) => (
+          <Pressable hitSlop={4} key={k} onPress={() => onChange({ ...filters, [k]: !filters[k] })} accessibilityRole="checkbox" accessibilityState={{ checked: !!filters[k] }} style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 14, borderWidth: 1, borderColor: filters[k] ? BRAND : colors.gray[300], backgroundColor: filters[k] ? colors.brand[50] : 'transparent' }}>
+            <Text style={{ fontSize: 12, color: filters[k] ? BRAND : colors.gray[700] }}>{l}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <ScrollView horizontal style={{ borderTopWidth: 1, borderColor: colors.gray[200], paddingTop: 8 }}>
+        {options.map((fc) => {
+          const picked = cols[fc.id] || [];
+          return (
+            <FilterColumn
+              key={fc.id} title={fc.title} options={fc.options} picked={picked}
+              onToggle={(k) => setCols(fc.id, picked.includes(k) ? picked.filter((x) => x !== k) : [...picked, k])}
+              onAll={() => setCols(fc.id, fc.options.every((o) => picked.includes(o.key)) ? [] : fc.options.map((o) => o.key))}
+            />
+          );
+        })}
+      </ScrollView>
+    </>
+  );
+}
+
 /**
  * The bar under the view tabs: New task (its drop-down adds a group), Search, Person, Filter, Sort, Hide, Group by
  * and the "..." menu. `vs` is the view's state; `onChange(patch)` saves a part of it.
@@ -144,10 +269,9 @@ export default function BoardToolbar({
   const [pop, setPop] = useState(null); // { type, anchor }
   const [searchOpen, setSearchOpen] = useState(!!search);
   const [hideQ, setHideQ] = useState('');
-  const [personQ, setPersonQ] = useState('');
   const [pickDay, setPickDay] = useState(null); // null | { step: 'day' | 'from' | 'to', from? }
   const inputRef = useRef(null);
-  const open = (type) => (e) => { setHideQ(''); setPersonQ(''); setPop({ type, anchor: anchorOf(e) }); };
+  const open = (type) => (e) => { setHideQ(''); setPop({ type, anchor: anchorOf(e) }); };
   const close = () => setPop(null);
   const lower = word.toLowerCase();
 
@@ -159,7 +283,6 @@ export default function BoardToolbar({
   const owners = people.filter((p) => data.items.some((t) => t.assignee_id === p.id || (t.members || []).some((m) => m.id === p.id)));
   const top = useMemo(() => data.items.filter((t) => !t.parent_id), [data.items]);
   const groupable = data.columns.filter((c) => !['files', 'button', 'long_text'].includes(c.kind));
-  const setCols = (id, keys) => onChange({ filters: { ...filters, cols: { ...colFilters, [id]: keys } } });
   // On a phone the toolbar scrolls sideways, so "Finished" sits right after Search where it is seen at once.
   const assignedTool = (
     <Tool
@@ -176,8 +299,7 @@ export default function BoardToolbar({
 
   const filterColumns = useMemo(() => {
     if (pop?.type !== 'filter') return [];
-    const base = [{ id: NAME_FILTER, title: word, col: NAME_FILTER }, ...data.columns.map((c) => ({ id: c.id, title: c.title, col: c }))];
-    return base.map((b) => ({ ...b, options: filterOptions(top, b.col, data.values, people) }));
+    return columnFilterOptions(top, data.columns, data.values, people, word);
   }, [pop?.type, top, data.columns, data.values, people, word]);
 
   const rules = vs.color_rules || [];
@@ -259,21 +381,7 @@ export default function BoardToolbar({
       {pop?.type === 'person' && (
         <Popover visible anchor={pop.anchor} onClose={close} width={300}>
           <PanelHead title="Filter this board by person" hint="Shows only the tasks that person owns or is part of." right={(vs.people || []).length > 0 ? <SmallBtn label="Clear" onPress={() => onChange({ people: [] })} /> : null} />
-          <TextInput value={personQ} onChangeText={setPersonQ} placeholder="Search for a person" placeholderTextColor={colors.gray[400]} style={{ marginHorizontal: 8, marginBottom: 6, height: 32, borderWidth: 1, borderColor: colors.gray[300], borderRadius: radius.sm, paddingHorizontal: 8, fontSize: 13, color: colors.gray[900], outlineStyle: 'none' }} />
-          <ScrollView style={{ maxHeight: 300 }}>
-            {owners.filter((p) => p.name.toLowerCase().includes(personQ.trim().toLowerCase())).map((p) => {
-              const on = (vs.people || []).includes(p.id);
-              return (
-                <Pressable hitSlop={4} key={p.id} onPress={() => onChange({ people: on ? vs.people.filter((x) => x !== p.id) : [...(vs.people || []), p.id] })}
-                  style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 7, borderRadius: radius.md, backgroundColor: on ? colors.brand[50] : hovered ? colors.gray[100] : 'transparent' })}>
-                  <Avatar name={p.name} uri={p.profile_picture} size={24} />
-                  <Text numberOfLines={1} style={{ flex: 1, fontSize: 14, color: colors.gray[900] }}>{p.name}</Text>
-                  {on && <Ionicons name="checkmark" size={16} color={BRAND} />}
-                </Pressable>
-              );
-            })}
-            {!owners.length && <Text style={{ padding: 8, color: colors.gray[500] }}>Nobody has a task here yet.</Text>}
-          </ScrollView>
+          <PeopleFilter people={owners} selected={vs.people || []} onChange={(next) => onChange({ people: next })} />
         </Popover>
       )}
 
@@ -283,19 +391,7 @@ export default function BoardToolbar({
             title="Assigned" hint="To me: tasks someone else gave you. By me: tasks you gave to other people, including ones you only follow. Declined: tasks you gave that the person declined or handed on. Sub-tasks are included."
             right={!!filters.assign && <SmallBtn label="Clear" onPress={() => { onChange({ filters: { ...filters, assign: undefined } }); close(); }} />}
           />
-          <View style={{ padding: 8, paddingTop: 2, gap: 2 }}>
-            {[['to_me', 'Assigned to me', 'arrow-down-circle-outline'], ['by_me', 'Assigned by me', 'arrow-up-circle-outline'], ['declined', 'Declined', 'arrow-undo-outline']].map(([k, l, icon]) => {
-              const on = filters.assign === k;
-              return (
-                <Pressable hitSlop={4} key={k} onPress={() => { onChange({ filters: { ...filters, assign: on ? undefined : k } }); close(); }} accessibilityLabel={l}
-                  style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 42, paddingHorizontal: 10, borderRadius: radius.md, backgroundColor: on ? colors.brand[50] : hovered ? colors.gray[100] : 'transparent' })}>
-                  <Ionicons name={icon} size={18} color={on ? BRAND : colors.gray[700]} />
-                  <Text style={{ flex: 1, fontSize: 14, color: on ? BRAND : colors.gray[900], fontWeight: on ? '600' : '400' }}>{l}</Text>
-                  {on && <Ionicons name="checkmark" size={16} color={BRAND} />}
-                </Pressable>
-              );
-            })}
-          </View>
+          <AssignedOptions value={filters.assign} onPick={(assign) => { onChange({ filters: { ...filters, assign } }); close(); }} />
         </Popover>
       )}
       {pop?.type === 'finished' && (
@@ -304,39 +400,10 @@ export default function BoardToolbar({
             title="Finished" hint="Shows the tasks and sub-tasks that were ticked done in that time, each under its task."
             right={!!filters.done && <SmallBtn label="Clear" onPress={() => { onChange({ filters: { ...filters, done: undefined } }); close(); }} />}
           />
-          <View style={{ padding: 8, paddingTop: 2, gap: 2 }}>
-            {FINISHED_RANGES.map(([k, l]) => {
-              const on = filters.done === k;
-              return (
-                <Pressable hitSlop={4} key={k} onPress={() => { onChange({ filters: { ...filters, done: on ? undefined : k } }); close(); }} accessibilityLabel={`Finished ${l}`}
-                  style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 38, paddingHorizontal: 10, borderRadius: radius.md, backgroundColor: on ? colors.brand[50] : hovered ? colors.gray[100] : 'transparent' })}>
-                  <Text style={{ flex: 1, fontSize: 14, color: on ? BRAND : colors.gray[900], fontWeight: on ? '600' : '400' }}>{l}</Text>
-                  {on && <Ionicons name="checkmark" size={16} color={BRAND} />}
-                </Pressable>
-              );
-            })}
-            <View style={{ height: 1, backgroundColor: colors.gray[200], marginVertical: 4 }} />
-            {[['day', 'Pick a day'], ['from', 'Pick a range of days']].map(([step, l]) => (
-              <Pressable hitSlop={4} key={step} onPress={() => { setPop(null); setPickDay({ step }); }}
-                style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 38, paddingHorizontal: 10, borderRadius: radius.md, backgroundColor: hovered ? colors.gray[100] : 'transparent' })}>
-                <Ionicons name="calendar-outline" size={16} color={colors.gray[700]} />
-                <Text style={{ flex: 1, fontSize: 14, color: colors.gray[900] }}>{l}</Text>
-              </Pressable>
-            ))}
-          </View>
+          <FinishedOptions value={filters.done} onPick={(done) => { onChange({ filters: { ...filters, done } }); close(); }} onPickDay={(step) => { setPop(null); setPickDay({ step }); }} />
         </Popover>
       )}
-      <DueDatePicker
-        visible={!!pickDay} onClose={() => setPickDay(null)} allowTime={false}
-        date={pickDay?.step === 'to' ? pickDay.from : (typeof filters.done === 'object' ? filters.done.from : todayYmd())}
-        onChange={({ date }) => {
-          if (!date) { onChange({ filters: { ...filters, done: undefined } }); setPickDay(null); return; }
-          if (pickDay?.step === 'from') { setPickDay({ step: 'to', from: date }); return; }
-          if (pickDay?.step === 'to') { const a = pickDay.from; onChange({ filters: { ...filters, done: a <= date ? { from: a, to: date } : { from: date, to: a } } }); setPickDay(null); return; }
-          onChange({ filters: { ...filters, done: { from: date, to: date } } });
-          setPickDay(null);
-        }}
-      />
+      <FinishedDayPicker pick={pickDay} setPick={setPickDay} value={filters.done} onChange={(done) => onChange({ filters: { ...filters, done } })} />
 
       {pop?.type === 'filter' && (
         <Popover visible anchor={pop.anchor} onClose={close} width={820}>
@@ -350,25 +417,7 @@ export default function BoardToolbar({
               </View>
             )}
           />
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingHorizontal: 8, paddingBottom: 8 }}>
-            {QUICK_FILTERS.map(([k, l]) => (
-              <Pressable hitSlop={4} key={k} onPress={() => onChange({ filters: { ...filters, [k]: !filters[k] } })} style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 14, borderWidth: 1, borderColor: filters[k] ? BRAND : colors.gray[300], backgroundColor: filters[k] ? colors.brand[50] : 'transparent' }}>
-                <Text style={{ fontSize: 12, color: filters[k] ? BRAND : colors.gray[700] }}>{l}</Text>
-              </Pressable>
-            ))}
-          </View>
-          <ScrollView horizontal style={{ borderTopWidth: 1, borderColor: colors.gray[200], paddingTop: 8 }}>
-            {filterColumns.map((fc) => {
-              const picked = colFilters[fc.id] || [];
-              return (
-                <FilterColumn
-                  key={fc.id} title={fc.title} options={fc.options} picked={picked}
-                  onToggle={(k) => setCols(fc.id, picked.includes(k) ? picked.filter((x) => x !== k) : [...picked, k])}
-                  onAll={() => setCols(fc.id, fc.options.every((o) => picked.includes(o.key)) ? [] : fc.options.map((o) => o.key))}
-                />
-              );
-            })}
-          </ScrollView>
+          <QuickFilters filters={filters} options={filterColumns} onChange={(next) => onChange({ filters: next })} />
         </Popover>
       )}
 

@@ -23,6 +23,7 @@ import { showToast } from '../utils/events';
 import { businessIcon, designationIcon } from '../utils/orgMeta';
 import { glass } from '../theme/glass';
 import { firstName } from '../utils/names';
+import DocumentsPanel from '../components/documents/DocumentsPanel';
 
 // Accountants and heads are always on show; everyone else sits in the expandable list.
 const KEY_DESIGNATIONS = ['head', 'accountant'];
@@ -289,6 +290,8 @@ export default function OrganizationScreen() {
                 ))}
               </View>
             )}
+
+            {portal && <DocumentsPanel />}
           </>
         )}
       </ScrollView>

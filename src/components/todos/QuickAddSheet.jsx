@@ -29,6 +29,8 @@ import QuickAddPlacement, { useSuggestion } from '../departments/QuickAddPlaceme
 import useStructure, { placeName } from '../departments/useStructure';
 import api from '../../api/client';
 import { firstName } from '../../utils/names';
+import { useQuickAttachments, QuickAttachmentStrip } from './QuickAttachments';
+import { pickFiles, filesFrom, dragHasFiles } from '../../utils/attachFiles';
 
 // One example at a time, on a single line: the current one slides up and out while the next rises in from below.
 const EXAMPLES = [
@@ -79,7 +81,7 @@ const RECURRENCE_ORDER = [null, 'daily', 'weekdays', 'weekly', 'monthly'];
  * by someone who manages it, otherwise sent as a proposal for review.
  * `defaults` may carry due_date, list_id, section_id, parent_id (a sub-task), business_id, department_id, assign_to.
  */
-export default function QuickAddSheet({ visible, onClose, defaults = {}, initialText = '', origin = null, getOrigin, onMorphStart, onClosed }) {
+export default function QuickAddSheet({ visible, onClose, defaults = {}, initialText = '', initialFiles = null, origin = null, getOrigin, onMorphStart, onClosed }) {
   const colors = useColors();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const { user } = useAuth();
@@ -119,6 +121,13 @@ export default function QuickAddSheet({ visible, onClose, defaults = {}, initial
   const setMulti = (v) => { setMultiState(v); try { localStorage.setItem('quickadd:multi', v ? '1' : '0'); } catch { /* private mode */ } };
   const submitNext = useRef(false);
   const [delegateOff, setDelegateOff] = useState(false);
+  // Photos and PDFs for the new task: kept here until it exists, then uploaded to it (see QuickAttachments).
+  const att = useQuickAttachments({ visible });
+  const [dragging, setDragging] = useState(false);
+  const attach = async () => {
+    if (multi) { showToast({ message: 'Switch to Single to attach files to a task', icon: 'attach' }); return; }
+    att.add(await pickFiles());
+  };
 
   const [text, setText] = useState('');
   const [notes, setNotes] = useState('');
@@ -166,6 +175,7 @@ export default function QuickAddSheet({ visible, onClose, defaults = {}, initial
       setGiveQuery('');
       setDelegateOff(false);
       setMenu(null);
+      att.reset(initialFiles);
       // Take focus as soon as the input exists, never after the animation: iOS refuses to raise the keyboard
       // outside a tap, but it keeps it up while focus moves from the capsule's input to this one. Retried
       // because the sheet mounts its content a beat after `visible` flips.
@@ -176,7 +186,37 @@ export default function QuickAddSheet({ visible, onClose, defaults = {}, initial
       return () => timers.forEach(clearTimeout);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible, initialText]);
+  }, [visible, initialText, initialFiles]);
+
+  // Paste a screenshot (Ctrl+V / Cmd+V) or drop photos and PDFs anywhere while the dialog is open. A paste that
+  // carries text (cells copied from Excel also carry a picture) stays a text paste.
+  const addFiles = att.add;
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !visible || typeof document === 'undefined') return undefined;
+    const refuse = () => showToast({ message: 'Switch to Single to attach files to a task', icon: 'attach' });
+    const onPaste = (e) => {
+      const files = filesFrom(e.clipboardData);
+      if (!files.length || (e.clipboardData?.getData('text/plain') || '').trim()) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (multi) refuse(); else addFiles(files);
+    };
+    let depth = 0;
+    const onEnter = (e) => { if (!dragHasFiles(e)) return; depth += 1; setDragging(true); };
+    const onOver = (e) => { if (!dragHasFiles(e)) return; e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'; };
+    const onLeave = (e) => { if (!dragHasFiles(e)) return; depth = Math.max(0, depth - 1); if (!depth) setDragging(false); };
+    const onDrop = (e) => {
+      if (!dragHasFiles(e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      depth = 0;
+      setDragging(false);
+      if (multi) refuse(); else addFiles(filesFrom(e.dataTransfer));
+    };
+    const events = [['paste', onPaste], ['dragenter', onEnter], ['dragover', onOver], ['dragleave', onLeave], ['drop', onDrop]];
+    events.forEach(([n, f]) => document.addEventListener(n, f, true));
+    return () => { events.forEach(([n, f]) => document.removeEventListener(n, f, true)); setDragging(false); };
+  }, [visible, multi, addFiles]);
 
   // People business work can be given to.
   useEffect(() => {
@@ -276,6 +316,7 @@ export default function QuickAddSheet({ visible, onClose, defaults = {}, initial
   const submit = async () => {
     if (!canSend || saving) return;
     setSaving(true);
+    let fileKeys = [];
     try {
       if (multi && lineList.length > 1) {
         // One to-do per line, each read for its own date, priority and labels; the pickers apply to all of them.
@@ -320,6 +361,9 @@ export default function QuickAddSheet({ visible, onClose, defaults = {}, initial
         return;
       }
       const stepTitles = steps.map((x) => x.trim()).filter(Boolean);
+      fileKeys = att.claim();
+      const typed = text;
+      const title = parsed.title;
       await createTodo({
         title: parsed.title,
         notes,
@@ -340,14 +384,24 @@ export default function QuickAddSheet({ visible, onClose, defaults = {}, initial
         deadline_time: deadlineTime || undefined,
         duration_minutes: duration,
         ...peopleFields(mentionedPeople, meTagged, effectiveAssignId),
-      }, stepTitles.length ? {
-        // Once the to-do exists (also when it was handed to someone), each typed line becomes a sub-task of it, in order.
+      }, stepTitles.length || fileKeys.length ? {
+        // Once the to-do exists (also when it was handed to someone), each typed line becomes a sub-task of it, in order,
+        // and the attached files are uploaded to it.
         onId: (id) => {
-          if (!id) return;
+          const keys = fileKeys;
+          if (!id) { att.release(keys); return; }
           stepTitles.forEach((t) => {
             Promise.resolve(createTodo({ title: t, parent_id: id }, { silent: true }))
               .catch((err) => showToast({ message: err?.response?.data?.error || `Could not add the sub-task "${t}"`, tone: 'error' }));
           });
+          if (keys.length) att.uploadAll(keys, id, title);
+        },
+        // A to-do saved in the background that could not be saved: its files and words come back to the box.
+        onError: () => {
+          const keys = fileKeys;
+          if (!keys.length) return;
+          att.release(keys);
+          setText((cur) => cur || typed);
         },
       } : undefined);
       setGiveTo(null);
@@ -361,6 +415,7 @@ export default function QuickAddSheet({ visible, onClose, defaults = {}, initial
       setExtraLabels(defaults.labels || []);
       inputRef.current?.focus();
     } catch (err) {
+      att.release(fileKeys);
       showToast({ message: err.response?.data?.error || 'Could not add it', tone: 'error' });
     } finally {
       setSaving(false);
@@ -500,6 +555,7 @@ export default function QuickAddSheet({ visible, onClose, defaults = {}, initial
         />
         {rotateHint && !text && <RotatingHint color={colors.gray[400]} textStyle={[styles.input, { paddingVertical: 0 }]} />}
         </View>
+        <QuickAttachmentStrip att={att} dragging={dragging && !multi} />
         {(menu === 'steps' || (steps.some((x) => x.trim()) && !multi)) && !multi && (
           <View style={{ gap: 4, paddingVertical: spacing.xs }}>
             <Text style={{ fontSize: fontSize.xs, fontWeight: '700', color: colors.gray[500], textTransform: 'uppercase', letterSpacing: 0.6 }}>Sub-tasks</Text>
@@ -772,6 +828,7 @@ export default function QuickAddSheet({ visible, onClose, defaults = {}, initial
               />
             )}
             {!multi && <ToolButton icon="git-branch-outline" label="Sub-tasks" open={menu === 'steps'} has={steps.some((x) => x.trim())} onPress={() => setMenu(menu === 'steps' ? null : 'steps')} />}
+            {!multi && <ToolButton icon="attach" label="Attach photos or PDFs" open={false} has={att.ready.length > 0} onPress={attach} />}
             {ai && !isSubtask && <ToolButton icon="camera-outline" label="Photo" open={false} onPress={pickPhoto} />}
             {voice.supported && (
               <ToolButton icon={listening ? 'mic' : 'mic-outline'} label="Speak" open={listening} onPress={toggleListening} />

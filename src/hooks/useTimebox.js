@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import api from '../api/client';
 import { useChat } from '../context/ChatContext';
-import { showToast } from '../utils/events';
+import { on, showToast } from '../utils/events';
 import { emptyBox } from '../components/timebox/model';
 
 /**
@@ -17,6 +17,7 @@ export default function useTimebox(date, userId = null) {
   const dirty = useRef(false);
   const timer = useRef(null);
   const lastSave = useRef(0);
+  const inFlight = useRef(Promise.resolve(true));
   const latest = useRef({ date, box });
   latest.current = { date, box };
 
@@ -33,22 +34,29 @@ export default function useTimebox(date, userId = null) {
 
   const save = useCallback(async (forDate = latest.current.date, forBox = latest.current.box) => {
     clearTimeout(timer.current);
-    if (!dirty.current) return true;
+    // Nothing new to save, but the last save may still be on its way: whoever sends the box must wait for it.
+    if (!dirty.current) return inFlight.current;
     dirty.current = false;
     lastSave.current = Date.now();
     setSaving(true);
-    try {
-      const res = await api.put(`/timebox/day/${forDate}`, forBox, { __skipOops: true });
-      if (forDate === latest.current.date) setData(res.data);
-      if (res.data.warnings?.length) showToast({ message: res.data.warnings[0], icon: 'alert-circle-outline' });
-      return true;
-    } catch (e) {
-      dirty.current = true;
-      showToast({ message: e?.response?.data?.error || 'Not saved. It will try again with your next change.', icon: 'cloud-offline-outline' });
-      return false;
-    } finally {
-      setSaving(false);
-    }
+    const before = inFlight.current;
+    const run = async () => {
+      await before;
+      try {
+        const res = await api.put(`/timebox/day/${forDate}`, forBox, { __skipOops: true });
+        if (forDate === latest.current.date) setData(res.data);
+        if (res.data.warnings?.length) showToast({ message: res.data.warnings[0], icon: 'alert-circle-outline' });
+        return true;
+      } catch (e) {
+        dirty.current = true;
+        showToast({ message: e?.response?.data?.error || 'Not saved. It will try again with your next change.', icon: 'cloud-offline-outline' });
+        return false;
+      } finally {
+        setSaving(false);
+      }
+    };
+    inFlight.current = run();
+    return inFlight.current;
   }, []);
 
   // A new day: save what was typed on the old one, then load.
@@ -65,6 +73,15 @@ export default function useTimebox(date, userId = null) {
     if (dirty.current || Date.now() - lastSave.current < 5000) return;
     load();
   }), [subscribe, date, userId, load]);
+
+  // A day report saved from any screen: take what it changes (the report, whether the box can be sent) without
+  // reloading, so what is being typed into the box stays.
+  useEffect(() => {
+    if (userId) return undefined;
+    return on('timebox:report', ({ date: day, ...saved }) => {
+      setData((d) => (d && d.date === day ? { ...d, ...saved } : d));
+    });
+  }, [userId]);
 
   const update = useCallback((fn) => {
     setBox((b) => {

@@ -16,6 +16,7 @@ import useIsDesktop from '../hooks/useBreakpoint';
 import { showToast } from '../utils/events';
 import api from '../api/client';
 import { firstName } from '../utils/names';
+import Sources, { LinkedText } from '../components/documents/Sources';
 
 const IDEAS = [
   'Read me my plan for today',
@@ -23,6 +24,7 @@ const IDEAS = [
   'Which tasks are likely to miss their date?',
   'How are the businesses doing?',
   'Move everything due today to tomorrow',
+  'What did KONE quote for the lifts?',
 ];
 
 const canSpeak = typeof window !== 'undefined' && 'speechSynthesis' in window;
@@ -65,7 +67,7 @@ export default function AssistantScreen() {
     setBusy(true);
     try {
       const res = await api.post('/assistant/chat', { messages: next.map(({ role, content: c }) => ({ role, content: c })) }, { timeout: 90000, __skipOops: true });
-      setMessages((m) => [...m, { role: 'assistant', content: res.data.reply, proposals: res.data.proposals || [] }]);
+      setMessages((m) => [...m, { role: 'assistant', content: res.data.reply, proposals: res.data.proposals || [], sources: res.data.sources || [] }]);
       if (voiceReplies || spoken) speak(res.data.reply);
     } catch (err) {
       setMessages((m) => [...m, { role: 'assistant', content: err.response?.data?.error || 'I could not reach the assistant. Try again.', error: true }]);
@@ -145,8 +147,9 @@ export default function AssistantScreen() {
         {messages.map((m, i) => (
           <View key={i} style={[styles.row, m.role === 'user' && { alignItems: 'flex-end' }]}>
             <View style={[styles.bubble, m.role === 'user' ? styles.mine : styles.theirs, m.error && { borderColor: colors.red[500], borderWidth: 1 }]}>
-              <Text style={[styles.text, m.role === 'user' && { color: '#fff' }]} selectable>{m.content}</Text>
+              <LinkedText text={m.content} style={[styles.text, m.role === 'user' && { color: '#fff' }]} />
             </View>
+            {m.role !== 'user' && <Sources sources={m.sources} />}
             {!!m.proposals?.length && (
               <View {...glass('card')} style={styles.proposal}>
                 <Text style={styles.propTitle}>{m.proposals.length === 1 ? 'I would do this' : `I would do these ${m.proposals.length} things`}</Text>

@@ -1,6 +1,7 @@
 // The Departments screen's filtering and ordering. The tasks come from GET /api/departments/tasks, which only ever
 // returns what the person may see.
 import { addDays } from '../../utils/dates';
+import { readiness } from '../../utils/workflow';
 
 export const STATUS_LOOK = {
   todo: ['Not started', 'grey'], in_progress: ['Working on it', 'orange'], blocked: ['Stuck', 'red'],
@@ -8,7 +9,8 @@ export const STATUS_LOOK = {
 };
 export const PRIORITY_NAMES = { 1: 'Critical', 2: 'High', 3: 'Medium', 4: 'Low' };
 
-export const STATUS_OPTIONS = [['all', 'Any status'], ['open', 'Not done'], ...Object.entries(STATUS_LOOK).map(([k, [label]]) => [k, label])];
+// 'waiting' and 'ready' are readiness (what the task waits for), not a stage: see utils/workflow.js.
+export const STATUS_OPTIONS = [['all', 'Any status'], ['open', 'Not done'], ['waiting', 'Blocked (waiting on others)'], ['ready', 'Ready to start'], ...Object.entries(STATUS_LOOK).map(([k, [label]]) => [k, label])];
 export const PRIORITY_OPTIONS = [['all', 'Any priority'], ...Object.entries(PRIORITY_NAMES)];
 export const DUE_OPTIONS = [['any', 'Any due date'], ['overdue', 'Overdue'], ['today', 'Due today'], ['week', 'Due in the next 7 days'], ['month', 'Due this month'], ['none', 'No due date']];
 export const EMPTY_FILTERS = { business: 'all', department: 'all', owner: 'all', status: 'all', priority: 'all', due: 'any' };
@@ -26,7 +28,10 @@ export function filterTasks(tasks, filters, today) {
       const ids = ownersOfTask(t).map((o) => String(o.id));
       if (filters.owner === 'none' ? ids.length : !ids.includes(filters.owner)) return false;
     }
-    if (filters.status === 'open') { if (t.is_done) return false; } else if (filters.status !== 'all' && statusOf(t) !== filters.status) return false;
+    if (filters.status === 'open') { if (t.is_done) return false; }
+    else if (filters.status === 'waiting') { if (readiness(t) !== 'blocked') return false; }
+    else if (filters.status === 'ready') { if (readiness(t) !== 'ready') return false; }
+    else if (filters.status !== 'all' && statusOf(t) !== filters.status) return false;
     if (filters.priority !== 'all' && String(t.priority || 4) !== filters.priority) return false;
     const due = t.due_date;
     if (filters.due === 'overdue') return isOverdue(t, today);

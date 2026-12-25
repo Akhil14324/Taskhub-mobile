@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, Pressable, ScrollView, useWindowDimensions } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useColors } from '../../context/ThemeContext';
@@ -6,9 +6,9 @@ import { radius, spacing, BRAND } from '../../theme/theme';
 import useIsDesktop from '../../hooks/useBreakpoint';
 import useKeyboardInset from '../../hooks/useKeyboardInset';
 import Popover from './Popover';
-import { PanelHead, SmallBtn } from './BoardToolbar';
+import { PanelHead, SmallBtn, QuickFilters, PeopleFilter, AssignedOptions, FinishedOptions, FinishedDayPicker, columnFilterOptions } from './BoardToolbar';
 import { paletteHex } from './model';
-import { MAX_RULES, operatorsOf, operatorOf, choicesFor, newRule, quickRules, activeRules } from './groupFilter';
+import { MAX_RULES, operatorsOf, operatorOf, choicesFor, newRule, quickRules, activeRules, viewCount, cleanView } from './groupFilter';
 
 /** The funnel beside a group's name: lit, with the number of conditions on, while the group is filtered. */
 export function GroupFilterButton({ count, onPress, groupName, touch }) {
@@ -155,7 +155,7 @@ function ValueField({ rule, field, items, ctx, onValue }) {
  * One group's filter builder: rows of Column, Condition and Value, joined by AND or OR. `onChange` takes a function
  * of the current filter. Everything here changes this group's filter only.
  */
-export default function GroupFilterPanel({ anchor, onClose, groupName, fields, filter, onChange, items, ctx, shown, total, word }) {
+export default function GroupFilterPanel({ anchor, onClose, groupName, fields, filter, onChange, items, ctx, shown, total, word, columns, people, groupId }) {
   const colors = useColors();
   const win = useWindowDimensions();
   const keyboard = useKeyboardInset();
@@ -182,8 +182,25 @@ export default function GroupFilterPanel({ anchor, onClose, groupName, fields, f
   const setValue = (id, value) => patch(id, (r) => ({ ...r, value: typeof value === 'function' ? value(r.value) : value }));
   const on = activeRules(filter, fields).length;
 
+  // The board's own filters, kept for this group in filter.view.
+  const view = filter.view || {};
+  const setView = (change) => onChange((cur) => ({ ...cur, view: cleanView({ ...(cur.view || {}), ...change }) }));
+  const [tab, setTab] = useState(filter.rules.length && !viewCount(filter.view) ? 'conditions' : 'quick');
+  const [pickDay, setPickDay] = useState(null);
+  const options = useMemo(() => (tab === 'quick' ? columnFilterOptions(items, columns.filter((c) => !c.pending && (!c.group_id || c.group_id === groupId)), ctx.values, people, word) : []), [tab, items, columns, groupId, ctx.values, people, word]);
+  const owners = people.filter((p) => items.some((t) => t.assignee_id === p.id || (t.members || []).some((m) => m.id === p.id)) || view.people?.includes(p.id));
+  const tabs = [
+    ['quick', 'Quick filters', ['mine', 'overdue', 'week', 'hide_done'].filter((k) => view[k]).length + Object.values(view.cols || {}).filter((a) => a?.length).length],
+    ['person', 'Person', view.people?.length || 0],
+    ['assigned', 'Assigned', view.assign ? 1 : 0],
+    ['finished', 'Finished', view.done ? 1 : 0],
+    ['conditions', 'Conditions', on],
+  ];
+
   return (
-    <Popover visible anchor={anchor} onClose={onClose} width={680}>
+    <>
+    <FinishedDayPicker pick={pickDay} setPick={setPickDay} value={view.done} onChange={(done) => setView({ done })} />
+    <Popover visible={!pickDay} anchor={anchor} onClose={onClose} width={820}>
       <PanelHead title={`Filter · ${groupName}`} hint={`Filters this group only. The board's own filters and search still apply, so a ${lower} must pass both. Saved for you on this board.`} right={
         <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel="Close filter" style={{ marginLeft: 'auto' }}>
           <Ionicons name="close" size={20} color={colors.gray[500]} />
@@ -191,10 +208,26 @@ export default function GroupFilterPanel({ anchor, onClose, groupName, fields, f
       } />
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 8, paddingBottom: 8 }}>
         <Text style={{ fontSize: 12, color: colors.gray[500] }}>Showing {shown} of {total} {total === 1 ? lower : `${lower}s`}</Text>
-        <SmallBtn label="Clear all filters" disabled={!filter.rules.length} onPress={() => onChange(() => null)} />
+        <SmallBtn label="Clear all filters" disabled={!filter.rules.length && !viewCount(view)} onPress={() => onChange(() => null)} />
       </View>
-      <ScrollView style={{ maxHeight: Math.max(150, room - 100) }} keyboardShouldPersistTaps="handled">
-        <View style={{ paddingHorizontal: 8, paddingBottom: 8, gap: 8 }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingHorizontal: 8, paddingBottom: 8, borderBottomWidth: 1, borderColor: colors.gray[200] }}>
+        {tabs.map(([key, text, count]) => (
+          <Pressable
+            key={key} onPress={() => setTab(key)} accessibilityRole="tab" accessibilityState={{ selected: tab === key }} accessibilityLabel={count ? `${text}, ${count} on` : text}
+            style={({ hovered }) => ({ minHeight: desktop ? 30 : 38, justifyContent: 'center', paddingHorizontal: 10, borderRadius: radius.md, backgroundColor: tab === key ? colors.brand[50] : hovered ? colors.gray[100] : 'transparent' })}
+          >
+            <Text style={{ fontSize: 13, fontWeight: tab === key ? '700' : '500', color: tab === key ? colors.brand[700] : colors.gray[700] }}>{count ? `${text} · ${count}` : text}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <ScrollView style={{ maxHeight: Math.max(150, room - 140) }} keyboardShouldPersistTaps="handled">
+        <View style={{ paddingTop: 8 }}>
+          {tab === 'quick' && <QuickFilters filters={view} options={options} onChange={(next) => setView({ ...next })} />}
+          {tab === 'person' && <PeopleFilter people={owners} selected={view.people || []} onChange={(next) => setView({ people: next })} />}
+          {tab === 'assigned' && <AssignedOptions value={view.assign} onPick={(assign) => setView({ assign })} />}
+          {tab === 'finished' && <FinishedOptions value={view.done} onPick={(done) => setView({ done })} onPickDay={(step) => setPickDay({ step })} />}
+        </View>
+        {tab === 'conditions' && <View style={{ paddingHorizontal: 8, paddingBottom: 8, gap: 8 }}>
           {rules.length > 1 && (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
               <Text style={{ fontSize: 12, color: colors.gray[600] }}>Show {lower}s that match</Text>
@@ -250,8 +283,9 @@ export default function GroupFilterPanel({ anchor, onClose, groupName, fields, f
             ))}
           </View>
           {on < rules.length && <Text style={{ fontSize: 11, color: colors.gray[500] }}>A condition with no value yet filters nothing.</Text>}
-        </View>
+        </View>}
       </ScrollView>
     </Popover>
+    </>
   );
 }

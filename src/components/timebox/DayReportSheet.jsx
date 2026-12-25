@@ -7,7 +7,7 @@ import useAi from '../../hooks/useAi';
 import { useAuth } from '../../context/AuthContext';
 import { useColors } from '../../context/ThemeContext';
 import { spacing, radius, BRAND } from '../../theme/theme';
-import { showToast } from '../../utils/events';
+import { emit, showToast } from '../../utils/events';
 import { emptyReport, reportText, reportDate, withTotals, VERDICTS } from '../../utils/dayReport';
 import { renderReportImage, canvasBlob } from '../../utils/reportImage';
 import { summarize } from './model';
@@ -84,7 +84,8 @@ export default function DayReportSheet({ open, onClose, date, box, initial }) {
   // Edits are kept after a short pause, and before the window closes.
   const persist = useCallback(async (r) => {
     try {
-      await api.put(`/timebox/day/${date}/report`, { report: r }, { __skipOops: true });
+      const res = await api.put(`/timebox/day/${date}/report`, { report: r }, { __skipOops: true });
+      emit('timebox:report', { date, ...res.data });
       dirty.current = false;
       setSaved(true);
     } catch (e) {
@@ -113,6 +114,7 @@ export default function DayReportSheet({ open, onClose, date, box, initial }) {
     try {
       const res = await api.post(`/timebox/day/${date}/report/generate`, { notes }, { timeout: 90000, __skipOops: true });
       setReport(res.data.report);
+      emit('timebox:report', { date, ...res.data });
       setSaved(true);
       dirty.current = false;
     } catch (e) {
