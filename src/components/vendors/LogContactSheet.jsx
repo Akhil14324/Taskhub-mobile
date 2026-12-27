@@ -51,7 +51,7 @@ export default function LogContactSheet({ task, channel: initialChannel, vendorI
   }, [open, task?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!open) return null;
 
-  const who = w.vendor || w.contact_name || 'the vendor';
+  const who = w.vendor || w.contact_name || 'them';
   const addPending = () => {
     const text = newPending.trim();
     if (!text) return;

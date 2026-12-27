@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TextInput, useWindowDimensions } from 'react-native';
+import { Pressable, View, Text, StyleSheet, ScrollView, TextInput, useWindowDimensions } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
@@ -194,6 +194,22 @@ export default function TeamMonitorScreen() {
           <Text style={{ fontSize: fontSize.xs, color: colors.gray[600] }}>{[statsOf(x).overdue ? `${statsOf(x).overdue} overdue` : null, statsOf(x).blocked ? `${statsOf(x).blocked} stuck` : null].filter(Boolean).join(' · ')}</Text>
         </AnimatedPressable>
       ))}
+      {people.some((x) => x.no_action?.length) && (
+        <View style={{ gap: 4, paddingTop: 8 }}>
+          <Text style={{ fontSize: fontSize.sm, fontWeight: '700', color: colors.gray[900] }}>No action ({people.reduce((n, x) => n + (x.no_action?.length || 0), 0)})</Text>
+          {people.filter((x) => x.no_action?.length).map((x) => (
+            <View key={`n${x.id}`} style={{ paddingVertical: 4 }}>
+              <Text style={{ fontSize: fontSize.sm, color: colors.gray[800] }}>{x.name}: {x.no_action.length}</Text>
+              {x.no_action.slice(0, 3).map((t) => (
+                <Pressable key={t.id} onPress={() => setOpenId(t.id)} style={{ paddingVertical: 3 }}>
+                  <Text numberOfLines={1} style={{ fontSize: fontSize.xs, color: colors.gray[600] }}>{t.title} · {t.days} day{t.days === 1 ? '' : 's'}</Text>
+                </Pressable>
+              ))}
+              {x.no_action.length > 3 && <Text style={{ fontSize: fontSize.xs, color: colors.gray[500] }}>and {x.no_action.length - 3} more</Text>}
+            </View>
+          ))}
+        </View>
+      )}
       {data && !people.some((x) => statsOf(x).overdue || statsOf(x).blocked) && <Text style={{ color: colors.gray[500], fontSize: fontSize.sm }}>Nothing needs attention.</Text>}
     </Panel>
   );
@@ -364,6 +380,7 @@ function PersonRow({ person, stats, onPress, grid }) {
         <Mini label="open" value={s.open} />
         {s.overdue > 0 && <Mini label="overdue" value={s.overdue} alert />}
         {s.blocked > 0 && <Mini label="stuck" value={s.blocked} alert />}
+        {!!person.no_action?.length && <Mini label="no action" value={person.no_action.length} alert />}
         <Mini label="done" value={s.completed} />
         {s.on_time_rate !== null && <Mini label="on time" value={`${s.on_time_rate}%`} />}
       </View>
