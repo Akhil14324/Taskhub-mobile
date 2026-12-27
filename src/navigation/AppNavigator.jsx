@@ -29,7 +29,7 @@ import useIsDesktop from '../hooks/useBreakpoint';
 import { MoreMenu } from '../components/UI';
 import { featureOn } from '../utils/features';
 import { addNotificationResponseListener } from '../services/notifications';
-import { openNotificationTarget, whenReady } from './navigationRef';
+import { openNotificationTarget, openTimebox, whenReady } from './navigationRef';
 import { todayYmd } from '../utils/dates';
 import { glass } from '../theme/glass';
 import { SPRING } from '../theme/motion';
@@ -365,6 +365,7 @@ function MainTabs() {
   const moreItems = [
     ...(ai ? [{ group: 'Work', label: 'Voice assistant', icon: 'mic-outline', route: 'Voice' }] : []),
     ...(ai ? [{ group: 'Work', label: 'Assistant', icon: 'sparkles-outline', route: 'Assistant' }] : []),
+    { group: 'Work', label: 'Today\'s report', icon: 'send-outline', action: 'report' },
     { group: 'Work', label: 'My work', icon: 'briefcase-outline', route: 'MyWork' },
     { group: 'Work', label: 'Review', icon: 'checkmark-done-circle-outline', route: 'Review' },
     { group: 'Work', label: 'Departments', icon: 'git-branch-outline', route: 'Departments' },
@@ -387,6 +388,8 @@ function MainTabs() {
   const handleMoreItem = (item) => {
     if (item.action === 'logout') {
       logout();
+    } else if (item.action === 'report') {
+      openTimebox();
     } else {
       navigation.navigate(item.route);
     }

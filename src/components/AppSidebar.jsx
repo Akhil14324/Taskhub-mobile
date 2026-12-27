@@ -155,6 +155,9 @@ export default function AppSidebar({ routeName }) {
     { id: 'addtask', node: (
 <Entry p={p} icon="add-circle-outline" label="Add task" onPress={() => openQuickAdd()} hint={hint('todo.quickAdd')} />
     ) },
+    { id: 'report', node: (
+<Entry p={p} icon="send-outline" activeIcon="send" label="Today's report" onPress={() => openTimebox()} />
+    ) },
     { id: 'mywork', node: (
 <Entry p={p} icon="briefcase-outline" activeIcon="briefcase" label="My work" active={section === 'mywork'} onPress={() => go('MyWork')} hint={hint('nav.mywork')} />
     ) },
