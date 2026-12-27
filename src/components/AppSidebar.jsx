@@ -50,6 +50,7 @@ const SECTION_OF = {
   Board: 'boards',
   MeetingNotes: 'meetings',
   Access: 'access',
+  ReportSettings: 'reportsettings',
   TaskPool: 'taskpool',
   Everything: 'everything',
   Notifications: 'notifications',
@@ -186,6 +187,9 @@ export default function AppSidebar({ routeName }) {
     ...(featureOn(user?.preferences, 'automation') ? [{ id: 'automations', node: (<Entry p={p} icon="flash-outline" activeIcon="flash" label="Automations" active={section === 'automations'} onPress={() => go('Automations')} />) }] : []),
     ...(user?.is_owner ? [{ id: 'taskpool', node: ((
           <Entry p={p} icon="layers-outline" activeIcon="layers" label="Task pool" active={section === 'taskpool'} onPress={() => go('TaskPool')} />
+        )) }] : []),
+    ...(user?.is_leader || user?.is_owner ? [{ id: 'reportsettings', node: ((
+          <Entry p={p} icon="settings-outline" activeIcon="settings" label="Daily report settings" active={section === 'reportsettings'} onPress={() => go('ReportSettings')} />
         )) }] : []),
     ...(user?.permissions?.manage_access ? [{ id: 'whocandowhat', node: ((
           <Entry p={p} icon="key-outline" activeIcon="key" label="Who can do what" active={section === 'access'} onPress={() => go('Access')} />
