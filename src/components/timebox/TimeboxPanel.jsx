@@ -11,6 +11,7 @@ import useTimebox from '../../hooks/useTimebox';
 import TodoDetailSheet from '../todos/TodoDetailSheet';
 import TimeboxDay from './TimeboxDay';
 import TeamTimebox from './TeamTimebox';
+import MyRecord from './MyRecord';
 import { STATUS_LOOK } from './model';
 import { paletteHex } from '../board/model';
 import { addDays, formatDayHeader, parseYmd, todayYmd, WEEKDAYS_SHORT } from '../../utils/dates';
@@ -70,6 +71,7 @@ export default function TimeboxPanel({ date: askedDate, stamp }) {
   const [date, setDate] = useState(askedDate || todayYmd());
   const [tab, setTab] = useState('mine');
   const [person, setPerson] = useState(null); // someone below me, opened from Team
+  const [record, setRecord] = useState(false); // their record instead of one day
   const [openId, setOpenId] = useState(null);
   const tb = useTimebox(date, person?.id || null);
 
@@ -88,6 +90,7 @@ export default function TimeboxPanel({ date: askedDate, stamp }) {
 
   const pad = desktop ? spacing.xl : spacing.md;
   const showTeam = tab === 'team' && !person;
+  const showRecord = person ? record : tab === 'record';
   const title = person ? person.name : 'Timebox';
 
   return (
@@ -95,7 +98,7 @@ export default function TimeboxPanel({ date: askedDate, stamp }) {
       <View style={{ paddingHorizontal: pad, paddingTop: spacing.md, gap: spacing.sm  , width: '100%' }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
           {person ? (
-            <Pressable onPress={() => setPerson(null)} hitSlop={8} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            <Pressable onPress={() => { setPerson(null); setRecord(false); }} hitSlop={8} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
               <Ionicons name="chevron-back" size={22} color={colors.gray[700]} />
               <Text style={{ fontSize: desktop ? 24 : 20, fontWeight: '700', color: colors.gray[900] }}>{title}</Text>
             </Pressable>
@@ -103,14 +106,17 @@ export default function TimeboxPanel({ date: askedDate, stamp }) {
             <Text style={{ fontSize: desktop ? 22 : 20, fontWeight: '700', color: colors.gray[900] }}>{title}</Text>
           )}
           <View style={{ flex: 1 }} />
+          {!!person && <Pressable onPress={() => setRecord((r) => !r)} hitSlop={8}><Text style={{ color: BRAND, fontWeight: '600' }}>{record ? 'This day' : 'Record'}</Text></Pressable>}
           {tb.saving && <Text style={{ fontSize: 12, color: colors.gray[500] }}>Saving…</Text>}
         </View>
-        {!person && user?.can_monitor && (
+        {!person && (
           <View style={{ flexDirection: 'row', gap: spacing.md, borderBottomWidth: 1, borderColor: colors.gray[200] }}>
             <Tab label="My timebox" active={tab === 'mine'} onPress={() => setTab('mine')} />
-            <Tab label="My team" active={tab === 'team'} onPress={() => setTab('team')} />
+            <Tab label="My record" active={tab === 'record'} onPress={() => setTab('record')} />
+            {user?.can_monitor && <Tab label="My team" active={tab === 'team'} onPress={() => setTab('team')} />}
           </View>
         )}
+        {!showRecord && (<>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
           <Pressable onPress={() => setDate((d) => addDays(d, -1))} accessibilityLabel="The day before" hitSlop={8}><Ionicons name="chevron-back-circle-outline" size={24} color={colors.gray[600]} /></Pressable>
           <Text style={{ fontSize: 16, fontWeight: '600', color: colors.gray[900], minWidth: 150, textAlign: 'center' }}>{formatDayHeader(date)}</Text>
@@ -121,9 +127,12 @@ export default function TimeboxPanel({ date: askedDate, stamp }) {
           )}
         </View>
         {!showTeam && <DayStrip date={date} userId={person?.id || null} onPick={setDate} />}
+        </>)}
       </View>
       <ScrollView contentContainerStyle={{ padding: pad, gap: spacing.md, paddingBottom: 140  , width: '100%' }}>
-        {showTeam ? (
+        {showRecord ? (
+          <MyRecord userId={person?.id || null} />
+        ) : showTeam ? (
           <TeamTimebox date={date} onOpenPerson={(p) => setPerson(p)} />
         ) : tb.error ? (
           <Text style={{ color: colors.gray[600] }}>{tb.error}</Text>

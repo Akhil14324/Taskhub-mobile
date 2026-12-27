@@ -17,6 +17,7 @@ import { SPRING } from '../../theme/motion';
 import AnimatedPressable from '../AnimatedPressable';
 import DueDatePicker from '../DueDatePicker';
 import DeclineSheet from './DeclineSheet';
+import TakeOverSheet from './TakeOverSheet';
 import MentionSuggestions from '../MentionSuggestions';
 import ShareToChatSheet from '../ShareToChatSheet';
 import { MoreMenu } from '../UI';
@@ -136,6 +137,7 @@ export function TodoDetailBody({ todoId, onClose, wide = true }) {
   const [remindOpen, setRemindOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [declineOpen, setDeclineOpen] = useState(false);
+  const [takeOpen, setTakeOpen] = useState(false);
   const [kudosOpen, setKudosOpen] = useState(false);
   const [templateOpen, setTemplateOpen] = useState(false);
   const [assignOpen, setAssignOpen] = useState(false);
@@ -400,6 +402,15 @@ export function TodoDetailBody({ todoId, onClose, wide = true }) {
       <Prop icon="flag-outline" label="Goal">
         <GoalField todoId={todo.id} />
       </Prop>
+
+      {!!todo.business_id && !todo.is_done && perms.can_assign && todo.assignee_id !== user?.id && (
+        <View style={{ paddingVertical: 9, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.gray[200] }}>
+          <AnimatedPressable onPress={() => setTakeOpen(true)} style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 7, borderRadius: radius.md, borderWidth: 1, borderColor: colors.gray[300] }}>
+            <Ionicons name="hand-left-outline" size={14} color={colors.gray[700]} />
+            <Text style={{ fontSize: 13, fontWeight: '600', color: colors.gray[700] }}>Take over</Text>
+          </AnimatedPressable>
+        </View>
+      )}
 
       <View style={{ paddingVertical: 9, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.gray[200] }}>
         <WorkflowPanel todoId={todo.id} />
@@ -769,6 +780,7 @@ export function TodoDetailBody({ todoId, onClose, wide = true }) {
         open={!!priorityAsk} from={todo?.priority} to={priorityAsk} title={todo?.title} onClose={() => setPriorityAsk(null)}
         onSave={(reason) => updateTodo(todo.id, { priority: priorityAsk, priority_reason: reason }).catch((err) => { showToast({ message: err.response?.data?.error || 'Could not save', tone: 'error' }); })}
       />
+      <TakeOverSheet visible={takeOpen} todo={todo} onClose={() => setTakeOpen(false)} onDone={() => fetchTodos()} />
       <DeclineSheet visible={declineOpen} todo={todo} onClose={() => setDeclineOpen(false)} onDone={() => { onClose?.(); fetchTodos(); }} />
       <ShareToChatSheet
         visible={shareOpen}
