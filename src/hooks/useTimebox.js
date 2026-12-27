@@ -66,6 +66,13 @@ export default function useTimebox(date, userId = null) {
     return () => { if (dirty.current) save(latest.current.date, latest.current.box); };
   }, [date, userId]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The day locks while the screen is open: fetch it again just after, so it turns read-only by itself.
+  useEffect(() => {
+    if (!data?.seconds_to_lock) return undefined;
+    const t = setTimeout(load, (data.seconds_to_lock + 2) * 1000);
+    return () => clearTimeout(t);
+  }, [data?.seconds_to_lock, load]);
+
   // Another device changed this day. The echo of this screen's own save is ignored: reloading would drop what is
   // only on screen so far (an empty block the server does not store yet).
   useEffect(() => subscribe('timebox:changed', (p) => {

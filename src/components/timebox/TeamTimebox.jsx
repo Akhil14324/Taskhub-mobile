@@ -10,7 +10,7 @@ import { Avatar, Chip } from '../kit';
 import { paletteHex, paletteInk } from '../board/model';
 import { STATUS_LOOK } from './model';
 
-const ORDER = { sent: 0, planned: 1, none: 2 };
+const ORDER = { missed: 0, sent: 1, planned: 2, none: 3 };
 
 /** Everyone below me for one day: who sent, who only planned, who has not started, and each sent box's numbers. */
 export default function TeamTimebox({ date, onOpenPerson }) {
@@ -52,6 +52,7 @@ export default function TeamTimebox({ date, onOpenPerson }) {
         <Chip small label={`Sent ${c.sent}`} active={show === 'sent'} onPress={() => setShow('sent')} />
         <Chip small label={`Planned, not sent ${c.planned}`} active={show === 'planned'} onPress={() => setShow('planned')} />
         <Chip small label={`Not started ${c.none}`} active={show === 'none'} onPress={() => setShow('none')} />
+        {!!c.missed && <Chip small label={`Missed ${c.missed}`} active={show === 'missed'} onPress={() => setShow('missed')} />}
         {businesses.length > 1 && <View style={{ width: 1, backgroundColor: colors.gray[200], marginHorizontal: 4 }} />}
         {businesses.length > 1 && businesses.map(([id, name]) => <Chip key={id} small label={name} active={biz === id} onPress={() => setBiz(biz === id ? null : id)} />)}
       </View>

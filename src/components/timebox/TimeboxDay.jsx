@@ -678,7 +678,7 @@ function EndOfDay({ data, box, update, readOnly, onSend, onMove, mine }) {
             style={[{ minHeight: 72, fontSize: 14, color: colors.gray[900], borderWidth: 1, borderColor: colors.gray[200], borderRadius: radius.md, padding: spacing.sm, textAlignVertical: 'top' }, noOutline]}
           />
         )}
-        {mine && (
+        {mine && !data?.locked && (
           <Pressable
             onPress={() => setReportOpen(true)}
             style={({ hovered }) => ({ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingVertical: 9, borderRadius: radius.md, borderWidth: 1, borderColor: colors.brand[200], backgroundColor: hovered ? colors.brand[100] : colors.brand[50] })}
@@ -687,7 +687,13 @@ function EndOfDay({ data, box, update, readOnly, onSend, onMove, mine }) {
             <Text style={{ color: BRAND, fontWeight: '600' }}>{data?.report ? 'Open my day report' : 'Make my day report'}</Text>
           </Pressable>
         )}
-        {sent && !!data?.items?.length && <ReportItems items={data.items} />}
+        {!!data?.lock_time && !sent && (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Ionicons name={data.locked ? 'lock-closed' : 'time-outline'} size={15} color={colors.gray[500]} />
+            <Text style={{ fontSize: 13, fontWeight: '600', color: colors.gray[700] }}>{data.locked ? 'Locked' : `Locks at ${formatTime(data.lock_time)}`}</Text>
+          </View>
+        )}
+        {(sent || data?.locked) && !!data?.items?.length && <ReportItems items={data.items} />}
         {sent && !!data?.report && (
           <View style={{ gap: 6 }}>
             <Text style={{ fontSize: 15, fontWeight: '700', color: colors.gray[900] }}>Report of the Day</Text>
@@ -703,7 +709,7 @@ function EndOfDay({ data, box, update, readOnly, onSend, onMove, mine }) {
               <Ionicons name="paper-plane" size={15} color={colors.green[600]} />
               <Text style={{ fontSize: 13, color: colors.gray[700] }}>Sent at {new Date(data.submitted_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}. It is locked now.</Text>
             </View>
-            {mine && !!onMove && <WrongDay date={data.date} onMove={onMove} />}
+            {mine && !data.locked && !!onMove && <WrongDay date={data.date} onMove={onMove} />}
             {mine && (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                 <Text style={{ fontSize: 13, color: colors.gray[500] }}>{data.seen_by?.length ? 'Seen by' : 'Nobody has opened it yet.'}</Text>
@@ -713,7 +719,7 @@ function EndOfDay({ data, box, update, readOnly, onSend, onMove, mine }) {
               </View>
             )}
           </View>
-        ) : mine && (
+        ) : mine && !data?.locked && (
           <View style={{ gap: 6 }}>
             {!!needs.length && <NotFinished items={needs} values={reasons} setValue={(k, v) => setReasons((r) => ({ ...r, [k]: v }))} missing={missing} />}
             <Pressable

@@ -106,4 +106,5 @@ export const STATUS_LOOK = {
   sent: { label: 'Sent', color: 'green', icon: 'paper-plane' },
   planned: { label: 'Planned, not sent', color: 'orange', icon: 'create-outline' },
   none: { label: 'Not started', color: 'grey', icon: 'ellipse-outline' },
+  missed: { label: 'Missed', color: 'red', icon: 'alert-circle-outline' },
 };
