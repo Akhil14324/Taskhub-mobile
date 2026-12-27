@@ -142,7 +142,15 @@ function TagSuggest({ text, onChange }) {
   return <MentionSuggestions people={list} onPick={(p) => onChange(completeMention(text, p.username))} style={{ marginHorizontal: spacing.md, marginBottom: 6 }} />;
 }
 
-function TopThree({ box, update, readOnly, onPlace, placing, date }) {
+/** "carried N days" under an item that was not finished before (`carried` comes from the server, by item). */
+function Carried({ item, carried }) {
+  const colors = useColors();
+  const n = carried?.[item.todo_id ? `t${item.todo_id}` : `x:${String(item.text || '').trim().toLowerCase()}`];
+  if (!n || !item.text) return null;
+  return <Text style={{ fontSize: 12, color: colors.amber[600], paddingHorizontal: spacing.md, paddingBottom: 6 }}>carried {n} day{n === 1 ? '' : 's'}</Text>;
+}
+
+function TopThree({ box, update, readOnly, onPlace, placing, date, carried }) {
   const colors = useColors();
   const { add: addToTodo, retitle } = useAddToTodo(date);
   const set = (i, fields) => update((b) => {
@@ -195,6 +203,7 @@ function TopThree({ box, update, readOnly, onPlace, placing, date }) {
             <Ionicons name={p.done ? 'checkmark-circle' : 'ellipse-outline'} size={20} color={p.done ? colors.green[600] : colors.gray[400]} />
           </Pressable>
         </View>
+        <Carried item={p} carried={carried} />
         {!readOnly && <TagSuggest text={p.text || ''} onChange={(t) => set(i, { text: t })} />}
         </View>
       ))}
@@ -202,7 +211,7 @@ function TopThree({ box, update, readOnly, onPlace, placing, date }) {
   );
 }
 
-function BrainDump({ box, update, readOnly, onPlace, placing, date }) {
+function BrainDump({ box, update, readOnly, onPlace, placing, date, carried }) {
   const colors = useColors();
   const { add: addToTodo, retitle } = useAddToTodo(date);
   const [draft, setDraft] = useState('');
@@ -324,6 +333,7 @@ function BrainDump({ box, update, readOnly, onPlace, placing, date }) {
           {!readOnly && <IconBtn icon="time-outline" label="Give it a time" active={placing?.dump === i} onPress={() => onPlace({ text: item.text, todo_id: item.todo_id || null, dump: i })} />}
           {!readOnly && <IconBtn icon="close" label="Remove" onPress={() => remove(i)} />}
         </View>
+        <Carried item={item} carried={carried} />
         {!readOnly && <TagSuggest text={item.text || ''} onChange={(t) => edit(i, { text: t })} />}
         </View>
       ))}
@@ -949,8 +959,8 @@ export default function TimeboxDay({ data, box, update, onSend, onMove, onOpenTo
 
   const onPlace = useCallback((item) => setPlacing((p) => (p && p.text === item.text ? null : item)), []);
   const parts = useMemo(() => ({
-    top: <TopThree box={box} update={update} readOnly={readOnly} onPlace={onPlace} placing={placing} date={date} />,
-    dump: (!readOnly || box.brain_dump.length > 0) && <BrainDump box={box} update={update} readOnly={readOnly} onPlace={onPlace} placing={placing} date={date} />,
+    top: <TopThree box={box} update={update} readOnly={readOnly} onPlace={onPlace} placing={placing} date={date} carried={data?.carried} />,
+    dump: (!readOnly || box.brain_dump.length > 0) && <BrainDump box={box} update={update} readOnly={readOnly} onPlace={onPlace} placing={placing} date={date} carried={data?.carried} />,
     schedule: <Schedule box={box} update={update} readOnly={readOnly} date={date} placing={placing} setPlacing={setPlacing} onOpenTodo={onOpenTodo} markSynced={markSynced} />,
     end: <EndOfDay data={data} box={box} update={update} readOnly={readOnly} onSend={onSend} onMove={onMove ? moveDay : null} mine={mine} />,
   }), [box, update, readOnly, onPlace, placing, date, onOpenTodo, data, onSend, mine, markSynced, onMove, moveDay]);
