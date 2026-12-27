@@ -93,10 +93,10 @@ export default function useTimebox(date, userId = null) {
     });
   }, [save]);
 
-  const send = useCallback(async () => {
+  const send = useCallback(async (reasons) => {
     if (!(await save())) return false;
     try {
-      const res = await api.post(`/timebox/day/${date}/send`);
+      const res = await api.post(`/timebox/day/${date}/send`, reasons ? { reasons } : undefined);
       setData(res.data);
       return true;
     } catch (e) {

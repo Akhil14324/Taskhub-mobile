@@ -75,8 +75,8 @@ export default function TimeboxPanel({ date: askedDate, stamp }) {
 
   useEffect(() => { if (askedDate) setDate(askedDate); }, [askedDate, stamp]);
 
-  const send = useCallback(async () => {
-    const ok = await tb.send();
+  const send = useCallback(async (reasons) => {
+    const ok = await tb.send(reasons);
     if (ok) showToast({ message: 'Timebox sent. The people above you can read it now.', icon: 'paper-plane' });
   }, [tb]);
 
