@@ -263,7 +263,7 @@ export function QuickFilters({ filters, options, onChange }) {
  */
 export default function BoardToolbar({
   data, vs, onChange, people, search, onSearch, searchCols, onSearchCols, word, onNew, onNewGroup, onImport, desktop, canAdd, busyNew, busyGroup,
-  kind = 'table', shownCount, totalCount, onSaveAsView, items = [], canManage, sortCount = 0, renderSort,
+  kind = 'table', shownCount, totalCount, onSaveAsView, items = [], canManage, sortCount = 0, renderSort, layout = 'table', onLayout,
 }) {
   const colors = useColors();
   const [pop, setPop] = useState(null); // { type, anchor }
@@ -290,6 +290,12 @@ export default function BoardToolbar({
       onPress={open('assigned')} hint="Tasks given to you by others, tasks you gave to others, and tasks that were declined or handed on."
     />
   );
+  const filterTool = (
+    <Tool icon="funnel-outline" label="Filter" caret active={filterCount > 0} count={filterCount} onPress={open('filter')} hint="Narrow the board down by any column, like in a spreadsheet." />
+  );
+  const sortTool = kind === 'table' ? (
+    <Tool icon="swap-vertical-outline" label="Sort" active={sortCount > 0} count={sortCount} onPress={open('sort')} hint="Order the tasks by one or more columns, for the whole board or one group. Your sorting is yours alone." />
+  ) : null;
   const finishedTool = (
         <Tool
           icon="checkmark-done-outline" label={filters.done ? `Finished: ${finishedLabel(filters.done)}` : 'Finished'} caret active={!!filters.done}
@@ -342,13 +348,21 @@ export default function BoardToolbar({
             <Pressable onPress={open('searchcols')} hitSlop={6} accessibilityLabel="Choose columns to search"><Ionicons name="options-outline" size={16} color={searchCols ? BRAND : colors.gray[500]} /></Pressable>
           </View>
         ) : <Tool icon="search-outline" label={desktop ? 'Search' : ''} onPress={() => setSearchOpen(true)} hint="Find a task by its name or anything in its columns." />}
+        {!desktop && kind === 'table' && !!onLayout && (
+          <Tool
+            icon={layout === 'cards' ? 'grid-outline' : 'id-card-outline'} label={layout === 'cards' ? 'Table' : 'Cards'}
+            onPress={() => onLayout(layout === 'cards' ? 'table' : 'cards')} hint="Read the board as a table, or as one card per task with no sideways scrolling."
+          />
+        )}
+        {!desktop && filterTool}
+        {!desktop && sortTool}
         {!desktop && finishedTool}
         {!desktop && assignedTool}
         <Tool icon="person-circle-outline" label="Person" active={(vs.people || []).length > 0} count={(vs.people || []).length} onPress={open('person')} hint="Show only the tasks of some people." />
         {desktop && finishedTool}
         {desktop && assignedTool}
-        <Tool icon="funnel-outline" label="Filter" caret active={filterCount > 0} count={filterCount} onPress={open('filter')} hint="Narrow the board down by any column, like in a spreadsheet." />
-        {kind === 'table' && <Tool icon="swap-vertical-outline" label="Sort" active={sortCount > 0} count={sortCount} onPress={open('sort')} hint="Order the tasks by one or more columns, for the whole board or one group. Your sorting is yours alone." />}
+        {desktop && filterTool}
+        {desktop && sortTool}
         {kind === 'table' && <Tool icon="eye-off-outline" label="Hide" active={(vs.hidden || []).length > 0} count={(vs.hidden || []).length} onPress={open('hide')} hint="Hide columns you do not need on this view. The data is not deleted." />}
         {kind === 'table' && <Tool icon="albums-outline" label="Group by" active={!!vs.group_by} onPress={open('group')} hint="Group the tasks by any column instead of by the board's groups." />}
         {kind === 'table' && <Tool icon="ellipsis-horizontal" label="" active={!!(vs.pinned || vs.header_height || vs.item_height || rules.length || Object.keys(defaults).length)} onPress={open('more')} />}

@@ -161,6 +161,7 @@ export default function BoardItemSheet({ item, board, people, actions, onClose, 
   const [remindOpen, setRemindOpen] = useState(false);
   const [repeatOpen, setRepeatOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false); // phone: the follow-up, carry-forward, place, meeting and share rows
   const { shareTodos } = useTodos();
   const word = itemWordOf(board);
   const id = item?.id;
@@ -243,32 +244,9 @@ export default function BoardItemSheet({ item, board, people, actions, onClose, 
   const leftProps = desktop
     ? { style: { flex: 0.9 }, contentContainerStyle: { gap: spacing.sm, padding: spacing.xl, paddingTop: spacing.md }, keyboardShouldPersistTaps: 'handled' }
     : { style: { gap: 2 } };
-  const left = (
-    <Left {...leftProps}>
-      {!!item.declined_at && item.declined_giver === user?.id && (
-        <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.red[50], borderWidth: 1, borderColor: colors.red[100] }}>
-          <Ionicons name="arrow-undo" size={18} color={colors.red[600]} style={{ marginTop: 2 }} />
-          <View style={{ flex: 1 }}>
-            <Text style={{ fontSize: 14, fontWeight: '700', color: colors.red[700] }}>
-              {item.declined_kind === 'transferred' ? `${item.declined_by_name} handed this on to ${item.assignee_name}` : `${item.declined_by_name} declined this task`}
-            </Text>
-            <Text style={{ fontSize: 14, color: colors.gray[800], marginTop: 2 }}>{item.declined_reason}</Text>
-            <Text style={{ fontSize: 12, color: colors.gray[500], marginTop: 2 }}>
-              {item.declined_kind === 'transferred' ? 'It is with them now.' : 'It is back with you.'} Give it to someone else from Owner, or dismiss this note.
-            </Text>
-          </View>
-          <Pressable
-            onPress={async () => { try { await api.post(`/todos/${item.id}/decline-seen`); actions.reload({ force: true }); } catch (err) { showToast({ message: err.response?.data?.error || 'Could not dismiss it', tone: 'error' }); } }}
-            accessibilityLabel="Dismiss the declined note" style={({ hovered }) => ({ paddingHorizontal: spacing.md, paddingVertical: 6, borderRadius: radius.md, backgroundColor: hovered ? colors.red[100] : 'transparent', borderWidth: 1, borderColor: colors.red[500] })}
-          >
-            <Text style={{ fontSize: 13, fontWeight: '600', color: colors.red[700] }}>Got it</Text>
-          </Pressable>
-        </View>
-      )}
-      {!!item.needs_review && !item.is_done && (
-        <View style={{ paddingBottom: spacing.sm }}><ReviewAction task={item} /></View>
-      )}
-      {!!item.last_review && <TaskReview task={item} />}
+    // The same rows, in the order each screen wants: a desktop keeps its order; a phone puts what you work with first
+  // (name, status, owner, dates) and folds the follow-up, carry-forward, place, meeting and share rows behind "More details".
+  const rowsGroup = (<>
       <Row icon="ellipse" label="Group" hint="The group of the board this task sits in. Change it to move the task.">
         <Field onPress={board.access.add && canEdit ? (e) => setGroupAnchor(anchorOf(e)) : undefined}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -286,6 +264,8 @@ export default function BoardItemSheet({ item, board, people, actions, onClose, 
       <Row icon="flag-outline" label="Goal" hint="The department goal this task serves. Its sub-tasks follow it, and finishing it moves the goal's progress.">
         <GoalField todoId={item.id} />
       </Row>
+      </>);
+  const rowsExtra = (<>
       <View style={{ paddingVertical: 6 }}>
         <WorkflowPanel todoId={item.id} />
       </View>
@@ -295,6 +275,8 @@ export default function BoardItemSheet({ item, board, people, actions, onClose, 
       <Row icon="location-outline" label="Place" hint="Get a reminder when you reach a place. Only you see it.">
         <PlaceReminder todoId={item.id} title={item.title} />
       </Row>
+      </>);
+  const rowName = (<>
       <Row icon="text-outline" label="Name">
         <DescriptionInput
           value={name} onChangeText={(v) => setName(v.replace(/\n/g, ' '))} onBlur={saveName} onSubmitEditing={saveName} blurOnSubmit editable={canEdit}
@@ -302,14 +284,18 @@ export default function BoardItemSheet({ item, board, people, actions, onClose, 
           style={{ borderRadius: radius.sm, backgroundColor: colors.gray[100], paddingHorizontal: spacing.md, fontSize: 14, color: colors.gray[900] }}
         />
       </Row>
+      </>);
+  const rowDesc = (<>
       <Row icon="document-text-outline" label="Description" top>
         <DescriptionInput
           value={desc} onChangeText={setDesc} editable={canEdit} placeholder={canEdit ? 'Add a description' : 'No description'}
-          accessibilityLabel="Task description"
+          accessibilityLabel="Task description" minHeight={desktop ? 120 : 64}
           onBlur={() => { if (desc !== (item.notes || '')) actions.updateFields(item, { notes: desc }); }}
           style={{ borderRadius: radius.sm, backgroundColor: colors.gray[100], paddingHorizontal: spacing.md, fontSize: 14, color: colors.gray[900] }}
         />
       </Row>
+      </>);
+  const rowFields = (<>
       {shownFields.map((c) => {
         const editable = canEditColumn(c) && mayEdit(item, c);
         const stretch = c.kind === 'status' || c.kind === 'progress';
@@ -335,6 +321,8 @@ export default function BoardItemSheet({ item, board, people, actions, onClose, 
           ))}
         </View>
       )}
+      </>);
+  const rowRepeat = (<>
       <Row icon="repeat-outline" label="Repeat" hint="Makes the task come back by itself when it is finished. A task with no date starts today.">
         <Field onPress={canEdit ? () => setRepeatOpen(true) : undefined}><Text style={{ fontSize: 14, color: item.recurrence ? colors.gray[900] : colors.gray[500] }}>{item.recurrence ? RECURRENCE_LABELS[item.recurrence] : 'Does not repeat'}</Text></Field>
       </Row>
@@ -356,15 +344,61 @@ export default function BoardItemSheet({ item, board, people, actions, onClose, 
           )}
         </View>
       </Row>
+      </>);
+  const rowMeet = (<>
       <MeetingSection key={`meet-${item.id}`} taskId={item.id} about={item.title} canSchedule={!!(item.permissions?.can_edit || item.permissions?.can_change_status) && !item.is_done} />
       <Row icon="paper-plane-outline" label="Share">
         <Field onPress={() => setShareOpen(true)}><Text style={{ fontSize: 14, color: colors.gray[900] }}>Send in chat</Text></Field>
       </Row>
+      </>);
+  const rowAdmin = (<>
       {board.access.manage && (
         <View>
           <HiddenProperties columns={fieldList.filter((c) => c.settings?.hidden_in_task)} actions={actions} />
           <AddProperty columns={board.columns} actions={actions} businessId={board.board.business_id} boardName={board.board.name} />
         </View>
+      )}
+      </>);
+const left = (
+    <Left {...leftProps}>
+      {!!item.declined_at && item.declined_giver === user?.id && (
+        <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.red[50], borderWidth: 1, borderColor: colors.red[100] }}>
+          <Ionicons name="arrow-undo" size={18} color={colors.red[600]} style={{ marginTop: 2 }} />
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontSize: 14, fontWeight: '700', color: colors.red[700] }}>
+              {item.declined_kind === 'transferred' ? `${item.declined_by_name} handed this on to ${item.assignee_name}` : `${item.declined_by_name} declined this task`}
+            </Text>
+            <Text style={{ fontSize: 14, color: colors.gray[800], marginTop: 2 }}>{item.declined_reason}</Text>
+            <Text style={{ fontSize: 12, color: colors.gray[500], marginTop: 2 }}>
+              {item.declined_kind === 'transferred' ? 'It is with them now.' : 'It is back with you.'} Give it to someone else from Owner, or dismiss this note.
+            </Text>
+          </View>
+          <Pressable
+            onPress={async () => { try { await api.post(`/todos/${item.id}/decline-seen`); actions.reload({ force: true }); } catch (err) { showToast({ message: err.response?.data?.error || 'Could not dismiss it', tone: 'error' }); } }}
+            accessibilityLabel="Dismiss the declined note" style={({ hovered }) => ({ paddingHorizontal: spacing.md, paddingVertical: 6, borderRadius: radius.md, backgroundColor: hovered ? colors.red[100] : 'transparent', borderWidth: 1, borderColor: colors.red[500] })}
+          >
+            <Text style={{ fontSize: 13, fontWeight: '600', color: colors.red[700] }}>Got it</Text>
+          </Pressable>
+        </View>
+      )}
+      {!!item.needs_review && !item.is_done && (
+        <View style={{ paddingBottom: spacing.sm }}><ReviewAction task={item} /></View>
+      )}
+      {!!item.last_review && <TaskReview task={item} />}
+      {desktop ? (
+        <>{rowsGroup}{rowsExtra}{rowName}{rowDesc}{rowFields}{rowRepeat}{rowMeet}{rowAdmin}</>
+      ) : (
+        <>
+          {rowName}{rowFields}{rowDesc}{rowsGroup}{rowRepeat}
+          <Pressable onPress={() => setMoreOpen((v) => !v)} accessibilityRole="button" accessibilityLabel="More details" accessibilityState={{ expanded: moreOpen }}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: 2 }}>
+            <Ionicons name={moreOpen ? 'chevron-down' : 'chevron-forward'} size={16} color={colors.gray[600]} />
+            <Text style={{ fontSize: 13.5, fontWeight: '600', color: colors.gray[700] }}>More details</Text>
+            <Text style={{ flex: 1, fontSize: 12, color: colors.gray[500] }} numberOfLines={1}>Follow-up, carry forward, place, meetings, share</Text>
+          </Pressable>
+          {moreOpen && <>{rowsExtra}{rowMeet}</>}
+          {rowAdmin}
+        </>
       )}
     </Left>
   );

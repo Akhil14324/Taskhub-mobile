@@ -19,6 +19,7 @@ import useDirectory from '../hooks/useDirectory';
 import { useTodos } from '../context/TodoContext';
 import BoardTable, { anchorOf } from '../components/board/BoardTable';
 import BoardKanban from '../components/board/BoardKanban';
+import BoardCards from '../components/board/BoardCards';
 import { BoardCalendar, BoardTimeline, BoardWorkload, BoardSummary } from '../components/board/BoardViews';
 import BoardProcess from '../components/board/BoardProcess';
 import TimeboxPanel from '../components/timebox/TimeboxPanel';
@@ -105,6 +106,9 @@ export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, 
   const [editing, setEditing] = useState(null);
   const [menu, setMenu] = useState(null); // { type: 'addColumn' | 'column' | 'group' | 'rename' | 'newItem' | 'newGroup', anchor, ... }
   const [openTodoId, setOpenTodoId] = useState(null);
+  // A phone can read the table as it is, or as one card per task (no sideways scrolling). It is remembered on this phone.
+  const [phoneLayout, setPhoneLayout] = useState(() => { try { return localStorage.getItem('boards.phoneLayout') === 'cards' ? 'cards' : 'table'; } catch { return 'table'; } });
+  const changePhoneLayout = (v) => { setPhoneLayout(v); try { localStorage.setItem('boards.phoneLayout', v); } catch { /* private mode */ } };
   const [automate, setAutomate] = useState(false);
   const [workflows, setWorkflows] = useState(false);
   const [meetings, setMeetings] = useState(false); // the project's Google Meet meetings
@@ -267,7 +271,10 @@ export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, 
   // groups only exist on screen (their ids are text), so they cannot be renamed, moved or added to.
   const shown = useMemo(() => {
     if (!data) return null;
-    const columns = data.columns.filter((c) => !vs.hidden.includes(c.id));
+    let columns = data.columns.filter((c) => !vs.hidden.includes(c.id));
+    // A phone swipes the table sideways, so the Department column (often just "Unclassified") goes last and Status, Date and the rest
+    // come first. It is only the default order: an order the person arranged is kept, and nothing is hidden.
+    if (!desktop) columns = [...columns.filter((c) => c.system_key !== 'department'), ...columns.filter((c) => c.system_key === 'department')];
     const statusCol = data.columns.find((c) => c.system_key === 'status') || data.columns.find((c) => c.kind === 'status');
     const personCol = data.columns.find((c) => c.kind === 'person');
     const gcol = !vs.group_by ? null
@@ -299,7 +306,7 @@ export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, 
       return { data: { ...data, columns, groups }, items: rows };
     }
     return { data: { ...data, columns }, items };
-  }, [data, items, vs.hidden, vs.group_by, vs.group_dir, people]);
+  }, [data, items, vs.hidden, vs.group_by, vs.group_dir, people, desktop]);
 
   // Each group in its own order (its own sort, else the board's). Only the order on screen: no task is changed.
   // On "My to-dos" the person's top three (`top_rank` from the server, the same three the voice assistant reads)
@@ -560,6 +567,7 @@ export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, 
             shownCount={items.filter((t) => !t.parent_id).length} totalCount={data.items.filter((t) => !t.parent_id).length}
             onSaveAsView={canAddView ? saveAsView : null}
             onImport={monitor ? undefined : () => setImporting(true)}
+            layout={phoneLayout} onLayout={changePhoneLayout}
           />
         </View>
       )}
@@ -618,6 +626,13 @@ export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, 
         ) : view.kind === 'activity' ? (
           <BoardProcess board={data} items={data.items} onOpenItem={openItem} />
         ) : (
+          !desktop && phoneLayout === 'cards' ? (
+            <BoardCards
+              board={shown.data} items={search || filters.done ? tableItems : tableItems.filter((t) => !t.is_done)} people={people} collapsed={collapsed} onToggleGroup={toggleGroup}
+              onOpenItem={openItem} onOpenCell={openCell} onAddItem={addItem} onAddGroup={newGroup} addingGroup={!!board.pending.groups}
+              onGroupMenu={(anchor, group) => setMenu({ type: 'group', anchor, group })}
+            />
+          ) : (
           // Every width gets the same table; phones and tablets scroll it sideways (compact).
           <BoardTable
             compact={!desktop} foldDone={!desktop && !search && !filters.done} expandKey={filters.done || filters.assign ? JSON.stringify([filters.done || null, filters.assign || null]) : ''}
@@ -659,6 +674,7 @@ export function BoardView({ boardId, isTab, onSelect, onTogglePanel, panelOpen, 
               showToast({ message: `Duplicated ${rows.length}`, tone: 'success', icon: 'copy' });
             }}
           />
+          )
         )}
       </View>
 
