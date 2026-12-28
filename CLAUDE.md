@@ -195,6 +195,8 @@ If Notion tools aren't available in the session, skip this; a nightly job also s
 
 - **Plate and team dashboard (2026-12-28, backend migration 123).** While daily accountability is on, the Timebox starts with **On your plate today** (`timebox/Plate.jsx`, `data.plate`, `POST /timebox/day/:date/own`): every due or in-progress task is picked up or put off with a reason. **Team monitor** is a dashboard from `insights` in `GET /monitor/overview` (`components/monitor/Insights.jsx`): Needs you, finished against added, carried over, stuck; a person card opens their board directly (the simple list is gone, and so is the column filter on this screen).
 
+- **Log a call (2026-12-28, no backend change).** `components/CallSheet.jsx` (sidebar and phone More menu, `emit('call:log')`) turns a call typed in by hand into my own to-do "Call back <who>" with the call logged on it (`POST /todos`, `PUT /todos/:id/workflow`, `POST /todos/:id/communications`).
+
 ## Phone layout notes (mobile audit, 2026-12-08)
 
 - react-native-web ignores `hitSlop`. Touch targets are enlarged to 40px by the `pointer: coarse` rule in `public/index.html`.
