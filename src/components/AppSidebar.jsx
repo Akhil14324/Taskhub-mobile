@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { emit } from '../utils/events';
 import useAi from '../hooks/useAi';
 import { View, Text, StyleSheet, ScrollView } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -158,6 +159,9 @@ export default function AppSidebar({ routeName }) {
     ) },
     { id: 'report', node: (
 <Entry p={p} icon="send-outline" activeIcon="send" label="Today's report" onPress={() => openTimebox()} />
+    ) },
+    { id: 'logcall', node: (
+<Entry p={p} icon="call-outline" activeIcon="call" label="Log a call" onPress={() => emit('call:log')} />
     ) },
     { id: 'mywork', node: (
 <Entry p={p} icon="briefcase-outline" activeIcon="briefcase" label="My work" active={section === 'mywork'} onPress={() => go('MyWork')} hint={hint('nav.mywork')} />

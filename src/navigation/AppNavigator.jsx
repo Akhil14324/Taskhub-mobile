@@ -24,6 +24,8 @@ import { useColors } from '../context/ThemeContext';
 import AnimatedPressable from '../components/AnimatedPressable';
 import AppSidebar from '../components/AppSidebar';
 import GlobalHost from '../components/GlobalHost';
+import CallSheet from '../components/CallSheet';
+import { emit } from '../utils/events';
 import '../utils/shareTarget';
 import useIsDesktop from '../hooks/useBreakpoint';
 import { MoreMenu } from '../components/UI';
@@ -370,6 +372,7 @@ function MainTabs() {
     ...(ai ? [{ group: 'Work', label: 'Voice assistant', icon: 'mic-outline', route: 'Voice' }] : []),
     ...(ai ? [{ group: 'Work', label: 'Assistant', icon: 'sparkles-outline', route: 'Assistant' }] : []),
     { group: 'Work', label: 'Today\'s report', icon: 'send-outline', action: 'report' },
+    { group: 'Work', label: 'Log a call', icon: 'call-outline', action: 'call' },
     { group: 'Work', label: 'My work', icon: 'briefcase-outline', route: 'MyWork' },
     { group: 'Work', label: 'Review', icon: 'checkmark-done-circle-outline', route: 'Review' },
     { group: 'Work', label: 'Departments', icon: 'git-branch-outline', route: 'Departments' },
@@ -393,6 +396,8 @@ function MainTabs() {
   const handleMoreItem = (item) => {
     if (item.action === 'logout') {
       logout();
+    } else if (item.action === 'call') {
+      emit('call:log');
     } else if (item.action === 'report') {
       openTimebox();
     } else {
@@ -688,7 +693,7 @@ export default function AppNavigator() {
       </Stack.Navigator>
     </NavigationContainer>
       </View>
-      {!!user && !user.must_change_password ? <GlobalHost /> : null}
+      {!!user && !user.must_change_password ? <><GlobalHost /><CallSheet /></> : null}
     </View>
   );
 }
