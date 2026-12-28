@@ -112,6 +112,18 @@ export default function useTimebox(date, userId = null) {
     }
   }, [date, save]);
 
+  // "On your plate today": pick a task up, or put it off with a reason.
+  const say = useCallback(async (todoId, stance, note) => {
+    try {
+      const res = await api.post(`/timebox/day/${date}/own`, { todo_id: todoId, stance, note });
+      setData((d) => (d && d.date === date ? { ...d, plate: res.data.plate } : d));
+      return true;
+    } catch (e) {
+      showToast({ message: e?.response?.data?.error || 'Could not save', icon: 'alert-circle-outline' });
+      return false;
+    }
+  }, [date]);
+
   // Wrong day: move the whole box to another day (the server keeps a sent box sent and never overwrites a day).
   const move = useCallback(async (to) => {
     if (!(await save())) return false;
@@ -124,5 +136,5 @@ export default function useTimebox(date, userId = null) {
     }
   }, [date, save]);
 
-  return { data, box, update, saving, error, send, move, reload: load };
+  return { data, box, update, saving, error, send, move, say, reload: load };
 }
