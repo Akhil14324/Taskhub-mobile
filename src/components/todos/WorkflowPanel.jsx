@@ -103,14 +103,23 @@ export default function WorkflowPanel({ todoId }) {
   return (
     <View style={{ gap: spacing.sm, flex: 1, minWidth: 0 }}>
       <Pressable
-        onPress={() => setExpanded(!isOpen)} accessibilityRole="button" accessibilityState={{ expanded: isOpen }} accessibilityLabel="Vendor and follow-up"
+        onPress={() => setExpanded(!isOpen)} accessibilityRole="button" accessibilityState={{ expanded: isOpen }} accessibilityLabel="Follow-up"
         style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}
       >
         <Ionicons name="call-outline" size={15} color={colors.gray[500]} />
-        <Text style={{ fontSize: 13, fontWeight: '600', color: colors.gray[700] }}>Vendor and follow-up</Text>
+        <Text style={{ fontSize: 13, fontWeight: '600', color: colors.gray[700] }}>Follow-up</Text>
         <Text numberOfLines={1} style={{ flex: 1, fontSize: 12, color: followDue ? colors.red[600] : colors.gray[500] }}>{isOpen ? '' : summary || (may ? 'Add the contact, vendor and follow-up' : '')}</Text>
         <Ionicons name={isOpen ? 'chevron-up' : 'chevron-down'} size={15} color={colors.gray[500]} />
       </Pressable>
+      {may && (
+        <Pressable
+          onPress={() => setLogging('')} accessibilityRole="button"
+          style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 7, borderRadius: radius.md, borderWidth: 1, borderColor: colors.gray[200] }}
+        >
+          <Ionicons name="call-outline" size={14} color={colors.gray[700]} />
+          <Text style={{ fontSize: 13, fontWeight: '600', color: colors.gray[700] }}>Log a call or message</Text>
+        </Pressable>
+      )}
       {state === 'blocked' && (
         <View style={{ borderRadius: radius.md, padding: 8, backgroundColor: paletteHex('red'), gap: 2 }}>
           <Text style={{ fontSize: 13, fontWeight: '700', color: paletteInk('red') }}>Blocked</Text>

@@ -142,7 +142,15 @@ function TagSuggest({ text, onChange }) {
   return <MentionSuggestions people={list} onPick={(p) => onChange(completeMention(text, p.username))} style={{ marginHorizontal: spacing.md, marginBottom: 6 }} />;
 }
 
-function TopThree({ box, update, readOnly, onPlace, placing, date }) {
+/** "carried N days" under an item that was not finished before (`carried` comes from the server, by item). */
+function Carried({ item, carried }) {
+  const colors = useColors();
+  const n = carried?.[item.todo_id ? `t${item.todo_id}` : `x:${String(item.text || '').trim().toLowerCase()}`];
+  if (!n || !item.text) return null;
+  return <Text style={{ fontSize: 12, color: colors.amber[600], paddingHorizontal: spacing.md, paddingBottom: 6 }}>carried {n} day{n === 1 ? '' : 's'}</Text>;
+}
+
+function TopThree({ box, update, readOnly, onPlace, placing, date, carried }) {
   const colors = useColors();
   const { add: addToTodo, retitle } = useAddToTodo(date);
   const set = (i, fields) => update((b) => {
@@ -195,6 +203,7 @@ function TopThree({ box, update, readOnly, onPlace, placing, date }) {
             <Ionicons name={p.done ? 'checkmark-circle' : 'ellipse-outline'} size={20} color={p.done ? colors.green[600] : colors.gray[400]} />
           </Pressable>
         </View>
+        <Carried item={p} carried={carried} />
         {!readOnly && <TagSuggest text={p.text || ''} onChange={(t) => set(i, { text: t })} />}
         </View>
       ))}
@@ -202,7 +211,7 @@ function TopThree({ box, update, readOnly, onPlace, placing, date }) {
   );
 }
 
-function BrainDump({ box, update, readOnly, onPlace, placing, date }) {
+function BrainDump({ box, update, readOnly, onPlace, placing, date, carried }) {
   const colors = useColors();
   const { add: addToTodo, retitle } = useAddToTodo(date);
   const [draft, setDraft] = useState('');
@@ -324,6 +333,7 @@ function BrainDump({ box, update, readOnly, onPlace, placing, date }) {
           {!readOnly && <IconBtn icon="time-outline" label="Give it a time" active={placing?.dump === i} onPress={() => onPlace({ text: item.text, todo_id: item.todo_id || null, dump: i })} />}
           {!readOnly && <IconBtn icon="close" label="Remove" onPress={() => remove(i)} />}
         </View>
+        <Carried item={item} carried={carried} />
         {!readOnly && <TagSuggest text={item.text || ''} onChange={(t) => edit(i, { text: t })} />}
         </View>
       ))}
@@ -649,6 +659,10 @@ function WrongDay({ date, onMove }) {
 }
 
 function EndOfDay({ data, box, update, readOnly, onSend, onMove, mine }) {
+  const [reasons, setReasons] = useState({});
+  const [missing, setMissing] = useState(false);
+  const needs = data?.needs_reason || [];
+  useEffect(() => { setReasons({}); setMissing(false); }, [data?.date]);
   const colors = useColors();
   const { user } = useAuth();
   const [sending, setSending] = useState(false);
@@ -674,7 +688,7 @@ function EndOfDay({ data, box, update, readOnly, onSend, onMove, mine }) {
             style={[{ minHeight: 72, fontSize: 14, color: colors.gray[900], borderWidth: 1, borderColor: colors.gray[200], borderRadius: radius.md, padding: spacing.sm, textAlignVertical: 'top' }, noOutline]}
           />
         )}
-        {mine && (
+        {mine && !data?.locked && (
           <Pressable
             onPress={() => setReportOpen(true)}
             style={({ hovered }) => ({ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingVertical: 9, borderRadius: radius.md, borderWidth: 1, borderColor: colors.brand[200], backgroundColor: hovered ? colors.brand[100] : colors.brand[50] })}
@@ -683,6 +697,13 @@ function EndOfDay({ data, box, update, readOnly, onSend, onMove, mine }) {
             <Text style={{ color: BRAND, fontWeight: '600' }}>{data?.report ? 'Open my day report' : 'Make my day report'}</Text>
           </Pressable>
         )}
+        {!!data?.lock_time && !sent && (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Ionicons name={data.locked ? 'lock-closed' : 'time-outline'} size={15} color={colors.gray[500]} />
+            <Text style={{ fontSize: 13, fontWeight: '600', color: colors.gray[700] }}>{data.locked ? 'Locked' : `Locks at ${formatTime(data.lock_time)}`}</Text>
+          </View>
+        )}
+        {(sent || data?.locked) && !!data?.items?.length && <ReportItems items={data.items} />}
         {sent && !!data?.report && (
           <View style={{ gap: 6 }}>
             <Text style={{ fontSize: 15, fontWeight: '700', color: colors.gray[900] }}>Report of the Day</Text>
@@ -698,7 +719,7 @@ function EndOfDay({ data, box, update, readOnly, onSend, onMove, mine }) {
               <Ionicons name="paper-plane" size={15} color={colors.green[600]} />
               <Text style={{ fontSize: 13, color: colors.gray[700] }}>Sent at {new Date(data.submitted_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}. It is locked now.</Text>
             </View>
-            {mine && !!onMove && <WrongDay date={data.date} onMove={onMove} />}
+            {mine && !data.locked && !!onMove && <WrongDay date={data.date} onMove={onMove} />}
             {mine && (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                 <Text style={{ fontSize: 13, color: colors.gray[500] }}>{data.seen_by?.length ? 'Seen by' : 'Nobody has opened it yet.'}</Text>
@@ -708,12 +729,17 @@ function EndOfDay({ data, box, update, readOnly, onSend, onMove, mine }) {
               </View>
             )}
           </View>
-        ) : mine && (
+        ) : mine && !data?.locked && (
           <View style={{ gap: 6 }}>
+            {!!needs.length && <NotFinished items={needs} values={reasons} setValue={(k, v) => setReasons((r) => ({ ...r, [k]: v }))} missing={missing} />}
             <Pressable
               {...glass('accent')}
               disabled={!data?.can_send || sending}
-              onPress={async () => { setSending(true); await onSend(); setSending(false); }}
+              onPress={async () => {
+                const given = needs.map((i) => ({ key: i.key, reason: (reasons[i.key] ?? i.reason ?? '').trim() }));
+                if (given.some((g) => g.reason.length < 3)) { setMissing(true); showToast({ message: 'Write a reason for each unfinished task', icon: 'alert-circle-outline' }); return; }
+                setSending(true); await onSend(needs.length ? given : undefined); setSending(false);
+              }}
               style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 18, paddingVertical: 10, borderRadius: radius.md, opacity: data?.can_send ? 1 : 0.5 }}
             >
               {sending ? <ActivityIndicator color="#fff" size="small" /> : <Ionicons name="paper-plane-outline" size={16} color="#fff" />}
@@ -726,6 +752,57 @@ function EndOfDay({ data, box, update, readOnly, onSend, onMove, mine }) {
         )}
       </View>
     </Card>
+  );
+}
+
+/** The sent report's tasks: what got done, and why the rest did not. */
+function ReportItems({ items }) {
+  const colors = useColors();
+  const done = items.filter((i) => i.done);
+  const open = items.filter((i) => !i.done);
+  return (
+    <View style={{ gap: 6 }}>
+      <Text style={{ fontSize: 14, fontWeight: '700', color: colors.gray[900] }}>{done.length} done, {open.length} not finished</Text>
+      {done.map((i, k) => <Text key={`d${k}`} style={{ fontSize: 13, color: colors.gray[700] }}>Done: {i.text}</Text>)}
+      {open.map((i, k) => (
+        <View key={`o${k}`}>
+          <Text style={{ fontSize: 13, fontWeight: '600', color: colors.gray[900] }}>Not finished: {i.text}</Text>
+          <Text selectable style={{ fontSize: 13, color: colors.gray[600] }}>{i.reason || 'No reason given'}{i.next_step ? ` · Next: ${i.next_step}` : ''}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** "Not finished": one reason box per item. `values` holds what was typed, by item key. */
+function NotFinished({ items, values, setValue, missing }) {
+  const colors = useColors();
+  return (
+    <View style={{ gap: spacing.sm }}>
+      <Text style={{ fontSize: 15, fontWeight: '700', color: colors.gray[900] }}>Not finished ({items.length})</Text>
+      {items.map((i) => {
+        const value = values[i.key] ?? i.reason ?? '';
+        const short = missing && value.trim().length < 3;
+        return (
+          <View key={i.key} style={{ gap: 4 }}>
+            <Text style={{ fontSize: 14, color: colors.gray[900] }}>{i.text}{i.overdue ? ' (late)' : ''}</Text>
+            <TextInput
+              value={value}
+              onChangeText={(t) => setValue(i.key, t)}
+              placeholder="Why was it not finished?"
+              placeholderTextColor={colors.gray[400]}
+              accessibilityLabel={`Reason for ${i.text}`}
+              style={[{ fontSize: 14, color: colors.gray[900], borderWidth: 1, borderColor: short ? colors.red[500] : colors.gray[200], borderRadius: radius.md, padding: spacing.sm }, noOutline]}
+            />
+            {!!i.same_reason && value !== i.same_reason && (
+              <Pressable onPress={() => setValue(i.key, i.same_reason)} style={{ alignSelf: 'flex-start', paddingVertical: 4 }}>
+                <Text style={{ fontSize: 13, color: BRAND, fontWeight: '600' }}>Same reason: {i.same_reason}</Text>
+              </Pressable>
+            )}
+          </View>
+        );
+      })}
+    </View>
   );
 }
 
@@ -882,8 +959,8 @@ export default function TimeboxDay({ data, box, update, onSend, onMove, onOpenTo
 
   const onPlace = useCallback((item) => setPlacing((p) => (p && p.text === item.text ? null : item)), []);
   const parts = useMemo(() => ({
-    top: <TopThree box={box} update={update} readOnly={readOnly} onPlace={onPlace} placing={placing} date={date} />,
-    dump: (!readOnly || box.brain_dump.length > 0) && <BrainDump box={box} update={update} readOnly={readOnly} onPlace={onPlace} placing={placing} date={date} />,
+    top: <TopThree box={box} update={update} readOnly={readOnly} onPlace={onPlace} placing={placing} date={date} carried={data?.carried} />,
+    dump: (!readOnly || box.brain_dump.length > 0) && <BrainDump box={box} update={update} readOnly={readOnly} onPlace={onPlace} placing={placing} date={date} carried={data?.carried} />,
     schedule: <Schedule box={box} update={update} readOnly={readOnly} date={date} placing={placing} setPlacing={setPlacing} onOpenTodo={onOpenTodo} markSynced={markSynced} />,
     end: <EndOfDay data={data} box={box} update={update} readOnly={readOnly} onSend={onSend} onMove={onMove ? moveDay : null} mine={mine} />,
   }), [box, update, readOnly, onPlace, placing, date, onOpenTodo, data, onSend, mine, markSynced, onMove, moveDay]);

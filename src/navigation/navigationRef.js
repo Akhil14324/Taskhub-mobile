@@ -1,5 +1,6 @@
 import { createNavigationContainerRef, StackActions } from '@react-navigation/native';
 import { emit } from '../utils/events';
+import { todayYmd } from '../utils/dates';
 
 export const navigationRef = createNavigationContainerRef();
 
@@ -34,9 +35,9 @@ export function openTab(name, params) {
   } else go();
 }
 
-/** The Timebox: the tab of the person's board (last opened, else My to-dos), on `date` when given. */
+/** The Timebox: the tab of the person's board (last opened, else My to-dos), on `date`, else today. */
 export function openTimebox(date) {
-  whenReady(() => openTab('BoardsTab', { view: 'timebox', date: date || undefined, ts: Date.now() }));
+  whenReady(() => openTab('BoardsTab', { view: 'timebox', date: date || todayYmd(), ts: Date.now() }));
 }
 
 /** Run `fn` once the container is mounted. */
@@ -95,7 +96,8 @@ export function openNotificationTarget(data = {}) {
   }
   if (data.screen === 'TaskPool') return navigateWhenReady('TaskPool');
   if (data.screen === 'Meetings') return navigateWhenReady('Meetings');
-  if (data.screen === 'Timebox' || data.type === 'timebox') return openTimebox(data.date);
+  // Old stand-up reminders open the Timebox too: it is the one daily report.
+  if (data.screen === 'Timebox' || data.type === 'timebox' || data.type === 'standup_nudge' || data.standup) return openTimebox(data.date);
   if (data.type === 'weekly_recap') return navigateWhenReady('Recap');
   if (todoId) return whenReady(() => openTab('Todos', { highlightId: todoId }));
   if (data.type === 'user_joined') return navigateWhenReady('Organization');

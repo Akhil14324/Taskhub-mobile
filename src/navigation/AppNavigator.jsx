@@ -29,7 +29,7 @@ import useIsDesktop from '../hooks/useBreakpoint';
 import { MoreMenu } from '../components/UI';
 import { featureOn } from '../utils/features';
 import { addNotificationResponseListener } from '../services/notifications';
-import { openNotificationTarget, whenReady } from './navigationRef';
+import { openNotificationTarget, openTimebox, whenReady } from './navigationRef';
 import { todayYmd } from '../utils/dates';
 import { glass } from '../theme/glass';
 import { SPRING } from '../theme/motion';
@@ -57,6 +57,7 @@ import DumpScreen from '../screens/DumpScreen';
 import DepartmentsScreen from '../screens/DepartmentsScreen';
 import MeetingNotesScreen from '../screens/NotesScreen';
 import AccessScreen from '../screens/AccessScreen';
+import ReportSettingsScreen from '../screens/ReportSettingsScreen';
 import TaskPoolScreen from '../screens/TaskPoolScreen';
 import EverythingScreen from '../screens/EverythingScreen';
 import PersonMonitorScreen from '../screens/PersonMonitorScreen';
@@ -114,6 +115,7 @@ const FramedRecycleBin = framed(RecycleBinScreen, 1400);
 const FramedDump = framed(DumpScreen, 1400);
 const FramedDepartments = framed(DepartmentsScreen, 1500);
 const FramedAccess = framed(AccessScreen, 1600);
+const FramedReportSettings = framed(ReportSettingsScreen, 720);
 const FramedTaskPool = framed(TaskPoolScreen, 1200);
 const FramedEverything = framed(EverythingScreen, 1600);
 const FramedPersonMonitor = framed(PersonMonitorScreen, WIDE);
@@ -142,6 +144,7 @@ const PushDump = T(FramedDump);
 const PushDepartments = T(FramedDepartments);
 const PushMeetingNotes = T(FramedMeetingNotes);
 const PushAccess = T(FramedAccess);
+const PushReportSettings = T(FramedReportSettings);
 const PushTaskPool = T(FramedTaskPool);
 const PushEverything = T(FramedEverything);
 const PushPersonMonitor = T(FramedPersonMonitor);
@@ -182,6 +185,7 @@ const linkingFor = (start, phone) => ({
       Departments: 'departments',
       MeetingNotes: 'notes',
       Access: 'access',
+      ReportSettings: 'report-settings',
       TaskPool: 'task-pool',
       Everything: 'everything',
       Notifications: 'notifications',
@@ -365,6 +369,7 @@ function MainTabs() {
   const moreItems = [
     ...(ai ? [{ group: 'Work', label: 'Voice assistant', icon: 'mic-outline', route: 'Voice' }] : []),
     ...(ai ? [{ group: 'Work', label: 'Assistant', icon: 'sparkles-outline', route: 'Assistant' }] : []),
+    { group: 'Work', label: 'Today\'s report', icon: 'send-outline', action: 'report' },
     { group: 'Work', label: 'My work', icon: 'briefcase-outline', route: 'MyWork' },
     { group: 'Work', label: 'Review', icon: 'checkmark-done-circle-outline', route: 'Review' },
     { group: 'Work', label: 'Departments', icon: 'git-branch-outline', route: 'Departments' },
@@ -376,6 +381,7 @@ function MainTabs() {
     ...(featureOn(user?.preferences, 'leaderboard') ? [{ group: 'Work', label: 'Leaderboard', icon: 'trophy-outline', route: 'Leaderboard' }] : []),
     ...(featureOn(user?.preferences, 'automation') ? [{ group: 'Work', label: 'Automations', icon: 'flash-outline', route: 'Automations' }] : []),
     ...(user?.is_owner ? [{ group: 'Work', label: 'Task pool', icon: 'layers-outline', route: 'TaskPool' }] : []),
+    ...(user?.is_leader || user?.is_owner ? [{ group: 'Organisation', label: 'Daily report settings', icon: 'settings-outline', route: 'ReportSettings' }] : []),
     ...(user?.permissions?.manage_access ? [{ group: 'Organisation', label: 'Who can do what', icon: 'key-outline', route: 'Access' }] : []),
     ...(user?.permissions?.view_all_todos || user?.permissions?.chat_audit ? [{ group: 'Organisation', label: user?.is_owner ? 'Super admin' : 'Everything', icon: 'eye-outline', route: 'Everything' }] : []),
     { group: 'Organisation', label: user?.is_portal ? 'Organisation & people' : 'Organisation', icon: 'git-network-outline', route: 'Organization' },
@@ -387,6 +393,8 @@ function MainTabs() {
   const handleMoreItem = (item) => {
     if (item.action === 'logout') {
       logout();
+    } else if (item.action === 'report') {
+      openTimebox();
     } else {
       navigation.navigate(item.route);
     }
@@ -666,6 +674,7 @@ export default function AppNavigator() {
             <Stack.Screen name="Departments" component={PushDepartments} />
             <Stack.Screen name="MeetingNotes" component={PushMeetingNotes} />
             <Stack.Screen name="Access" component={PushAccess} />
+            <Stack.Screen name="ReportSettings" component={PushReportSettings} />
             <Stack.Screen name="TaskPool" component={PushTaskPool} />
             <Stack.Screen name="Everything" component={PushEverything} />
             <Stack.Screen name="PersonMonitor" component={PushPersonMonitor} />
