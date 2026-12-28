@@ -215,6 +215,8 @@ export function describeEntry(entry, who = 'Someone') {
     case 'decision_decided': return { icon: 'checkmark-circle-outline', title: `${who} decided: ${e.to_value || ''}`.trim(), detail: e.note, tone: 'good' };
     case 'decision_reopened': return { icon: 'refresh-circle-outline', title: `${who} reopened a decision`, detail: e.note, tone: 'warn' };
     case 'not_done': return { icon: 'time-outline', title: `${who} did not finish it that day`, detail: e.note, tone: 'warn' };
+    case 'owned_today': return { icon: 'hand-right-outline', title: `${who} picked it up for today`, tone: 'neutral' };
+    case 'not_today': return { icon: 'time-outline', title: `${who} put it off today`, detail: e.note, tone: 'warn' };
     case 'ready': return { icon: 'play-circle', title: 'Ready to start', detail: e.note, tone: 'good' };
     case 'carried': return { icon: 'arrow-redo-outline', title: e.to_value ? `${who} stopped for the day; it goes on ${WHEN(e.to_value)}` : `${who} took back the stop: it goes on today`, detail: e.note, tone: 'neutral' };
     case 'order_changed': return { icon: 'swap-vertical', title: e.to_value === 'auto' ? `${who} gave it back its worked-out place in the order` : `${who} ${({ first: 'put it first', up: 'moved it up', down: 'moved it down', last: 'put it last' })[e.to_value] || 'changed its place'} in the order of work`, detail: e.note, tone: 'neutral' };

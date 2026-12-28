@@ -12,6 +12,7 @@ import TodoDetailSheet from '../todos/TodoDetailSheet';
 import TimeboxDay from './TimeboxDay';
 import TeamTimebox from './TeamTimebox';
 import MyRecord from './MyRecord';
+import Plate from './Plate';
 import { STATUS_LOOK } from './model';
 import { paletteHex } from '../board/model';
 import { addDays, formatDayHeader, parseYmd, todayYmd, WEEKDAYS_SHORT } from '../../utils/dates';
@@ -147,7 +148,10 @@ export default function TimeboxPanel({ date: askedDate, stamp }) {
             <Text style={{ fontSize: 13, color: colors.gray[500] }}>You can read it once it is sent.</Text>
           </View>
         ) : (
-          <TimeboxDay data={tb.data} box={tb.box} update={tb.update} onSend={send} onMove={move} onOpenTodo={setOpenId} />
+          <>
+            {!person && tb.data.status !== 'sent' && <Plate plate={tb.data.plate} onSay={tb.say} onOpen={setOpenId} />}
+            <TimeboxDay data={tb.data} box={tb.box} update={tb.update} onSend={send} onMove={move} onOpenTodo={setOpenId} />
+          </>
         )}
       </ScrollView>
       <TodoDetailSheet todoId={openId} onClose={() => setOpenId(null)} />

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, View, Text, StyleSheet, ScrollView, TextInput, useWindowDimensions } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TextInput, useWindowDimensions } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
@@ -10,24 +10,13 @@ import AnimatedPressable from '../components/AnimatedPressable';
 import BackTitle from '../components/BackTitle';
 import { BrandedRefresh } from '../components/BrandedRefreshControl';
 import { SkeletonList } from '../components/Skeleton';
-import { Avatar, EmptyHero } from '../components/kit';
+import { Avatar, Chip, EmptyHero } from '../components/kit';
 import { healthColor } from '../utils/timeline';
 import { glass } from '../theme/glass';
 import useIsDesktop from '../hooks/useBreakpoint';
-import AskWhy from '../components/todos/AskWhy';
 import PeriodChips, { periodParams } from '../components/todos/PeriodChips';
-import Modal from '../components/Modal';
-import MonitorFilter, { monitorModel, passesMonitor, activeCols } from '../components/monitor/MonitorFilter';
 import MonitorTodoSheet from '../components/todos/MonitorTodoSheet';
-import { todayYmd, addDays, toYmd, formatDue } from '../utils/dates';
-import { firstName } from '../utils/names';
-import DepartmentLabel from '../components/departments/DepartmentLabel';
-
-const RANGES = [7, 30, 90];
-/** First name, unless that is just an initial ("V Akhil"). */
-// One filter for the whole screen, the same Excel-style one a board has (Person, Business, Status, Due date, Entered
-// date, Priority). "Needs attention" judges a person, not a task, so it sits beside it as a quick switch.
-const QUICK = [['attention', 'Needs attention']];
+import { NeedsYou, CarriedOver, Stuck, Flow, WeekDots } from '../components/monitor/Insights';
 
 /** Higher = look at this person first. */
 export function attentionScore(stats) {
@@ -49,23 +38,11 @@ export function HealthBar({ health, height = 8 }) {
   );
 }
 
-/** First and last day (YYYY-MM-DD) of the chosen period. */
-function rangeOf(value) {
-  const today = todayYmd();
-  return typeof value === 'string' ? { from: value, to: value } : { from: addDays(today, -value), to: today };
-}
-const dayOf = (iso) => (iso ? toYmd(new Date(iso)) : null);
-const within = (iso, r) => { const d = dayOf(iso); return !!d && d >= r.from && d <= r.to; };
-
-// What each tile counts. Every one of them opens the matching tasks.
-const TILES = [
-  { key: 'open', label: 'Open', test: (t) => !t.is_done },
-  { key: 'overdue', label: 'Overdue', alert: true, test: (t, r, today) => !t.is_done && !!t.due_date && t.due_date < today },
-  { key: 'stuck', label: 'Stuck', alert: true, test: (t) => !t.is_done && t.status === 'blocked' },
-  { key: 'entered', label: 'Entered', test: (t, r) => within(t.created_at, r) },
-  { key: 'done', label: 'Done', test: (t, r) => t.is_done && within(t.done_at, r) },
-];
-
+/**
+ * The team at a glance: what needs the manager first, then each person's day. A person opens their board. Numbers come
+ * from GET /monitor/overview (`insights`); picked up, promises kept and report days appear while daily accountability
+ * is on.
+ */
 export default function TeamMonitorScreen() {
   const colors = useColors();
   const styles = useMemo(() => createStyles(colors), [colors]);
@@ -77,10 +54,7 @@ export default function TeamMonitorScreen() {
   const [denied, setDenied] = useState(false); // 401/403: the person may not see this, so retrying is pointless
   const [refreshing, setRefreshing] = useState(false);
   const [query, setQuery] = useState('');
-  const [filters, setFilters] = useState({ cols: {} });
-  const [tasks, setTasks] = useState(null); // { personId: todos[] } for the current period
-  const [loadingTasks, setLoadingTasks] = useState(false);
-  const [tile, setTile] = useState(null); // the open tile key
+  const [biz, setBiz] = useState(null);
   const [openId, setOpenId] = useState(null);
   const desktop = useIsDesktop();
   const win = useWindowDimensions();
@@ -89,7 +63,6 @@ export default function TeamMonitorScreen() {
     try {
       const res = await api.get('/monitor/overview', { params: periodParams(range), __skipOops: true });
       setData(res.data);
-      setTasks(null);
       setError(null);
     } catch (err) {
       setError(err.response?.data?.error || 'Could not load the team'); setDenied([401, 403].includes(err.response?.status));
@@ -97,164 +70,35 @@ export default function TeamMonitorScreen() {
   }, [days]);
   useFocusEffect(useCallback(() => { load(days); }, [load, days]));
 
-  // Task lists come from each person's page, fetched once per period and only when a tile or a business needs them.
-  const ensureTasks = useCallback(async () => {
-    if (!data || tasks || loadingTasks) return;
-    setLoadingTasks(true);
-    const out = {};
-    const ids = data.people.map((p) => p.id);
-    for (let i = 0; i < ids.length; i += 6) {
-      // eslint-disable-next-line no-await-in-loop
-      await Promise.all(ids.slice(i, i + 6).map(async (id) => {
-        try { out[id] = (await api.get(`/monitor/people/${id}`, { params: periodParams(days), __skipOops: true })).data.todos || []; } catch { out[id] = []; }
-      }));
-    }
-    setTasks(out);
-    setLoadingTasks(false);
-  }, [data, tasks, loadingTasks, days]);
-  useEffect(() => { if (data) ensureTasks(); }, [data, ensureTasks]);
-
-  const range = useMemo(() => rangeOf(days), [days]);
-  const today = todayYmd();
-  const colActive = activeCols(filters.cols) > 0;
-
-  // Every task of every person, read through the shared filter model.
-  const allRows = useMemo(() => {
-    if (!tasks || !data) return null;
-    return data.people.flatMap((p) => (tasks[p.id] || []).map((t) => ({ ...t, assignee_id: p.id, assignee_name: p.name, _person: p })));
-  }, [tasks, data]);
-  const model = useMemo(() => monitorModel(allRows, { withPerson: true }), [allRows]);
-  const rows = useMemo(() => (allRows ? allRows.filter((t) => passesMonitor(t, model, filters.cols)) : null), [allRows, model, filters.cols]);
-  const personIds = useMemo(() => new Set((rows || []).map((t) => t._person.id)), [rows]);
-
+  const info = data?.insights;
+  const per = info?.per_person || {};
+  const businesses = useMemo(() => {
+    const m = new Map();
+    for (const p of data?.people || []) (p.business_ids || []).forEach((id, i) => m.set(id, p.businesses[i]));
+    return [...m.entries()];
+  }, [data]);
+  const inBiz = useCallback((p) => !biz || (p.business_ids || []).includes(biz), [biz]);
+  const shownIds = useMemo(() => new Set((data?.people || []).filter(inBiz).map((p) => p.id)), [data, inBiz]);
+  const mine = (list) => (list || []).filter((x) => shownIds.has(x.person_id));
   const people = useMemo(() => {
-    if (!data) return [];
     const q = query.trim().toLowerCase();
-    return data.people
+    return (data?.people || [])
+      .filter(inBiz)
       .filter((p) => !q || p.name.toLowerCase().includes(q) || p.username.toLowerCase().includes(q) || (p.display_title || '').toLowerCase().includes(q))
-      .filter((p) => !filters.attention || attentionScore(p.stats) > 0)
-      .filter((p) => !colActive || !rows || personIds.has(p.id))
       .sort((a, b) => attentionScore(b.stats) - attentionScore(a.stats) || a.name.localeCompare(b.name));
-  }, [data, query, filters.attention, colActive, rows, personIds]);
+  }, [data, query, inBiz]);
 
-  // The tasks that pass the filter, of the people on screen.
-  const scoped = useMemo(() => {
-    if (!rows) return null;
-    const ids = new Set(people.map((p) => p.id));
-    return rows.filter((t) => ids.has(t._person.id));
-  }, [rows, people]);
-
-  const counts = useMemo(() => {
-    if (!scoped) return null;
-    const c = {};
-    TILES.forEach((tl) => { c[tl.key] = scoped.filter((t) => tl.test(t, range, today)).length; });
-    return c;
-  }, [scoped, range, today]);
-
-  // A person's numbers: the server's, or counted from the tasks that pass the filter once one is set.
-  const statsOf = (p) => {
-    if (!colActive || !scoped) return p.stats;
-    const mine = scoped.filter((t) => t._person.id === p.id);
-    const n = (key) => mine.filter((t) => TILES.find((x) => x.key === key).test(t, range, today)).length;
-    return { ...p.stats, open: n('open'), overdue: n('overdue'), blocked: n('stuck'), completed: n('done'), on_time_rate: null };
-  };
-
-  const team = data?.team;
-  // Server numbers while no column is filtered (they match the person cards); counted from the tasks for "Entered"
-  // and whenever a filter is set.
-  const value = (key) => {
-    if (key === 'entered' || colActive) return counts ? counts[key] : null;
-    if (!team) return '–';
-    return { open: team.open, overdue: team.overdue, stuck: team.blocked, done: team.completed }[key];
-  };
+  const openPerson = (p) => navigation.navigate('PersonBoard', { personId: p.id, name: p.name });
+  const openById = (id) => { const p = data?.people.find((x) => x.id === id); if (p) openPerson(p); };
   const cols = desktop ? (win.width > 1750 ? 3 : win.width > 1350 ? 2 : 1) : 1;
   const railed = desktop && win.width > 1250;
-  const openPerson = (p) => navigation.navigate('PersonBoard', { personId: p.id, name: p.name });
-  const tileDef = TILES.find((x) => x.key === tile);
-  const tileRows = tileDef && scoped ? scoped.filter((t) => tileDef.test(t, range, today)) : [];
 
-  const attention = (
-    <Panel title="Needs attention">
-      {(data?.stalled || []).filter((p) => !colActive || (scoped && scoped.some((t) => t.id === p.id))).slice(0, 5).map((p) => (
-        <View key={p.id} style={{ paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.gray[200], gap: 4 }}>
-          <AnimatedPressable onPress={() => setOpenId(p.id)} style={{ gap: 2 }}>
-            <Text numberOfLines={1} style={{ fontSize: fontSize.base, fontWeight: '600', color: colors.gray[900] }}>{p.title}</Text>
-            <Text numberOfLines={2} style={{ fontSize: fontSize.sm, color: colors.gray[600] }}>
-              {p.assignee_name} · {p.done} of {p.total} steps · idle {p.idle_days}d
-              {p.days_to_due === null || p.days_to_due === undefined ? '' : p.days_to_due < 0 ? ` · ${-p.days_to_due}d late` : p.days_to_due === 0 ? ' · due today' : ` · due in ${p.days_to_due}d`}
-            </Text>
-          </AnimatedPressable>
-          <AskWhy todoId={p.id} suggestion={`Nothing has been finished on "${p.title}" for ${p.idle_days} days. What is holding it up?`} />
-        </View>
-      ))}
-      {data && people.filter((x) => statsOf(x).overdue || statsOf(x).blocked).slice(0, 6).map((x) => (
-        <AnimatedPressable key={`p${x.id}`} onPress={() => openPerson(x)} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 7 }}>
-          <Avatar name={x.name} uri={x.profile_picture} size={26} />
-          <Text numberOfLines={1} style={{ flex: 1, fontSize: fontSize.sm, color: colors.gray[800] }}>{x.name}</Text>
-          <Text style={{ fontSize: fontSize.xs, color: colors.gray[600] }}>{[statsOf(x).overdue ? `${statsOf(x).overdue} overdue` : null, statsOf(x).blocked ? `${statsOf(x).blocked} stuck` : null].filter(Boolean).join(' · ')}</Text>
-        </AnimatedPressable>
-      ))}
-      {people.some((x) => x.no_action?.length) && (
-        <View style={{ gap: 4, paddingTop: 8 }}>
-          <Text style={{ fontSize: fontSize.sm, fontWeight: '700', color: colors.gray[900] }}>No action ({people.reduce((n, x) => n + (x.no_action?.length || 0), 0)})</Text>
-          {people.filter((x) => x.no_action?.length).map((x) => (
-            <View key={`n${x.id}`} style={{ paddingVertical: 4 }}>
-              <Text style={{ fontSize: fontSize.sm, color: colors.gray[800] }}>{x.name}: {x.no_action.length}</Text>
-              {x.no_action.slice(0, 3).map((t) => (
-                <Pressable key={t.id} onPress={() => setOpenId(t.id)} style={{ paddingVertical: 3 }}>
-                  <Text numberOfLines={1} style={{ fontSize: fontSize.xs, color: colors.gray[600] }}>{t.title} · {t.days} day{t.days === 1 ? '' : 's'}</Text>
-                </Pressable>
-              ))}
-              {x.no_action.length > 3 && <Text style={{ fontSize: fontSize.xs, color: colors.gray[500] }}>and {x.no_action.length - 3} more</Text>}
-            </View>
-          ))}
-        </View>
-      )}
-      {data && !people.some((x) => statsOf(x).overdue || statsOf(x).blocked) && <Text style={{ color: colors.gray[500], fontSize: fontSize.sm }}>Nothing needs attention.</Text>}
-    </Panel>
-  );
-
-  const workload = data ? (
-    <Panel title="Workload">
-      {(() => {
-        const ranked = [...people].filter((x) => statsOf(x).open).sort((a, b) => statsOf(b).open - statsOf(a).open).slice(0, 10);
-        const max = Math.max(1, ...ranked.map((x) => statsOf(x).open));
-        if (!ranked.length) return <Text style={{ color: colors.gray[500], fontSize: fontSize.sm }}>Nobody has open tasks.</Text>;
-        return ranked.map((x) => (
-          <AnimatedPressable key={x.id} onPress={() => openPerson(x)} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 }}>
-            <Text numberOfLines={1} style={{ width: 96, fontSize: fontSize.sm, color: colors.gray[700] }}>{firstName(x.name)}</Text>
-            <View style={{ flex: 1, height: 8, borderRadius: 4, overflow: 'hidden', backgroundColor: colors.gray[100] }}>
-              <View style={{ width: `${(statsOf(x).open / max) * 100}%`, height: 8, backgroundColor: colors.gray[700] }} />
-            </View>
-            <Text style={{ width: 28, textAlign: 'right', fontSize: fontSize.sm, fontWeight: '600', color: colors.gray[900] }}>{statsOf(x).open}</Text>
-          </AnimatedPressable>
-        ));
-      })()}
-    </Panel>
-  ) : null;
-
-  const list = data && (
-    <>
-      <View style={{ flexDirection: desktop ? 'row' : 'column', alignItems: desktop ? 'center' : 'stretch', gap: spacing.sm }}>
-        <View {...glass('card')} style={[styles.searchBox, desktop && { flex: 1, marginHorizontal: 0, marginTop: 0 }]}>
-          <Ionicons name="search" size={16} color={colors.gray[400]} />
-          <TextInput value={query} onChangeText={setQuery} placeholder="Search people" placeholderTextColor={colors.gray[400]} style={styles.searchInput} />
-        </View>
-        <View style={[styles.filters, { flexDirection: 'row', alignItems: 'center' }, desktop && { paddingHorizontal: 0, paddingVertical: 0 }]}>
-          <MonitorFilter rows={allRows} model={model} filters={filters} onChange={setFilters} quick={QUICK} shown={scoped ? scoped.length : undefined} total={allRows ? allRows.length : undefined} />
-          {!!colActive && !allRows && <Text style={{ fontSize: fontSize.xs, color: colors.gray[500] }}>Loading tasks…</Text>}
-        </View>
-      </View>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: desktop ? -6 : 0, marginTop: desktop ? spacing.md : 0 }}>
-        {people.map((p) => (
-          <View key={p.id} style={{ width: `${100 / cols}%` }}>
-            <PersonRow person={p} stats={statsOf(p)} grid={desktop} onPress={() => openPerson(p)} />
-          </View>
-        ))}
-      </View>
-      {!people.length && <EmptyHero icon="people" title="Nobody here" message={data.people.length ? 'No one matches this search or filter.' : 'There is nobody below you in the hierarchy yet.'} />}
-    </>
-  );
+  // The headline numbers, for the business picked.
+  const sum = (key) => (data?.people || []).filter(inBiz).reduce((n, p) => n + (p.stats[key] || 0), 0);
+  const perSum = (key) => [...shownIds].reduce((n, id) => n + (per[id]?.[key] || 0), 0);
+  const doneToday = [...shownIds].reduce((n, id) => n + (info?.today.done_by[id] || 0), 0);
+  const overdue = sum('overdue');
+  const stuckCount = sum('blocked');
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -266,71 +110,61 @@ export default function TeamMonitorScreen() {
         <View style={[styles.header, desktop && { paddingHorizontal: 0, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' }]}>
           <View>
             <BackTitle title="Team monitor" style={styles.title} />
-            <Text style={styles.subtitle}>The people below you: what is open, late, stuck, entered and done</Text>
+            <Text style={styles.subtitle}>What needs you today, and how each person is doing</Text>
           </View>
-          {desktop ? (
-            <View style={[styles.ranges, { paddingHorizontal: 0, paddingVertical: 0 }]}>
-              <PeriodChips value={days} ranges={[7, 30, 90]} onChange={(v) => { setDays(v); load(v); }} />
-            </View>
-          ) : (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.ranges} style={{ flexGrow: 0 }}>
-              <PeriodChips value={days} ranges={[7, 30, 90]} onChange={(v) => { setDays(v); load(v); }} />
-            </ScrollView>
-          )}
+          <View style={[styles.ranges, desktop && { paddingHorizontal: 0, paddingVertical: 0 }]}>
+            <PeriodChips value={days} ranges={[7, 30, 90]} onChange={(v) => { setDays(v); load(v); }} />
+          </View>
         </View>
 
         {!data && !error && <SkeletonList count={5} type="notification" />}
-        {!!error && <EmptyHero icon="lock-closed" title={denied ? "Not available" : "Could not load"} message={error} onRetry={denied ? undefined : () => load(days)} />}
+        {!!error && <EmptyHero icon="lock-closed" title={denied ? 'Not available' : 'Could not load'} message={error} onRetry={denied ? undefined : () => load(days)} />}
 
-        {team && (
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, paddingHorizontal: desktop ? 0 : spacing.lg, marginTop: desktop ? spacing.sm : 0 }}>
-            {TILES.map((tl) => {
-              const v = value(tl.key);
-              return <Kpi key={tl.key} label={tl.label} value={v === null || v === undefined ? '…' : v} alert={tl.alert && v > 0} onPress={() => setTile(tl.key)} small={!desktop} />;
-            })}
-            <Kpi label="On time" value={team.on_time_rate === null ? '–' : `${team.on_time_rate}%`} small={!desktop} />
+        {!!info && (
+          <View style={{ gap: spacing.md, paddingHorizontal: desktop ? 0 : spacing.lg, marginTop: desktop ? spacing.sm : 0 }}>
+            {businesses.length > 1 && (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                <Chip small label="Everyone" active={!biz} onPress={() => setBiz(null)} />
+                {businesses.map(([id, name]) => <Chip key={id} small label={name} active={biz === id} onPress={() => setBiz(biz === id ? null : id)} />)}
+              </View>
+            )}
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+              {info.today.plate !== undefined && <Kpi label="Picked up today" value={`${perSum('picked')}/${perSum('plate')}`} alert={perSum('picked') < perSum('plate')} small={!desktop} />}
+              <Kpi label="Done today" value={doneToday} small={!desktop} />
+              <Kpi label="Overdue" value={overdue} alert={overdue > 0} small={!desktop} />
+              <Kpi label="Stuck" value={stuckCount} alert={stuckCount > 0} small={!desktop} />
+              {info.accountability
+                ? <Kpi label={`Promises kept (${days}d)`} value={info.kept === null || info.kept === undefined ? '–' : `${info.kept}%`} small={!desktop} />
+                : <Kpi label="On time" value={data.team.on_time_rate === null ? '–' : `${data.team.on_time_rate}%`} small={!desktop} />}
+            </View>
+
+            <View style={{ flexDirection: railed ? 'row' : 'column', gap: spacing.lg, alignItems: railed ? 'flex-start' : 'stretch' }}>
+              <View style={{ flex: railed ? 1 : undefined, gap: spacing.md }}>
+                <Panel title="Needs you">
+                  <NeedsYou items={mine(info.needs_you)} onPerson={openById} onTask={setOpenId} />
+                </Panel>
+                <View {...glass('card')} style={[styles.searchBox, { marginHorizontal: 0, marginTop: 0 }]}>
+                  <Ionicons name="search" size={16} color={colors.gray[400]} />
+                  <TextInput value={query} onChangeText={setQuery} placeholder="Search people" placeholderTextColor={colors.gray[400]} style={styles.searchInput} />
+                </View>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: desktop ? -6 : 0 }}>
+                  {people.map((p) => (
+                    <View key={p.id} style={{ width: `${100 / cols}%` }}>
+                      <PersonRow person={p} info={per[p.id]} done={info.today.done_by[p.id] || 0} grid={desktop} onPress={() => openPerson(p)} />
+                    </View>
+                  ))}
+                </View>
+                {!people.length && <EmptyHero icon="people" title="Nobody here" message={data.people.length ? 'No one matches this search.' : 'There is nobody below you in the hierarchy yet.'} />}
+              </View>
+              <View style={{ width: railed ? 380 : undefined, gap: spacing.md }}>
+                <Panel title="Finished against added"><Flow weeks={info.flow} /></Panel>
+                {info.accountability && <Panel title="Keeps carrying over"><CarriedOver items={mine(info.carried)} people={data.people} onTask={setOpenId} /></Panel>}
+                <Panel title="Stuck, and on whom"><Stuck items={mine(info.stuck)} people={data.people} onTask={setOpenId} /></Panel>
+              </View>
+            </View>
           </View>
-        )}
-
-        {data && (
-          railed ? (
-            <View style={{ flexDirection: 'row', gap: spacing.lg, alignItems: 'flex-start', marginTop: spacing.lg }}>
-              <View style={{ flex: 1 }}>{list}</View>
-              <View style={{ width: 380, gap: spacing.md }}>{attention}{workload}</View>
-            </View>
-          ) : (
-            // In one column the people come first: tapping one is what a manager opens this screen to do.
-            <View>
-              {list}
-              <View style={{ marginTop: spacing.md, gap: spacing.md, paddingHorizontal: desktop ? 0 : spacing.lg }}>{attention}{workload}</View>
-            </View>
-          )
         )}
       </ScrollView>
-
-      <Modal open={!!tile} onClose={() => setTile(null)} title={`${tileDef?.label || ''}${scoped ? ` · ${tileRows.length}` : ''}${colActive ? ' · filtered' : ''}`} width={680}>
-        {!scoped && <SkeletonList count={4} type="notification" />}
-        {scoped && !tileRows.length && <Text style={{ color: colors.gray[500], paddingVertical: spacing.lg }}>Nothing here for this period.</Text>}
-        {scoped && Object.values(tileRows.reduce((g, t) => { (g[t._person.id] = g[t._person.id] || { p: t._person, rows: [] }).rows.push(t); return g; }, {})).map(({ p, rows }) => (
-          <View key={p.id} style={{ paddingVertical: spacing.sm, gap: 2 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingBottom: 4 }}>
-              <Avatar name={p.name} uri={p.profile_picture} size={22} />
-              <Text style={{ fontSize: fontSize.sm, fontWeight: '700', color: colors.gray[900] }}>{p.name}</Text>
-              <Text style={{ fontSize: fontSize.xs, color: colors.gray[500] }}>{rows.length}</Text>
-            </View>
-            {rows.map((t) => (
-              <AnimatedPressable key={t.id} onPress={() => { setTile(null); setOpenId(t.id); }} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6, paddingLeft: 30 }}>
-                <Text numberOfLines={1} style={{ flex: 1, fontSize: fontSize.base, color: colors.gray[900] }}>{t.title}</Text>
-                {!!t.business_name && <Text numberOfLines={1} style={{ fontSize: fontSize.xs, color: colors.gray[500], maxWidth: 120 }}>{t.business_name}</Text>}
-                {!!t.department_name && <DepartmentLabel name={t.department_name} small style={{ maxWidth: 130 }} />}
-                <Text style={{ fontSize: fontSize.xs, color: tileDef.key === 'overdue' ? colors.brand[700] : colors.gray[500] }}>
-                  {tileDef.key === 'entered' ? `entered ${formatDue(dayOf(t.created_at))}` : tileDef.key === 'done' ? `done ${formatDue(dayOf(t.done_at))}` : t.due_date ? formatDue(t.due_date) : 'no date'}
-                </Text>
-              </AnimatedPressable>
-            ))}
-          </View>
-        ))}
-      </Modal>
       <MonitorTodoSheet todoId={openId} onClose={() => setOpenId(null)} />
     </View>
   );
@@ -359,12 +193,12 @@ function Panel({ title, children }) {
   );
 }
 
-function PersonRow({ person, stats, onPress, grid }) {
+function PersonRow({ person, info, done, onPress, grid }) {
   const colors = useColors();
-  const s = stats || person.stats;
+  const s = person.stats;
   return (
-    <AnimatedPressable onPress={onPress} haptic="light" style={{
-      marginHorizontal: grid ? 6 : spacing.lg, marginTop: grid ? 0 : spacing.sm, marginBottom: grid ? 12 : 0, padding: spacing.md, borderRadius: radius.xl, backgroundColor: colors.white,
+    <AnimatedPressable onPress={onPress} haptic="light" accessibilityLabel={`Open ${person.name}'s board`} style={{
+      marginHorizontal: grid ? 6 : 0, marginTop: grid ? 0 : spacing.sm, marginBottom: grid ? 12 : 0, padding: spacing.md, borderRadius: radius.xl, backgroundColor: colors.white,
       borderWidth: StyleSheet.hairlineWidth, borderColor: colors.gray[200], gap: spacing.sm,
     }}
     >
@@ -374,15 +208,16 @@ function PersonRow({ person, stats, onPress, grid }) {
           <Text style={{ fontSize: fontSize.md, fontWeight: '700', color: colors.gray[900] }} numberOfLines={1}>{person.name}</Text>
           <Text style={{ fontSize: fontSize.xs, color: colors.gray[500] }} numberOfLines={1}>{[person.display_title, person.businesses?.[0]].filter(Boolean).join(' · ')}</Text>
         </View>
+        <WeekDots days={info?.days} />
         <Ionicons name="chevron-forward" size={16} color={colors.gray[400]} />
       </View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.lg }}>
+        {info?.plate !== undefined && <Mini label="picked up" value={`${info.picked}/${info.plate}`} alert={info.picked < info.plate} />}
+        <Mini label="done today" value={done} />
         <Mini label="open" value={s.open} />
         {s.overdue > 0 && <Mini label="overdue" value={s.overdue} alert />}
         {s.blocked > 0 && <Mini label="stuck" value={s.blocked} alert />}
-        {!!person.no_action?.length && <Mini label="no action" value={person.no_action.length} alert />}
-        <Mini label="done" value={s.completed} />
-        {s.on_time_rate !== null && <Mini label="on time" value={`${s.on_time_rate}%`} />}
+        {info?.kept !== null && info?.kept !== undefined && <Mini label="kept" value={`${info.kept}%`} />}
       </View>
     </AnimatedPressable>
   );
