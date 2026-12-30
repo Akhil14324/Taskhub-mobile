@@ -145,6 +145,8 @@ export default function DepartmentsScreen() {
   useEffect(() => {
     if (!target) return;
     const [business, department, view, todoId, quickKey] = target.split(':');
+    // The voice assistant's "Open Road to Opening" (view 'road'): that business's road.
+    if (view === 'road') { setPicked({ business: Number(business) }); setRoadFor(Number(business)); setManaging(false); return; }
     setPicked({ business: Number(business), department: department === 'none' ? null : Number(department) });
     setManaging(false);
     if (view === 'vendors') { setLayout('vendors'); setQuick(null); if (todoId) setFocusTodoId(Number(todoId)); return; }
