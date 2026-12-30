@@ -7,10 +7,8 @@ import { useColors } from '../../context/ThemeContext';
 import { spacing, radius, BRAND } from '../../theme/theme';
 import { showToast } from '../../utils/events';
 import { Button, Card, Check, Input } from '../departments/parts';
-import { fmtDate, openingTone, rupees } from './model';
+import { fmtDate, rupees } from './model';
 import AbbrText from '../glossary/AbbrText';
-
-const TONE = (colors) => ({ green: colors.green[600], amber: colors.amber[600], red: colors.red[600], grey: colors.gray[600] });
 
 function Section({ title, count, children, empty }) {
   const colors = useColors();
@@ -105,12 +103,11 @@ function Conflicts({ programmeId, items, may, onChanged }) {
   ));
 }
 
-/** Today: how many days, where the opening really falls, what starts, what is late, what to decide, what is blocked. */
+/** Under today's work: what is late, what to decide, what is blocked, checks and the cost of delay. */
 export default function TodayTab({ programmeId, road, onOpen, may, onChanged, onShare }) {
   const colors = useColors();
   const [proposals, setProposals] = useState(false);
   const [cost, setCost] = useState(null);
-  const tone = TONE(colors)[openingTone(road.float_working_days)];
   const p = road.programme;
   const slip = road.vs_baseline_working_days;
   useEffect(() => {
@@ -121,16 +118,6 @@ export default function TodayTab({ programmeId, road, onOpen, may, onChanged, on
   return (
     <View style={{ gap: spacing.md }}>
       <Card style={{ gap: 6 }}>
-        <Text style={{ fontSize: 26, fontWeight: '800', color: colors.gray[900] }}>{road.days_to_opening} days to opening</Text>
-        <Text style={{ fontSize: 15, color: colors.gray[700] }}>{fmtDate(p.opening_date)}</Text>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 }}>
-          <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: tone }} />
-          <Text style={{ flex: 1, fontSize: 15, fontWeight: '700', color: tone }}>
-            {road.float_working_days == null ? 'Not worked out yet' : road.float_working_days < 0
-              ? `Late: opens ${fmtDate(road.early_opening)}, ${-road.float_working_days} working days after the date`
-              : `On track to open ${fmtDate(road.early_opening, { weekday: false })} · ${road.float_working_days} working days to spare`}
-          </Text>
-        </View>
         <Text style={{ fontSize: 12, color: colors.gray[500] }}>
           vs baseline: opening {slip > 0 ? `+${slip}` : slip < 0 ? slip : '+0'} wd · {road.counts.done} of {road.counts.activities} steps done · durations are estimates{p.rain_days ? ` · rain allowance ${p.rain_days} wd` : ''}
         </Text>
@@ -140,10 +127,6 @@ export default function TodayTab({ programmeId, road, onOpen, may, onChanged, on
         </View>
       </Card>
 
-      <Section title="Start this week" count={road.start_this_week.length} empty="Nothing is ready to start this week.">
-        {road.start_this_week.slice(0, 12).map((a) => <Row key={a.id} a={a} onOpen={onOpen} />)}
-        {road.start_this_week.length > 12 && <Text style={{ fontSize: 12, color: colors.gray[500] }}>and {road.start_this_week.length - 12} more</Text>}
-      </Section>
       <Section title="Late" count={road.late.length} empty="Nothing is late.">
         {road.late.slice(0, 10).map((a) => <Row key={a.id} a={a} onOpen={onOpen} note={`should have started by ${fmtDate(a.late_start, { weekday: false })}`} />)}
       </Section>

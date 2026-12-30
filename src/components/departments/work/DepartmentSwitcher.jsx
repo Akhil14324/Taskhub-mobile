@@ -93,8 +93,7 @@ export default function DepartmentSwitcher({ structure, value, onPick, road }) {
           <Text style={{ fontSize: 14, fontWeight: '700', color: colors.gray[900] }}>{biz.name}</Text>
           {list.length > 1 && <Ionicons name="chevron-down" size={14} color={colors.gray[500]} />}
         </>, list.length > 1 ? (e) => setMenu(anchorOf(e)) : undefined, `Business: ${biz.name}`)}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 1 }}>
-        <SlideGroup style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }} pillStyle={{ borderRadius: radius.full }}>
+        <SlideGroup style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 4, flexShrink: 1, maxWidth: '100%' }} pillStyle={{ borderRadius: radius.full }}>
           {!!road && (
             <SlideItem key="road" active={road.active}>
               <AnimatedPressable onPress={road.onPick} accessibilityRole="tab" accessibilityState={{ selected: road.active }} accessibilityLabel="Road to opening"
@@ -113,7 +112,6 @@ export default function DepartmentSwitcher({ structure, value, onPick, road }) {
             </SlideItem>
           ))}
         </SlideGroup>
-      </ScrollView>
       {menu && (
         <Popover visible anchor={menu} onClose={() => setMenu(null)} width={260}>
           <View style={{ padding: 6, gap: 2 }}>

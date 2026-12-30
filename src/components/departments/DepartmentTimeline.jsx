@@ -157,10 +157,10 @@ export default function DepartmentTimeline({ tasks, kids, open, onToggle, onOpen
               {rows.map((r) => (
                 <View key={r.item.id} style={{ height: ROW_H, flexDirection: 'row', alignItems: 'center', gap: 4, paddingLeft: 4 + r.depth * (narrow ? 10 : 16), paddingRight: 6, borderBottomWidth: 1, borderColor: colors.gray[100] }}>
                   {r.hasKids ? (
-                    <Pressable onPress={() => onToggle(r.item.id)} hitSlop={6} accessibilityRole="button" accessibilityState={{ expanded: r.open }} accessibilityLabel={`${r.open ? 'Hide' : 'Show'} the steps of ${r.item.title}`} style={{ width: 20, height: 20, alignItems: 'center', justifyContent: 'center' }}>
+                    <Pressable onPress={() => onToggle(r.item.id)} hitSlop={6} accessibilityRole="button" accessibilityState={{ expanded: r.open }} accessibilityLabel={`${r.open ? 'Hide' : 'Show'} the steps of ${r.item.title}`} style={{ width: narrow ? 30 : 20, height: narrow ? ROW_H - 2 : 20, alignItems: 'center', justifyContent: 'center' }}>
                       <Ionicons name={r.open ? 'chevron-down' : 'chevron-forward'} size={14} color={colors.gray[600]} />
                     </Pressable>
-                  ) : <View style={{ width: 20 }} />}
+                  ) : <View style={{ width: narrow ? 30 : 20 }} />}
                   <Pressable onPress={() => onOpen(r.item)} accessibilityRole="button" accessibilityLabel={`Open ${r.num} ${r.item.title}`} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 }}>
                     <Text style={{ fontSize: 11, fontWeight: '600', color: colors.gray[500] }}>{r.num}</Text>
                     <Text numberOfLines={1} style={{ flex: 1, fontSize: 13, fontWeight: r.depth ? '400' : '600', color: r.item.is_done ? colors.gray[500] : colors.gray[900], textDecorationLine: r.item.is_done ? 'line-through' : 'none' }}>{r.item.title}</Text>

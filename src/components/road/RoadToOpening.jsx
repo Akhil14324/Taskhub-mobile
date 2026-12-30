@@ -9,8 +9,14 @@ import { SlideGroup, SlideItem } from '../SlideGroup';
 import AnimatedPressable from '../AnimatedPressable';
 import { Button } from '../departments/parts';
 import useRoad from './useRoad';
+import useIsTouch from '../../hooks/useTouch';
 import TodayTab from './TodayTab';
-import ConnectionsTab from './ConnectionsTab';
+import MapTab from './MapTab';
+import BlockersTab from './BlockersTab';
+import CriticalTab from './CriticalTab';
+import FloorProgress from './FloorProgress';
+import TodayWork from './TodayWork';
+import DeadlineHeader from './DeadlineHeader';
 import PlanTab from './PlanTab';
 import FloorsTab from './FloorsTab';
 import { ApprovalsTab, OrdersTab, DrawingsTab } from './ListTabs';
@@ -18,14 +24,15 @@ import SettingsTab from './SettingsTab';
 import ActivitySheet from './ActivitySheet';
 import AddStepSheet from './AddStepSheet';
 
-const TABS = [['today', 'Today'], ['connections', 'Connections'], ['plan', 'Plan'], ['floors', 'Floors'], ['approvals', 'Approvals'], ['orders', 'Orders'], ['drawings', 'Drawings'], ['settings', 'Settings']];
+const TABS = [['today', 'Today'], ['map', 'Dependency map'], ['floors', 'Floors'], ['timeline', 'Timeline'], ['blockers', 'Blockers'], ['critical', 'Critical path'], ['approvals', 'Approvals'], ['orders', 'Orders'], ['drawings', 'Drawings'], ['settings', 'Settings']];
 
 /**
- * Road to opening: the whole hospital build as one network of steps that wait for each other. Today, the Connections
- * flowchart, the Plan (Gantt), Floors, Approvals, Orders, Drawings and Settings. Opened from Departments; no sidebar entry.
+ * Road to opening: the whole hospital build as one network of steps that wait for each other. Today, the Dependency
+ * map, Floors, Timeline (Gantt), Blockers, Critical path, Approvals, Orders, Drawings and Settings. Opened from Departments; no sidebar entry.
  */
 export default function RoadToOpening({ programmeId, onOpenTask }) {
   const colors = useColors();
+  const touch = useIsTouch();
   const [tab, setTab] = useState('today');
   const [openId, setOpenId] = useState(null);
   const [sheet, setSheet] = useState(null); // the weekly sheet text
@@ -47,31 +54,35 @@ export default function RoadToOpening({ programmeId, onOpenTask }) {
   };
 
   if (r.error) return <Text style={{ color: colors.red[600] }}>{r.error}</Text>;
-  if (!r.road || !r.acts) return <ActivityIndicator color={BRAND} style={{ marginTop: spacing.xl }} />;
+  if (!r.road || !r.acts || !r.board) return <ActivityIndicator color={BRAND} style={{ marginTop: spacing.xl }} />;
   const may = !!r.road.may_edit;
   const open = (id) => setOpenId(id);
 
   return (
     <View style={{ gap: spacing.md }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' }}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 1 }}>
-          <SlideGroup style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }} pillStyle={{ borderRadius: radius.full }}>
+          <SlideGroup style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 4, maxWidth: '100%' }} pillStyle={{ borderRadius: radius.full }}>
             {TABS.map(([k, l]) => (
               <SlideItem key={k} active={tab === k}>
-                <AnimatedPressable onPress={() => setTab(k)} accessibilityRole="tab" accessibilityState={{ selected: tab === k }} accessibilityLabel={l} style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: radius.full }}>
+                <AnimatedPressable onPress={() => setTab(k)} accessibilityRole="tab" accessibilityState={{ selected: tab === k }} accessibilityLabel={l} style={{ paddingHorizontal: 14, paddingVertical: 8, minHeight: touch ? 40 : undefined, justifyContent: 'center', borderRadius: radius.full }}>
                   <Text style={{ fontSize: 14, fontWeight: tab === k ? '700' : '500', color: tab === k ? colors.gray[900] : colors.gray[600] }}>{l}</Text>
                 </AnimatedPressable>
               </SlideItem>
             ))}
           </SlideGroup>
-        </ScrollView>
         {may && <Button small tone="solid" icon="add" label="Add a step" onPress={() => setAdding({})} />}
         {Platform.OS === 'web' && <Button small icon="download-outline" label="Excel" onPress={() => download(`/programmes/${programmeId}/export.xlsx`, 'road-to-opening.xlsx')} />}
       </View>
 
+      <DeadlineHeader summary={r.board.summary} />
+
+      {tab === 'today' && <TodayWork acts={r.acts} byId={r.byId} departments={r.departments} floors={r.floors} onOpen={open} />}
       {tab === 'today' && <TodayTab programmeId={programmeId} road={r.road} onOpen={open} may={may} onChanged={r.reload} onShare={share} />}
-      {tab === 'connections' && <ConnectionsTab programmeId={programmeId} road={r.road} acts={r.acts} links={r.links} byId={r.byId} today={r.today} onOpen={open} floors={r.floors} departments={r.departments} />}
-      {tab === 'plan' && <PlanTab road={r.road} acts={r.acts} links={r.links} byId={r.byId} floors={r.floors} departments={r.departments} today={r.today} onOpen={open} />}
+      {tab === 'map' && <MapTab programmeId={programmeId} board={r.board} may={may} onChanged={r.reload} road={r.road} acts={r.acts} links={r.links} byId={r.byId} today={r.today} onOpen={open} floors={r.floors} departments={r.departments} />}
+      {tab === 'blockers' && <BlockersTab acts={r.acts} byId={r.byId} departments={r.departments} onOpen={open} />}
+      {tab === 'critical' && <CriticalTab acts={r.acts} links={r.links} byId={r.byId} onOpen={open} />}
+      {tab === 'timeline' && <PlanTab collapsibleFloors road={r.road} acts={r.acts} links={r.links} byId={r.byId} floors={r.floors} departments={r.departments} today={r.today} onOpen={open} />}
+      {tab === 'floors' && <FloorProgress board={r.board} byId={r.byId} onOpen={open} />}
       {tab === 'floors' && <FloorsTab programmeId={programmeId} acts={r.acts} floors={r.floors} today={r.today} onOpen={open} may={may} />}
       {tab === 'approvals' && <ApprovalsTab programmeId={programmeId} acts={r.acts.filter((a) => a.kind === 'approval')} today={r.today} onOpen={open} may={may} onChanged={r.reload} />}
       {tab === 'orders' && <OrdersTab programmeId={programmeId} businessId={r.road.programme.business_id} today={r.today} onOpenTask={onOpenTask} may={may} />}

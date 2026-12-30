@@ -7,7 +7,9 @@ import { useColors } from '../../context/ThemeContext';
 import { spacing, radius, BRAND } from '../../theme/theme';
 import { PALETTE } from '../../theme/theme';
 import { Button, Check, Select } from '../departments/parts';
-import { DEPT_COLOR, layoutBlocks, layoutSteps, curve, chainOf, stateOf, fmtDate, monthLabel, toNum, toStr } from './model';
+import { STATES } from './status';
+import { Legend } from './TaskCard';
+import { DEPT_COLOR, layoutBlocks, layoutSteps, curve, chainOf, fmtDate, monthLabel, toNum, toStr } from './model';
 
 const hex = (name) => PALETTE[name]?.hex || '#888888';
 const clip = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
@@ -32,7 +34,7 @@ export default function ConnectionsTab({ programmeId, road, acts, links, byId, t
   const [cat, setCat] = useState('all');   // a category by its code prefix (C12)
   const [lfloor, setLfloor] = useState('all'); // a floor, on the boxes
   const [onlyOpen, setOnlyOpen] = useState(false);
-  const [colorBy, setColorBy] = useState('department');
+  const [colorBy, setColorBy] = useState('status');
   const [zoom, setZoom] = useState(null);
   const [box, setBox] = useState({ w: 360 });
   const holder = useRef(null);
@@ -86,7 +88,12 @@ export default function ConnectionsTab({ programmeId, road, acts, links, byId, t
 
   const z = zoom || 1;
   zoomRef.current = z;
-  const stateColor = (b) => (b.late > 0 ? colors.red[500] : b.done === b.steps && b.steps ? colors.green[500] : b.critical > 0 ? BRAND : colors.gray[400]);
+  // A block takes the most urgent status among its steps.
+  const stateColor = (b) => {
+    const s = acts.filter((a) => a.block === b.key && a.kind !== 'milestone' && !a.switched_off).map((a) => a.state);
+    const k = s.includes('risk') ? 'risk' : s.length && s.every((x) => x === 'done') ? 'done' : s.includes('progress') ? 'progress' : s.includes('ready') ? 'ready' : 'blocked';
+    return STATES[k].color;
+  };
   const colorOf = (b) => (colorBy === 'status' ? stateColor(b) : hex(deptColor.get(b.department_id) || 'grey'));
   const stepsOf = (b) => acts.filter((a) => a.block === b.key);
   const visibleBlock = (b) => (!critical || b.critical > 0) && (!onlyOpen || b.done < b.steps) && (dept === 'all' || String(b.department_id) === dept)
@@ -110,6 +117,7 @@ export default function ConnectionsTab({ programmeId, road, acts, links, byId, t
 
   const legend = (
     <View style={{ gap: 4, paddingTop: spacing.sm }}>
+      <Legend />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
         {data.departments.map((d) => (
           <View key={d.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -144,14 +152,15 @@ export default function ConnectionsTab({ programmeId, road, acts, links, byId, t
         <ScrollView horizontal style={{ borderWidth: 1, borderColor: colors.gray[200], borderRadius: radius.lg }}>
           <ScrollView nestedScrollEnabled style={{ maxHeight: 520 }}>
             <Svg width={sl.width * z} height={Math.max(160, sl.height) * z} viewBox={`0 0 ${sl.width} ${Math.max(160, sl.height)}`}>
+              <Defs><Marker id="steparr" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><Polygon points="0,0 8,4 0,8" fill={colors.gray[500]} /></Marker></Defs>
               {inner.map((l, i) => { const a = sl.pos.get(l.pred); const b = sl.pos.get(l.succ); if (!a || !b) return null; const dim = stepChain && !(stepChain.has(l.pred) && stepChain.has(l.succ));
-                return <Path key={i} d={curve(a, b)} stroke={byId.get(l.pred)?.is_critical && byId.get(l.succ)?.is_critical ? BRAND : colors.gray[400]} strokeWidth={1.6} fill="none" opacity={dim ? 0.12 : 0.9} />; })}
-              {steps.map((s) => { const p = sl.pos.get(s.id); const st = stateOf(s, today); const dim = stepChain && !stepChain.has(s.id);
-                const fill = st === 'done' ? colors.green[50] : st === 'late' ? colors.red[50] : st === 'progress' ? colors.brand[50] : colors.white;
-                const stroke = st === 'late' ? colors.red[500] : s.is_critical ? BRAND : st === 'done' ? colors.green[500] : colors.gray[300];
+                return <Path key={i} d={curve(a, b)} stroke={byId.get(l.pred)?.is_critical && byId.get(l.succ)?.is_critical ? BRAND : colors.gray[400]} strokeWidth={1.6} fill="none" markerEnd="url(#steparr)" opacity={dim ? 0.12 : 0.9} />; })}
+              {steps.map((s) => { const p = sl.pos.get(s.id); const dim = stepChain && !stepChain.has(s.id);
+                const tone = (STATES[s.state] || STATES.blocked).color;
                 return (
                   <G key={s.id} opacity={dim ? 0.18 : 1} onPress={() => (focusMode ? setFocus({ type: 'step', id: s.id }) : onOpen(s.id))}>
-                    <Rect x={p.x} y={p.y} width={p.w} height={p.h} rx={8} fill={fill} stroke={stroke} strokeWidth={s.is_critical ? 2 : 1} />
+                    <Rect x={p.x} y={p.y} width={p.w} height={p.h} rx={8} fill={colors.white} stroke={s.is_critical ? BRAND : tone} strokeWidth={s.is_critical ? 2 : 1.5} />
+                    <Rect x={p.x} y={p.y} width={6} height={p.h} rx={3} fill={tone} />
                     {wrap(`${s.code || ''} ${s.name}`, 30).slice(0, 2).map((t, i) => <SvgText key={i} x={p.x + 8} y={p.y + 16 + i * 13} fontSize={10.5} fontWeight={i ? '400' : '700'} fill={colors.gray[900]}>{clip(t, 32)}</SvgText>)}
                     <SvgText x={p.x + 8} y={p.y + p.h - 6} fontSize={9.5} fill={colors.gray[500]}>{s.status === 'done' ? 'done' : `${fmtDate(s.early_start, { weekday: false, year: false })} · float ${s.total_float ?? '-'}`}</SvgText>
                   </G>
@@ -201,7 +210,7 @@ export default function ConnectionsTab({ programmeId, road, acts, links, byId, t
               const a = lay.boxes.get(l.from); const b = lay.boxes.get(l.to); const fb = blockById.get(l.from); const tb = blockById.get(l.to);
               const cross = fb.department_id !== tb.department_id;
               const dim = blockChain && !(blockChain.has(l.from) && blockChain.has(l.to));
-              return <Path key={i} d={curve(a, b)} fill="none" stroke={hex(deptColor.get(fb.department_id) || 'grey')} strokeWidth={Math.min(3.5, 0.8 + Math.sqrt(l.count) * 0.6)} opacity={dim ? 0.05 : cross ? 0.5 : 0.14} />;
+              return <Path key={i} d={curve(a, b)} fill="none" markerEnd="url(#arr)" stroke={hex(deptColor.get(fb.department_id) || 'grey')} strokeWidth={Math.min(3.5, 0.8 + Math.sqrt(l.count) * 0.6)} opacity={dim ? 0.05 : cross ? 0.5 : 0.14} />;
             })}
             {shown.map((b) => {
               const p = lay.boxes.get(b.id); if (!p) return null;

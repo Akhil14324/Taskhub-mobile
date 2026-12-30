@@ -11,6 +11,8 @@ import { fmtDate, KIND_LABEL, STATUS_LABEL, rupees } from './model';
 import PhotoStrip from './PhotoStrip';
 import { AddCheckSheet } from './AddPlanItemSheets';
 import AbbrText from '../glossary/AbbrText';
+import { StateTag } from './TaskCard';
+import { blockingReason, whoOf } from './status';
 
 const REASONS = [['rain', 'Rain'], ['labour', 'Labour'], ['material_late', 'Material late'], ['drawing_late', 'Drawing late'], ['payment_late', 'Payment late'], ['approval_late', 'Approval late'], ['design_change', 'Design change'], ['other', 'Other']];
 
@@ -143,7 +145,7 @@ export default function ActivitySheet({ programmeId, activityId, byId, road, onA
               <AbbrText badges style={{ fontSize: 12, color: colors.gray[500], fontWeight: '700' }}>{a.code || a.key} · {KIND_LABEL[a.kind] || a.kind}{a.is_critical ? ' · on the critical road' : ''}</AbbrText>
               <AbbrText style={{ fontSize: 18, fontWeight: '800', color: colors.gray[900] }}>{a.name}</AbbrText>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
-                <Pill label={STATUS_LABEL[a.status]} color={a.status === 'done' ? colors.green[600] : a.status === 'in_progress' ? BRAND : colors.gray[600]} />
+                {row?.state ? <StateTag state={row.state} /> : <Pill label={STATUS_LABEL[a.status]} color={colors.gray[600]} />}
                 {!!a.department && <Pill label={a.department} color={colors.gray[600]} />}
                 {!!a.floor && <Pill label={a.floor} color={colors.gray[600]} />}
                 {a.total_float != null && a.status !== 'done' && <Pill label={`Float ${a.total_float} wd`} color={a.total_float < 0 ? colors.red[600] : a.total_float < 10 ? colors.amber[600] : colors.green[600]} />}
@@ -152,6 +154,15 @@ export default function ActivitySheet({ programmeId, activityId, byId, road, onA
                 Work date {fmtDate(a.early_start)} to {fmtDate(a.early_finish)} · Can slip to {fmtDate(a.late_finish)}
               </Text>
               <Text style={{ fontSize: 12, color: colors.gray[500] }}>{a.duration_days} working days (estimate){row?.slip_days > 0 ? ` · ${row.slip_days} wd later than the baseline` : ''}{d.baseline ? ` · baseline finish ${fmtDate(d.baseline.ef, { weekday: false })}` : ''}</Text>
+              {!!row?.state && (
+                <View style={{ gap: 2, marginTop: 4 }}>
+                  <Text style={{ fontSize: 13, color: colors.gray[900] }}>Responsible: {whoOf(row)}{row.category ? ` · ${row.category}` : ''}</Text>
+                  <Text style={{ fontSize: 13, color: colors.gray[700] }}>Planned {row.planned_start ? fmtDate(row.planned_start, { weekday: false }) : 'not set'} to {row.planned_finish ? fmtDate(row.planned_finish, { weekday: false }) : 'not set'}{row.actual_finish ? ` · finished ${fmtDate(row.actual_finish, { weekday: false })}` : ''}</Text>
+                  {!!row.risk_reason && <Text style={{ fontSize: 13, color: colors.red[600] }}>{row.risk_reason}</Text>}
+                  {!!byId && !!blockingReason(row, byId) && <Text style={{ fontSize: 13, color: colors.gray[900], fontWeight: '600' }}>{blockingReason(row, byId)}</Text>}
+                  <Text style={{ fontSize: 13, color: colors.gray[700] }}>{row.impact}</Text>
+                </View>
+              )}
               {!!d.conditional && <Text style={{ fontSize: 12, color: colors.amber[700] }}>Only if: {d.conditional.replace(/_/g, ' ')}</Text>}
               {!!d.note && <AbbrText style={{ fontSize: 13, color: colors.gray[700] }}>{d.note}</AbbrText>}
             </View>

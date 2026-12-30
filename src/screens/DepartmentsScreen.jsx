@@ -44,6 +44,7 @@ import DependencyTimeline from '../components/departments/DependencyTimeline';
 import TaskDependencyTimeline from '../components/departments/TaskDependencyTimeline';
 import { moveTask } from '../components/departments/DependencyLinks';
 import { useProgrammeId } from '../components/road/useRoad';
+import OrderOfWork from '../components/departments/OrderOfWork';
 import WorkView, { WorkHeader } from '../components/departments/work/WorkView';
 import CategoryPanel from '../components/departments/work/CategoryPanel';
 import useDepartmentCards from '../components/departments/work/useDepartmentCards';
@@ -84,7 +85,7 @@ export default function DepartmentsScreen() {
   const [openId, setOpenId] = useState(null);
   const [width, setWidth] = useState(0);
   const [goalFilter, setGoalFilter] = useState('all'); // 'all' | 'none' (Unassigned goal) | a goal id
-  const [layout, setLayout] = useState('work'); // 'work' | 'list' | 'flow' | 'timeline' | 'overview' | 'vendors'
+  const [layout, setLayout] = useState('order'); // 'order' | 'work' | 'list' | 'flow' | 'timeline' | 'overview' | 'vendors'
   const [chip, setChip] = useState(null); // a header count that was tapped: the Work view lists what it counted
   const [openCard, setOpenCard] = useState(null); // { id, tab }: the work category panel
   const [savedPick, setSavedPick] = useState(undefined); // the last department picked on this device
@@ -292,12 +293,12 @@ export default function DepartmentsScreen() {
         </View>
       )}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm }}>
-        <SlideGroup style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }} pillStyle={{ borderRadius: radius.full }}>
-          {[['work', 'Work', 'albums-outline'], ['list', 'List', 'list-outline'], ['flow', 'Workflow', 'git-network-outline'], ['timeline', 'Timeline', 'analytics-outline'], ['deps', 'Dependency timeline', 'git-compare-outline'], ['board', 'Board', 'grid-outline'], ['overview', 'Manager view', 'speedometer-outline'], ['vendors', 'Vendors', 'call-outline']].map(([key, label, icon]) => (
+        <SlideGroup style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 4, maxWidth: '100%' }} pillStyle={{ borderRadius: radius.full }}>
+          {[['order', 'Order of work', 'swap-vertical-outline'], ['work', 'Work', 'albums-outline'], ['list', 'List', 'list-outline'], ['flow', 'Workflow', 'git-network-outline'], ['timeline', 'Timeline', 'analytics-outline'], ['deps', 'Dependency timeline', 'git-compare-outline'], ['board', 'Board', 'grid-outline'], ['overview', 'Manager view', 'speedometer-outline'], ['vendors', 'Vendors', 'call-outline']].map(([key, label, icon]) => (
             <SlideItem key={key} active={layout === key}>
               <AnimatedPressable
                 onPress={() => { setLayout(key); setQuick(null); if (key !== 'work') setChip(null); }} accessibilityRole="tab" accessibilityState={{ selected: layout === key }} accessibilityLabel={label}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 6, borderRadius: radius.full }}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 6, minHeight: desktop ? undefined : 40, borderRadius: radius.full }}
               >
                 <Ionicons name={icon} size={15} color={layout === key ? colors.gray[900] : colors.gray[600]} />
                 <Text style={{ fontSize: 13, fontWeight: layout === key ? '600' : '500', color: layout === key ? colors.gray[900] : colors.gray[600] }}>{label}</Text>
@@ -306,13 +307,19 @@ export default function DepartmentsScreen() {
           ))}
         </SlideGroup>
         {layout === 'list' && width >= 860 && <Button small icon="options-outline" label="Columns" onPress={(e) => setColumnsAt(anchorOf(e))} />}
-        {!!openable.length && layout !== 'overview' && layout !== 'flow' && layout !== 'vendors' && layout !== 'work' && !quick && (
+        {!!openable.length && layout !== 'overview' && layout !== 'flow' && layout !== 'vendors' && layout !== 'work' && layout !== 'order' && !quick && (
           <Button
             small icon={allOpen ? 'contract-outline' : 'expand-outline'} label={allOpen ? 'Close all steps' : 'Open all steps'}
             onPress={() => setOpenIds(allOpen ? new Set() : new Set(openable))}
           />
         )}
       </View>
+      {layout === 'order' && progId !== undefined && (
+        <OrderOfWork
+          key={`${current.business.id}:${current.row.id}`} programmeId={progId} departmentId={current.row.id} tasks={everything} today={today}
+          onlyShown={filterCount > 0} onOpen={(id) => setOpenId(id)}
+        />
+      )}
       {layout === 'work' && (
         <WorkView
           model={model} byId={byId} loading={cards.loading} error={cards.error} onRetry={cards.reload} active={chip} onChip={setChip}
@@ -448,7 +455,7 @@ export default function DepartmentsScreen() {
         {!!structure && (managing && structure.can_admin ? (
           <ManageTab structure={structure} tasks={tasks} onChanged={() => { reloadStructure(); load(); }} />
         ) : (
-          <View style={{ gap: spacing.lg, width: '100%', maxWidth: 1180, alignSelf: 'center' }}>
+          <View style={{ gap: spacing.lg, width: '100%', maxWidth: 1760, alignSelf: 'center' }}>
             <DepartmentSwitcher structure={structure} value={current && !roadOn ? { business: current.business.id, department: current.row.id } : current ? { business: current.business.id, department: null } : null} onPick={pickDepartment}
               road={progId && current ? { active: roadOn, onPick: () => setRoadFor(current.business.id) } : null} />
             {roadOn && <RoadToOpening programmeId={progId} onOpenTask={(id) => setOpenId(id)} />}

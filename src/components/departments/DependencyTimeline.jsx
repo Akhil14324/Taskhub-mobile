@@ -29,7 +29,7 @@ export default function DependencyTimeline({ programmeId, departmentId, onOpenTa
     <View style={{ gap: spacing.sm }}>
       <Input value={q} onChangeText={setQ} placeholder="Find a task by code (A2.03) or name: its whole chain stays lit" accessibilityLabel="Find a task" />
       {!!q.trim() && <Text style={{ fontSize: 13, color: colors.gray[700] }}>{focus ? `${focus.hit.code || ''} ${focus.hit.name} starts ${focus.hit.early_start} and waits for ${focus.ids.size - 1 > 0 ? 'the steps lit here' : 'nothing'}. ${focus.ids.size} steps are in its chain.` : 'No task matches.'}</Text>}
-      <PlanTab road={r.road} acts={r.acts} links={r.links} byId={r.byId} floors={r.floors} departments={r.departments} today={r.today} onOpen={(id) => { const a = r.byId.get(id); if (a?.todo_id) onOpenTask?.(a.todo_id); }} focusIds={focus?.ids} initialDepartment={departmentId} height={520} />
+      <PlanTab road={r.road} acts={r.acts} links={r.links} byId={r.byId} floors={r.floors} departments={r.departments} today={r.today} onOpen={(id) => { const a = r.byId.get(id); if (a?.todo_id) onOpenTask?.(a.todo_id); }} focusIds={focus?.ids} initialDepartment={departmentId} />
     </View>
   );
 }
