@@ -36,7 +36,7 @@ import useStepDates from '../components/departments/StepDates';
 import DepartmentTimeline from '../components/departments/DepartmentTimeline';
 import StartPlanSheet from '../components/departments/StartPlanSheet';
 import { allWithSteps } from '../components/departments/steps';
-import DepartmentSwitcher, { pickable } from '../components/departments/work/DepartmentSwitcher';
+import DepartmentSwitcher, { pickable, hiddenDepartments } from '../components/departments/work/DepartmentSwitcher';
 import RoadToOpening from '../components/road/RoadToOpening';
 import { useTaskCodes } from '../components/departments/codes';
 import DepartmentKanban from '../components/departments/DepartmentKanban';
@@ -163,15 +163,17 @@ export default function DepartmentsScreen() {
   // The department on screen: the one picked, else the last one picked on this device, else the focus business's
   // first department (the hospital), else the first there is. The switcher at the top changes it.
   const businesses = useMemo(() => pickable(structure), [structure]);
+  const hidden = useMemo(() => hiddenDepartments(structure, tasks, goalData?.goals), [structure, tasks, goalData]);
   const want = picked || (savedPick !== undefined ? savedPick : null);
   const current = useMemo(() => {
     if (!businesses.length || savedPick === undefined) return null;
     const focus = businesses.find((b) => b.id === structure?.focus_business_id);
     const biz = businesses.find((b) => b.id === want?.business) || focus || businesses[0];
     if (want?.department === null && picked && biz.id === want.business) return { business: biz, row: { id: null, name: 'No department yet' } };
-    const dept = biz.departments.find((d) => d.id === want?.department) || biz.departments[0];
+    // A department left out of the navigation is not the one to open on by itself (a link to it still works).
+    const dept = biz.departments.find((d) => d.id === want?.department && (picked || !hidden.has(d.id))) || biz.departments.find((d) => !hidden.has(d.id));
     return dept ? { business: biz, row: dept } : null;
-  }, [businesses, structure, want, picked, savedPick]);
+  }, [businesses, structure, want, picked, savedPick, hidden]);
   // The road to opening (migration 115): a business with a programme opens on it; the switcher's first entry.
   const progId = useProgrammeId(current?.business?.id);
   const [isEditor, setIsEditor] = useState(false); // a department editor or leadership: may change status columns, order and links
@@ -458,7 +460,7 @@ export default function DepartmentsScreen() {
           <ManageTab structure={structure} tasks={tasks} onChanged={() => { reloadStructure(); load(); }} />
         ) : (
           <View style={{ gap: spacing.lg, width: '100%', maxWidth: 1760, alignSelf: 'center' }}>
-            <DepartmentSwitcher structure={structure} value={current && !roadOn ? { business: current.business.id, department: current.row.id } : current ? { business: current.business.id, department: null } : null} onPick={pickDepartment}
+            <DepartmentSwitcher structure={structure} hidden={hidden} value={current && !roadOn ? { business: current.business.id, department: current.row.id } : current ? { business: current.business.id, department: null } : null} onPick={pickDepartment}
               road={progId && current ? { active: roadOn, onPick: () => setRoadFor(current.business.id) } : null} />
             {roadOn && <RoadToOpening programmeId={progId} onOpenTask={(id) => setOpenId(id)} />}
             {!roadOn && !current && !!savedPick !== undefined && <Text style={{ fontSize: 14, color: colors.gray[500] }}>{businesses.length ? 'Pick a department above.' : 'You are not part of a business yet.'}</Text>}

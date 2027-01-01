@@ -18,15 +18,26 @@ export function pickable(structure) {
 }
 
 /**
+ * Departments left out of the navigation: the hospital's "Human Resources (HR)" (beside its Doctors department), and
+ * only while it holds no task or goal, so nothing filed under it can become unreachable. The department itself stays.
+ */
+export function hiddenDepartments(structure, tasks = [], goals = []) {
+  const used = new Set([...tasks, ...goals].map((x) => x.department_id));
+  return new Set((structure?.businesses || [])
+    .filter((b) => b.departments.some((d) => d.name === 'Doctors' || d.name === 'HR & Doctors'))
+    .flatMap((b) => b.departments.filter((d) => d.name === 'Human Resources (HR)' && !used.has(d.id)).map((d) => d.id)));
+}
+
+/**
  * The business and department are picked here: a business chip and the departments in a row on a wide screen, one
  * drop-down sheet on a phone. `value` is { business, department }; `onPick(business, department)`.
  */
-export default function DepartmentSwitcher({ structure, value, onPick, road }) {
+export default function DepartmentSwitcher({ structure, value, onPick, road, hidden }) {
   const colors = useColors();
   const desktop = useIsDesktop();
   const [sheet, setSheet] = useState(false);
   const [menu, setMenu] = useState(null);
-  const list = pickable(structure);
+  const list = pickable(structure).map((b) => ({ ...b, departments: b.departments.filter((d) => !hidden?.has(d.id)) }));
   const biz = list.find((b) => b.id === value?.business) || list[0];
   if (!biz) return null;
   const dept = biz.departments.find((d) => d.id === value?.department);
