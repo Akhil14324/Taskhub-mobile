@@ -50,6 +50,20 @@ export function executionOrder(items) {
 }
 
 /**
+ * A department's three to do now, and what is blocked next. Only work that can be done now takes a place, so finishing
+ * one brings the next in. With `rank` (todoId -> number, the department planner's order: priority, deadlines,
+ * dependencies and a manager's own order) that order is used; otherwise the order of work's own (the programme's).
+ */
+export function priorityThree(order, rank = null) {
+  const open = [...order.progress, ...order.ready];
+  const top = rank
+    ? open.filter((i) => rank.get(i.todoId)).sort((a, b) => rank.get(a.todoId) - rank.get(b.todoId))
+    : open.sort(byUrgency);
+  const blocked = [...order.waiting].sort(byUrgency);
+  return { top: top.slice(0, 3), blocked };
+}
+
+/**
  * Everything one department has to order: its programme steps, plus its ordinary tasks that are not in the programme
  * (headings and sub-tasks of a step are not listed twice). `onlyShown` keeps just the steps the page's filters show.
  */

@@ -45,6 +45,7 @@ import TaskDependencyTimeline from '../components/departments/TaskDependencyTime
 import { moveTask } from '../components/departments/DependencyLinks';
 import { useProgrammeId } from '../components/road/useRoad';
 import OrderOfWork from '../components/departments/OrderOfWork';
+import PriorityThree from '../components/departments/PriorityThree';
 import WorkView, { WorkHeader } from '../components/departments/work/WorkView';
 import CategoryPanel from '../components/departments/work/CategoryPanel';
 import useDepartmentCards from '../components/departments/work/useDepartmentCards';
@@ -290,6 +291,13 @@ export default function DepartmentsScreen() {
 
   const tasksPane = current && (
     <View style={{ gap: spacing.sm, flex: 1, minWidth: 0 }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+      {!!current.row.id && progId !== undefined && !!data && (
+        // The department's three to do now, above whichever view is open; filters do not change what is a priority.
+        <PriorityThree
+          key={`top:${current.business.id}:${current.row.id}`} programmeId={progId} departmentId={current.row.id}
+          tasks={tasksIn(structure, tasks, current.business.id, current.row.id)} today={today} onOpen={(id) => setOpenId(id)}
+        />
+      )}
       {(mayPlanSteps || mayPlan) && layout !== 'work' && (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm }}>
           {mayPlanSteps && <Button small icon="git-network-outline" label="Start from a plan" onPress={() => setPlanOpen(true)} />}
